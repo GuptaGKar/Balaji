@@ -2185,3 +2185,90 @@ Upload copy: `play asset/balaji-customer-play-1.15-v17.aab`, SHA-256
 Not run: Play upload/review, device runtime on this bundle, web/database checks (release
 metadata + bug-fix bundle only). The bundle contains today's two storefront bug fixes
 (price/ADD overlap and per-pack category listing) from the still-uncommitted working tree.
+
+## 2026-11-22 — Customer security assessment, local only
+
+Owner requested security testing and SecuritySkills/PentAGI installation outside
+Balaji. SecuritySkills is cloned at `/home/linuai/SecuritySkills`; 45 skills are
+installed globally. PentAGI setup uses `/home/linuai/pentagi`; owner selected OpenAI
+API, but no provider key was present at setup time. No production access authorized.
+
+Executed: database suite **FAIL** (52 files, 687 assertions; suites 040/042/052 fail),
+15 synthetic HTTP security checks **PASS**, Android customer unit tests 298/298
+**PASS**, customer lint 0 errors/52 warnings/4 hints, Node 48/48 **PASS**, Python
+8/8 **PASS**, business guard/lint/format **PASS**, web TypeScript **FAIL** (form
+resolver typing). Completed npm audit: **FAIL**, 1 critical/9 moderate package
+findings, including MapLibre GL JS in the management website; native Android
+exploitation was not established.
+
+Confirmed deletion defect: requests/reviews and media references survive a success
+response. A rollback-only diagnostic, correcting unsupported pgTAP `like()` in
+memory, ran 15 assertions with 8 failures, including downstream effects. No fix or
+migration applied. Price RPC's broad anonymous EXECUTE is present locally, but real
+anonymous/customer mutations are rejected. November 7 forward migration is absent
+from local history. Suite 042 retains obsolete drawn-only coverage assertions.
+
+OSV advisory matching subsequently completed for 170 resolved Android Maven
+dependency versions and returned no matches. No reachability conclusion is made.
+
+Not run: production/staging security test (not authorized), dynamic device/TLS
+attacks, complete Android supply-chain/reachability assessment, secret/history scanner,
+dependency browser exploit, fresh migration replay, backup/restore, real SMS/push,
+latest Play runtime and gated payments/webhooks. PentAGI model-driven testing is
+pending separate setup and provider credentials; existing results must not be
+attributed to PentAGI. The standalone `SECURITY_AUDIT_2026-11-22.txt` evidence file was
+later removed as an unwanted working-tree artifact; its findings and limits are recorded
+in this entry.
+
+Owner then requested Codex run the tests directly. Rerun: HTTP **PASS 15/15**,
+database **FAIL** (same 52 files/687 assertions and suites 040/042/052), Android
+forced fresh unit test execution **PASS 298/298** (42 suites, no skips), Node
+**PASS 48/48**, Python **PASS 8/8**, guard/web lint/format **PASS**, web typecheck
+**FAIL** on existing form resolver types. Repeat Android lint reused up-to-date
+analysis; the earlier full lint result remains 0 errors/52 warnings/4 hints.
+Logs use `/tmp/balaji-codex-*-20261122.log`; fresh Android unit log includes
+`android-fresh`. No application code, migration or production environment changed.
+
+PentAGI images are installed outside Balaji and the local Compose stack is running:
+database healthy; HTTPS UI returned HTTP 200 at `https://127.0.0.1:8443/`, published
+on loopback only. Source checkout recovery continues after the interrupted clone.
+OpenAI key remains empty; no PentAGI assessment is claimed. The owner-directed
+Codex test execution does not require that key.
+
+## 2026-11-23 — Full local automated test run, requested by owner
+
+Testing began November 22 and resumed November 23 against source
+`320e209379a3953ebbb502b67e150c36092776cc`. Overall **FAIL**; this is verification
+only, with no app-source, dependency-pin, migration or production change.
+
+Android customer/staff debug/release unit tasks each executed **298/298 PASS**
+(1,192 executions across four variants). All four lint tasks passed with no errors;
+latest customer-debug lint has 51 warnings/4 hints, other variants 34/4 each.
+Direct and Play debug builds/distribution checks passed for both flavors, as did
+both instrumentation APK builds. SMS gateway debug/release tests passed 19/19
+each after fetching missing pinned dependencies; its lint and debug build passed.
+SMS hook mocks 20/20, Node 48/48, Python 8/8, guard, web format/lint, security HTTP
+15/15, order lifecycle 18, staff API 12, and media API 12 all passed.
+Realtime initially timed out during heavy builds, then passed after load reduced.
+Catalogue and order browser checks passed, with server status/total consistency
+and zero JavaScript exceptions; the first browser attempt timed out under emulator
+memory pressure. All integration fixtures were synthetic and local.
+
+Database **FAIL**: 52 files/687 assertions, suites 040/042/052 fail, 040/052 abort
+early. Existing deletion defect, stale coverage assertions and missing local
+November 7 migration remain unresolved. Web typecheck and production build
+**FAIL** on existing form resolver types. No fixes or migrations applied.
+
+**Not run / incomplete:** Android UI assertions never started: a fresh temporary
+API 37 emulator booted, but installing the customer APK timed out at 120 seconds
+while host swap filled. Emulator closed; existing devices/data were untouched.
+Fresh npm audit attempts timed out (60/45 seconds); prior November 22 package
+findings remain open. Fresh migration replay, backup restore, production/staging,
+signed release runtime, complete accessibility/performance/device/browser matrix,
+real OTP/push, payment-provider end-to-end and Play Console gates were not run in
+this pass. Current local data was preserved; no real message or payment was sent.
+
+The standalone `TEST_REPORT_2026-11-23.txt` evidence file was later removed as an
+unwanted working-tree artifact; its results are recorded in this entry. Private
+logs/manifests and synthetic fixture credentials remain under
+`/tmp/balaji-all-tests-20261122` (credentials excluded from reports/source control).
