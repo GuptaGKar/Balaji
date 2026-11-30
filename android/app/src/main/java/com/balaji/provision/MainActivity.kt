@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
@@ -49,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +84,7 @@ import com.balaji.provision.ui.i18n.AppLanguage
 import com.balaji.provision.ui.i18n.AppStrings
 import com.balaji.provision.ui.i18n.LanguageViewModel
 import com.balaji.provision.ui.i18n.LocalAppStrings
+import com.balaji.provision.ui.navigation.shouldConfirmExitBeforeClosing
 import com.balaji.provision.ui.onboarding.CustomerDetailsScreen
 import com.balaji.provision.ui.orders.OrderTrackingScreen
 import com.balaji.provision.ui.orders.OrdersScreen
@@ -384,6 +389,37 @@ private fun CustomerShell(
     val cart by cartViewModel.cart.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route.orEmpty()
+
+    // Back on the start destination has nothing to pop, so the system would finish the
+    // activity on the first press. Testers reported accidental exits from Home, so Home
+    // asks once and every other route keeps popping normally (see shouldConfirmExitBeforeClosing).
+    val context = LocalContext.current
+    var showExitConfirm by remember { mutableStateOf(false) }
+    BackHandler(enabled = shouldConfirmExitBeforeClosing(currentRoute)) {
+        showExitConfirm = true
+    }
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = { Text("Exit the app?") },
+            text = { Text("Do you want to exit the app?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitConfirm = false
+                        (context as? Activity)?.finish()
+                    }
+                ) {
+                    Text("Exit", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text("Stay")
+                }
+            }
+        )
+    }
 
     // Home is the only route whose header runs behind the status bar, so it is the only one that
     // asks the shell for the orange strip and the white bar icons. Re-run on every destination

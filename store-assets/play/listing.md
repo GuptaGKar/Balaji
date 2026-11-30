@@ -8,29 +8,46 @@ consistent with the actual app.
 **Title (≤30):** Balaji Provision Store
 
 **Short description (≤80):**
-Order everyday groceries from Balaji Provision Store. Cash on delivery.
+Order groceries online from your local store. Cash on delivery.
 
 **Full description (≤4000):**
-Balaji Provision Store brings your neighbourhood grocery shop to your phone.
+Balaji Provision Store brings your neighbourhood kirana shop to your phone.
+Order groceries online, see live prices and real stock, and get everyday
+essentials delivered to your door — with cash on delivery.
 
-Browse the live catalogue, check the price and available stock, add items to
-your cart and place a cash-on-delivery order for delivery in the store's service
-area. Prices, stock, delivery charges and totals are calculated by the store and
-confirmed with your order.
+SHOP GROCERIES BY CATEGORY
+Browse the full range of daily essentials in one app: grains and staples like
+atta, rice and dal; cooking oils and ghee; spices and masalas; fresh produce
+including vegetables and fruit; dairy and eggs; snacks and namkeen; beverages;
+personal care; and household items. Search by name or browse by category to
+find what you need quickly.
 
-• Live grocery catalogue with prices and stock
-• Search and browse by category
-• Save delivery addresses, with an optional current-location helper
-• Cash-on-delivery checkout
-• Order tracking and delivery updates
-• Order history for past purchases
-• Delete your account and personal data from the app
+LIVE PRICES AND REAL STOCK
+Every product shows its current price, unit and how much is left in stock, so
+you know what is available before you add it to your basket. Prices, stock,
+delivery charges and totals are calculated by the store and confirmed with
+your order — what you see at checkout is what you pay.
 
-This version supports cash on delivery only. Online payment is disabled. The app
-is intended for customers aged 18 and over in the store's delivery area. It is
-not directed to children.
+EASY BASKET AND CASH-ON-DELIVERY CHECKOUT
+Add items to your cart, review your order and check out with cash on delivery.
+Save delivery addresses so repeat orders take just a few taps, and use the
+optional current-location helper to fill in an address faster.
 
-Need help? Call 9837803293.
+ORDER TRACKING AND HISTORY
+Follow your order from placement through delivery with status updates, and
+find every past purchase in your order history for easy reordering.
+
+YOUR ACCOUNT, YOUR DATA
+Edit your profile, manage your saved addresses, request an item the store does
+not stock yet, and delete your account and personal data from the app whenever
+you choose.
+
+SUPPORT WHEN YOU NEED IT
+Questions about an order or a delivery? Call the store directly on 9837803293.
+
+This version supports cash on delivery only; online payment is disabled.
+Delivery is available within the store's service area. The app is intended for
+customers aged 18 and over and is not directed to children.
 
 Privacy policy: https://<deployed-domain>/privacy
 Terms of use: https://<deployed-domain>/terms

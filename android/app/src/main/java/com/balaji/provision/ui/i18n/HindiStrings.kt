@@ -1,5 +1,7 @@
 package com.balaji.provision.ui.i18n
 
+import com.balaji.provision.ui.profile.AppPromotion
+
 /**
  * Hindi copy for the customer app's own interface.
  *
@@ -600,5 +602,20 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "e.g. 2 kg" to "जैसे: 2 कि.ग्रा.",
     "Searching..." to "खोजा जा रहा है...",
     "delivery" to "डिलीवरी",
-    "free above" to "से ऊपर मुफ़्त"
+    "free above" to "से ऊपर मुफ़्त",
+
+    // Exit confirmation on the home screen (testers' feedback, item 2).
+    "Exit the app?" to "ऐप बंद करें?",
+    "Do you want to exit the app?" to "क्या आप ऐप बंद करना चाहते हैं?",
+    "Exit" to "बाहर निकलें",
+    "Stay" to "रुकें",
+
+    // Rate and Share entries in Profile (testers' feedback, items 3 and 4).
+    "Rate this app" to "इस ऐप को रेट करें",
+    "Share this app" to "इस ऐप को साझा करें",
+    "Open Play Store" to "प्ले स्टोर खोलें",
+    "Share" to "साझा करें",
+    AppPromotion.SHARE_TEMPLATE to
+        "मैं अपने स्थानीय बालाजी प्रोविजन स्टोर से इस ऐप पर किराना मँगाता हूँ — " +
+            "लाइव कीमतें, असली स्टॉक और कैश ऑन डिलीवरी। यहाँ इंस्टॉल करें: %s"
 )

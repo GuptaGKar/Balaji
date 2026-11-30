@@ -71,6 +71,8 @@ import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.auth.AuthViewModel
 import com.balaji.provision.ui.home.HomeViewModel
 import com.balaji.provision.ui.i18n.AppLanguage
+import com.balaji.provision.ui.i18n.LocalAppStrings
+import com.balaji.provision.ui.i18n.tr
 
 @Composable
 fun ProfileScreen(
@@ -123,6 +125,52 @@ fun ProfileScreen(
             val intent = Intent(Intent.ACTION_DIAL, "tel:$storePhone".toUri())
             context.startActivity(intent)
         }
+    }
+
+    // Testers' feedback, item 3: a "Rate Your App" entry in settings that opens the
+    // store listing. Try the market: scheme first (it opens the Play Store app);
+    // sideloaded pilot installs have no Play Store, so fall back to the browser
+    // listing. Deliberately try/catch rather than resolveActivity(): package
+    // visibility on Android 11+ hides the Play Store from queries even though
+    // startActivity() would still succeed.
+    val openPlayStore = {
+        val market = Intent(
+            Intent.ACTION_VIEW,
+            AppPromotion.marketUri(BuildConfig.APPLICATION_ID).toUri()
+        )
+        val web = Intent(
+            Intent.ACTION_VIEW,
+            AppPromotion.webUrl(BuildConfig.APPLICATION_ID).toUri()
+        )
+        try {
+            context.startActivity(market)
+        } catch (e: android.content.ActivityNotFoundException) {
+            try {
+                context.startActivity(web)
+            } catch (e2: android.content.ActivityNotFoundException) {
+                // No Play Store and no browser handler: nothing to open, and the row
+                // is not worth crashing the settings screen over.
+            }
+        }
+    }
+
+    // Testers' feedback, item 4: a "Share App" entry that sends the store link through
+    // any installed app. The message is pre-written and stays editable in the sheet.
+    // The copy and chooser title are resolved here (composition scope) because the
+    // share lambda itself is not composable.
+    val shareMessage = LocalAppStrings.current.format(
+        AppPromotion.SHARE_TEMPLATE,
+        AppPromotion.webUrl(BuildConfig.APPLICATION_ID)
+    )
+    val shareChooserTitle = tr("Share this app")
+    val shareApp = {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareMessage)
+        }
+        context.startActivity(
+            Intent.createChooser(send, shareChooserTitle)
+        )
     }
 
     if (showEditProfile) {
@@ -691,6 +739,9 @@ fun ProfileScreen(
                     if (storePhone != null) {
                         InfoRow("Support Phone", storePhone, onClick = dialStorePhone)
                     }
+                    // Testers' feedback, items 3 and 4: rate and share from settings.
+                    InfoRow("Rate this app", "Open", onClick = openPlayStore)
+                    InfoRow("Share this app", "Open", onClick = shareApp)
                 }
             }
         }
