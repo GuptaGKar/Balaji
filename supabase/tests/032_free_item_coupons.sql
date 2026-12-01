@@ -49,6 +49,14 @@ SET delivery_fee_paise = NULL,
     free_delivery_threshold_paise = NULL
 WHERE kind = 'pincode' AND lower(value) = '122001';
 
+-- Zone gate fixture (2026-12-01): place_order needs coordinates inside a drawn zone.
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA-032-GATE', 'QA 032 Gate Zone', true, 10,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[77.0,12.8],[78.0,12.8],[78.0,13.2],[77.0,13.2],[77.0,12.8]]]}'
+  ))
+ON CONFLICT (kind, lower(value)) DO NOTHING;
+
 UPDATE public.store_settings
 SET store_open = true,
     delivery_fee_paise = 3000,
@@ -262,7 +270,8 @@ SELECT lives_ok(
         ),
         'address', jsonb_build_object(
           'recipient_name', 'Free Item Buyer', 'phone', '9999999999',
-          'address_lines', '1 Gift Road', 'postal_code', '122001'
+          'address_lines', '1 Gift Road', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod',
         'coupon_code', 'FREEGIFT',
@@ -303,7 +312,8 @@ SELECT is(
         ),
         'address', jsonb_build_object(
           'recipient_name', 'Free Item Buyer', 'phone', '9999999999',
-          'address_lines', '1 Gift Road', 'postal_code', '122001'
+          'address_lines', '1 Gift Road', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod',
         'coupon_code', 'FREEGIFT'

@@ -57,6 +57,15 @@ $tz$;
 
 SELECT plan(27);
 
+-- The area gate lives in 041 and 053. This single drawn rectangle exists only so the
+-- scheduling guards below can be reached at all: an address outside every active zone is
+-- refused before any slot arithmetic runs, which would otherwise make every assertion here
+-- test the gate instead of the calendar.
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA51-ZONE', 'QA51 scheduling zone', true, 90,
+        extensions.ST_GeomFromText(
+          'POLYGON((77.00 12.80, 78.00 12.80, 78.00 13.20, 77.00 13.20, 77.00 12.80))', 4326));
+
 -- Created before anything else touches store_settings: that table has an audit trigger which
 -- records auth.uid() as actor_id, so a claim left set to a non-existent profile would fail on the
 -- foreign key rather than on the behaviour under test.
@@ -203,9 +212,13 @@ SELECT is(
   'S51-20 weekday follows PostgreSQL EXTRACT(DOW): 0 = Sunday, the convention the dashboard must match');
 
 -- ------------------------------------------------------------------ the slot check
+-- Coordinates are passed because the drawn zones are the gate: without a map pin inside an
+-- active zone the validator refuses before it can praise any calendar, and S51-21 would then
+-- be asserting the gate instead of the window. 041 and 053 own that assertion.
 SELECT is(
   (SELECT (public.validate_delivery_slot(
-     (public.get_next_delivery_window() ->> 'window_start')::timestamptz) ->> 'ok')::boolean),
+     (public.get_next_delivery_window() ->> 'window_start')::timestamptz,
+     NULL, 12.97, 77.59) ->> 'ok')::boolean),
   true,
   'S51-21 the window the store just published is accepted by its own validator');
 

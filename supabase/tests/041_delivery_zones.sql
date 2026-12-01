@@ -1,11 +1,11 @@
 -- pgTAP 041: delivery-zone geometry, zone-selected pricing and the pre-order preview.
--- Contract under test (docs/DECISIONS.md, 2026-11-02): the PIN code decides whether an
--- order is accepted; a boundary only decides which configured price applies, with
--- precedence PIN row -> covering zone row -> store settings.
+-- Contract under test (docs/DECISIONS.md, 2026-12-01): the drawn zone polygons decide
+-- whether an order is accepted; PIN codes and boundaries only decide which configured
+-- price applies, with precedence PIN row -> covering zone row -> store settings.
 -- Requires PostGIS installed in the "extensions" schema (migration 20261102000009).
 
 BEGIN;
-SELECT plan(41);
+SELECT plan(43);
 
 -- ─── Fixtures ────────────────────────────────────────────────────────────────
 DELETE FROM public.service_areas;
@@ -125,11 +125,15 @@ SELECT is(
 -- ─── Pre-order preview ───────────────────────────────────────────────────────
 SELECT is(
   (SELECT (public.check_delivery_availability('900001', 12.97, 77.59, 10000)->>'deliverable')::boolean),
-  true, 'Z-21 a configured PIN is deliverable');
+  true, 'Z-21 an address inside a drawn zone is deliverable');
 SELECT is(
   (SELECT (public.check_delivery_availability('900009', 12.97, 77.59, 10000)->>'deliverable')::boolean),
+  true,
+  'Z-22 an unlisted PIN inside a drawn zone is deliverable (2026-12-01: zones gate, PINs price)');
+SELECT is(
+  (SELECT (public.check_delivery_availability('900001', 13.50, 78.50, 10000)->>'deliverable')::boolean),
   false,
-  'Z-22 an unconfigured PIN is NOT deliverable even though the point sits inside a zone');
+  'Z-22b a listed PIN outside every drawn zone is NOT deliverable');
 SELECT is(
   (SELECT (public.check_delivery_availability('900001', 12.97, 77.59, 10000)->>'fee_paise')::bigint),
   (SELECT fee_paise FROM public.compute_delivery_fee_for_pin(10000, '900001', 12.97, 77.59)),
@@ -141,7 +145,7 @@ SELECT is(
   (SELECT public.check_delivery_availability('', NULL, NULL, 0)->>'error'),
   'VALIDATION_FAILED', 'Z-25 an empty PIN is rejected instead of guessing');
 
--- ─── place_order: the gate is unchanged, the price follows the zone ───────────
+-- ─── place_order: the drawn zone gates, the price follows the zone ────────────
 INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-000000000000', '04100000-0000-0000-0000-000000000001',
         'authenticated', 'authenticated', 'zone-test@test.invalid', 'x', now(), now());
@@ -165,11 +169,25 @@ SELECT is(
       'address', jsonb_build_object(
         'recipient_name', 'Zone Test', 'phone', '9000000001',
         'address_lines', '1 Test Street', 'city', 'Test', 'state', 'Test',
-        'postal_code', '900009', 'lat', 12.97, 'lng', 77.59),
+        'postal_code', '900001', 'lat', 13.50, 'lng', 78.50),
       'payment_method', 'cod'),
     'zone-041-out-of-area')->>'error'),
   'OUT_OF_AREA',
-  'Z-26 place_order still refuses an unlisted PIN that sits inside a drawn zone');
+  'Z-26 place_order refuses an address outside every drawn zone even with a listed PIN');
+
+SELECT is(
+  (SELECT public.place_order(jsonb_build_object(
+      'items', jsonb_build_array(jsonb_build_object(
+        'product_id', (SELECT id FROM public.products WHERE sku = 'ZONE-PACKED'),
+        'qty_base', 1)),
+      'address', jsonb_build_object(
+        'recipient_name', 'Zone Test', 'phone', '9000000001',
+        'address_lines', '1 Test Street', 'city', 'Test', 'state', 'Test',
+        'postal_code', '900009', 'lat', 12.97, 'lng', 77.59),
+      'payment_method', 'cod'),
+    'zone-041-unlisted-pin')->>'error'),
+  NULL,
+  'Z-26b an unlisted PIN inside a drawn zone is accepted (PINs no longer gate)');
 
 SELECT lives_ok($q$SELECT public.place_order(jsonb_build_object(
   'items', jsonb_build_array(jsonb_build_object(
@@ -198,21 +216,24 @@ SELECT is(
     WHERE o.idempotency_key = 'zone-041-in-area'),
   '12.97', 'Z-29 the validated coordinate is stored on the order snapshot');
 
-SELECT lives_ok($q$SELECT public.place_order(jsonb_build_object(
-  'items', jsonb_build_array(jsonb_build_object(
-    'product_id', (SELECT id FROM public.products WHERE sku = 'ZONE-PACKED'),
-    'qty_base', 1)),
-  'address', jsonb_build_object(
-    'recipient_name', 'Zone Test', 'phone', '9000000001',
-    'address_lines', '1 Test Street', 'city', 'Test', 'state', 'Test',
-    'postal_code', '900001', 'lat', 'not-a-number', 'lng', '77.59'),
-  'payment_method', 'cod'), 'zone-041-bad-coord')$q$,
-  'Z-30 a garbage coordinate cannot cast-fail the order RPC');
+SELECT is(
+  (SELECT public.place_order(jsonb_build_object(
+    'items', jsonb_build_array(jsonb_build_object(
+      'product_id', (SELECT id FROM public.products WHERE sku = 'ZONE-PACKED'),
+      'qty_base', 1)),
+    'address', jsonb_build_object(
+      'recipient_name', 'Zone Test', 'phone', '9000000001',
+      'address_lines', '1 Test Street', 'city', 'Test', 'state', 'Test',
+      'postal_code', '900001', 'lat', 'not-a-number', 'lng', '77.59'),
+    'payment_method', 'cod'), 'zone-041-bad-coord')->>'error'),
+  'OUT_OF_AREA',
+  'Z-30 a garbage coordinate is refused as no location instead of cast-failing the RPC');
 
 SELECT is(
-  (SELECT o.address_snapshot->>'lat' FROM public.orders o
-    WHERE o.idempotency_key = 'zone-041-bad-coord'),
-  NULL, 'Z-31 the garbage coordinate is stored as absent, not as a bogus value');
+  (SELECT count(*) FROM public.orders
+    WHERE idempotency_key = 'zone-041-bad-coord'),
+  0::bigint,
+  'Z-31 no order is written for an address without a usable map pin');
 
 RESET ROLE;
 

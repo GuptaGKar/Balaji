@@ -75,9 +75,27 @@ INSERT INTO catalog_products (sku, name, description, category_id, quantity_type
 -- ---------------------------------------------------------------------------
 -- Service areas
 -- ---------------------------------------------------------------------------
+-- PIN rows feed the per-PIN delivery-price lookup only (2026-12-01 decision: drawn
+-- zones are the deliverability gate, PINs no longer decide who can order).
 INSERT INTO service_areas (kind, value, active) VALUES
   ('pincode', '122001', true),
   ('pincode', '122002', true)
+ON CONFLICT (kind, lower(value)) DO NOTHING;
+
+-- A synthetic drawn delivery zone so a fresh dev store actually delivers somewhere:
+-- without at least one active boundary every checkout is refused (fail closed).
+-- Roughly covers the seeded PINs' town; purely synthetic coordinates.
+INSERT INTO service_areas (kind, value, name, active, priority, boundary)
+VALUES (
+  'neighbourhood',
+  'seed-delivery-zone',
+  'Seed Delivery Zone',
+  true,
+  100,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[76.90,28.35],[77.15,28.35],[77.15,28.55],[76.90,28.55],[76.90,28.35]]]}'
+  )
+)
 ON CONFLICT (kind, lower(value)) DO NOTHING;
 
 -- ---------------------------------------------------------------------------

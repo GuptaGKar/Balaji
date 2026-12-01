@@ -25,10 +25,18 @@ INSERT INTO public.products (
 )
 ON CONFLICT (sku) DO UPDATE SET stock_qty = 10, active = true, available = true;
 
--- The order address must be inside a configured service area when any exist.
+-- The order address must be inside an active drawn delivery zone (2026-12-01 gate);
+-- the PIN rows below stay as pricing-lookup data only.
 INSERT INTO public.service_areas (kind, value, active)
 VALUES ('pincode', '122001', true), ('pincode', '122002', true)
 ON CONFLICT DO NOTHING;
+
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA-027-GATE', 'QA 027 Gate Zone', true, 10,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[77.0,12.8],[78.0,12.8],[78.0,13.2],[77.0,13.2],[77.0,12.8]]]}'
+  ))
+ON CONFLICT (kind, lower(value)) DO NOTHING;
 
 UPDATE public.products SET max_qty = NULL WHERE sku = 'FIX-ORDER-1';
 
@@ -61,7 +69,8 @@ SELECT lives_ok(
         ),
         'address', jsonb_build_object(
           'recipient_name', 'Place Order A', 'phone', '9999999991',
-          'address_lines', '1 Test Road', 'postal_code', '122001'
+          'address_lines', '1 Test Road', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod'
       ),
@@ -120,7 +129,8 @@ SELECT is(
        ),
        'address', jsonb_build_object(
          'recipient_name', 'Place Order A', 'phone', '9999999991',
-         'address_lines', '1 Test Road', 'postal_code', '122001'
+         'address_lines', '1 Test Road', 'postal_code', '122001',
+         'lat', 12.97, 'lng', 77.59
        ),
        'payment_method', 'cod'
      ),
@@ -142,7 +152,8 @@ SELECT lives_ok(
         ),
         'address', jsonb_build_object(
           'recipient_name', 'Place Order B', 'phone', '9999999992',
-          'address_lines', '2 Test Road', 'postal_code', '122002'
+          'address_lines', '2 Test Road', 'postal_code', '122002',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod'
       ),
@@ -167,7 +178,8 @@ SELECT is(
        ),
        'address', jsonb_build_object(
          'recipient_name', 'Place Order A', 'phone', '9999999991',
-         'address_lines', '1 Test Road', 'postal_code', '122001'
+         'address_lines', '1 Test Road', 'postal_code', '122001',
+         'lat', 12.97, 'lng', 77.59
        ),
        'payment_method', 'cod',
        'coupon_code', 'FIXFREEDEL'

@@ -38,6 +38,14 @@ INSERT INTO products (
 )
 ON CONFLICT (sku) DO UPDATE SET stock_qty = 10, active = true, available = true;
 
+-- Zone gate fixture (2026-12-01): orders need coordinates inside an active drawn zone.
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA-015-GATE', 'QA 015 Gate Zone', true, 10,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[77.0,12.8],[78.0,12.8],[78.0,13.2],[77.0,13.2],[77.0,12.8]]]}'
+  ))
+ON CONFLICT (kind, lower(value)) DO NOTHING;
+
 -- 2. Customer can place an order
 SET LOCAL request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000001';
 SET LOCAL request.jwt.claims.role = 'authenticated';
@@ -51,7 +59,8 @@ SELECT lives_ok(
         )),
         'address', jsonb_build_object(
           'recipient_name', 'Test Customer', 'phone', '9999999999',
-          'address_lines', '1 Test Street', 'postal_code', '122001'
+          'address_lines', '1 Test Street', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod'
       ),
@@ -108,7 +117,8 @@ SELECT place_order(
     )),
     'address', jsonb_build_object(
       'recipient_name', 'Test Customer', 'phone', '9999999999',
-      'address_lines', '1 Test Street', 'postal_code', '122001'
+      'address_lines', '1 Test Street', 'postal_code', '122001',
+      'lat', 12.97, 'lng', 77.59
     ),
     'payment_method', 'cod'
   ),
@@ -177,7 +187,8 @@ SELECT results_eq(
         )),
         'address', jsonb_build_object(
           'recipient_name', 'Test Customer', 'phone', '9999999999',
-          'address_lines', '1 Test Street', 'postal_code', '122001'
+          'address_lines', '1 Test Street', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod'
       ),

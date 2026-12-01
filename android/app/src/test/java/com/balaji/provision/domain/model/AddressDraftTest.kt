@@ -45,9 +45,20 @@ class AddressDraftTest {
 
     @Test
     fun `draft rejects a partial location pair`() {
-        val draft = validDraft().copy(lat = 12.9716)
+        val draft = validDraft().copy(lat = 12.9716, lng = null)
 
         assertEquals("Location needs both latitude and longitude.", draft.validate())
+    }
+
+    @Test
+    fun `draft rejects an address with no map pin at all`() {
+        // The drawn delivery zones are the server's gate, and a polygon can only be
+        // tested against a point (2026-12-01): an address with no fix can never be
+        // delivered to, so it must not be saveable either.
+        assertEquals(
+            "Set the exact location on the map to continue.",
+            validDraft().copy(lat = null, lng = null).validate()
+        )
     }
 
     @Test
@@ -130,6 +141,10 @@ class AddressDraftTest {
         city = "Pune",
         state = "Maharashtra",
         postalCode = "411005",
-        isDefault = true
+        isDefault = true,
+        // Every draft that is meant to pass carries a pin: a drawn delivery zone can only be
+        // tested against a point, so "no location" is never a valid address (2026-12-01).
+        lat = 18.5204,
+        lng = 73.8567
     )
 }

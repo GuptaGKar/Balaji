@@ -43,6 +43,15 @@ INSERT INTO public.coupons (code, description, discount_type, discount_value, mi
 VALUES ('PINONLY', 'PIN restricted', 'percent_off', 10, 0, ARRAY['122001'])
 ON CONFLICT (code) DO UPDATE SET active = true, pin_codes = ARRAY['122001'], times_used = 0;
 
+-- Zone gate fixture (2026-12-01): the order still has to land inside a drawn zone;
+-- the per-PIN prices above keep working because PIN rows price, they no longer gate.
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA-031-GATE', 'QA 031 Gate Zone', true, 10,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[77.0,12.8],[78.0,12.8],[78.0,13.2],[77.0,13.2],[77.0,12.8]]]}'
+  ))
+ON CONFLICT (kind, lower(value)) DO NOTHING;
+
 -- 1. The PIN fee applies below its own charge threshold (15000 < 20000).
 SELECT is(
   (SELECT (public.quote_cart(
@@ -94,7 +103,8 @@ SELECT public.place_order(
     ),
     'address', jsonb_build_object(
       'recipient_name', 'PIN Test', 'phone', '9999999998',
-      'address_lines', '1 PIN Road', 'postal_code', '122001'
+      'address_lines', '1 PIN Road', 'postal_code', '122001',
+      'lat', 12.97, 'lng', 77.59
     ),
     'payment_method', 'cod'
   ),

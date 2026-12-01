@@ -1,6 +1,6 @@
 -- pgTAP: customer profile edits and saved address ownership/default rules
 BEGIN;
-SELECT plan(10);
+SELECT plan(11);
 
 INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-000000000000',
@@ -36,7 +36,8 @@ SELECT is(
 SELECT is(
   public.save_my_address(
     NULL, 'Home', 'Asha A', '9876543210', '12, MG Road',
-    'Near temple', 'Shivaji Nagar', 'Pune', 'Maharashtra', '411005', true
+    'Near temple', 'Shivaji Nagar', 'Pune', 'Maharashtra', '411005', true,
+    12.97, 77.59
   )->'address'->>'is_default',
   'true',
   'first saved address becomes default'
@@ -45,10 +46,22 @@ SELECT is(
 SELECT is(
   public.save_my_address(
     NULL, 'Work', 'Asha A', '9876543210', 'Office 4', NULL,
-    NULL, 'Pune', 'Maharashtra', '411001', false
+    NULL, 'Pune', 'Maharashtra', '411001', false,
+    12.97, 77.59
   )->'address'->>'is_default',
   'false',
   'additional address can be non-default'
+);
+
+-- 2026-12-01: an address without a map pin cannot satisfy the drawn-zone gate, so it
+-- is refused at save time instead of at checkout.
+SELECT is(
+  public.save_my_address(
+    NULL, 'No Pin', 'Asha A', '9876543210', '9, Pinless Lane',
+    NULL, NULL, 'Pune', 'Maharashtra', '411006', false
+  )->>'error',
+  'VALIDATION_FAILED',
+  'creating an address without a map pin is rejected'
 );
 
 SELECT is(

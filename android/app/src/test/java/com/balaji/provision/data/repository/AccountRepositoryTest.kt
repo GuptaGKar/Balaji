@@ -184,6 +184,10 @@ class AccountRepositoryTest {
         city = "Pune",
         state = "Maharashtra",
         postalCode = "411005",
-        isDefault = true
+        isDefault = true,
+        // The repository validates the draft before it calls the RPC, and a saved address
+        // must carry a map pin (2026-12-01), so a passing draft has to have one.
+        lat = 18.5204,
+        lng = 73.8567
     )
 }

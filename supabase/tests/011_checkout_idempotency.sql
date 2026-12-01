@@ -24,6 +24,15 @@ UPDATE store_settings SET
   free_delivery_threshold_paise = NULL,
   online_payment_enabled = false;
 
+-- Zone gate fixture (2026-12-01): drawn zones are the deliverability gate, so an order
+-- needs coordinates inside an active zone. Covers every lat/lng used below.
+INSERT INTO public.service_areas (kind, value, name, active, priority, boundary)
+VALUES ('neighbourhood', 'QA-011-GATE', 'QA 011 Gate Zone', true, 10,
+  extensions.ST_GeomFromGeoJSON(
+    '{"type":"Polygon","coordinates":[[[77.0,12.8],[78.0,12.8],[78.0,13.2],[77.0,13.2],[77.0,12.8]]]}'
+  ))
+ON CONFLICT (kind, lower(value)) DO NOTHING;
+
 SET LOCAL request.jwt.claim.sub = 'ffffffff-0000-0000-0000-000000000001';
 
 -- C-1: Successful COD order placement (below threshold → fee charged)
@@ -36,7 +45,8 @@ SELECT lives_ok(
         ),
         'address', jsonb_build_object(
           'recipient_name', 'Test User', 'phone', '9999999999',
-          'address_lines', '123 Test St', 'postal_code', '122001'
+          'address_lines', '123 Test St', 'postal_code', '122001',
+          'lat', 12.97, 'lng', 77.59
         ),
         'payment_method', 'cod'
       ),
@@ -60,7 +70,7 @@ SELECT results_eq(
       'items', jsonb_build_array(
         jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 2)
       ),
-      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-001'
@@ -70,7 +80,7 @@ SELECT results_eq(
       'items', jsonb_build_array(
         jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 2)
       ),
-      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-001'
@@ -85,7 +95,7 @@ SELECT results_eq(
       'items', jsonb_build_array(
         jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 3)
       ),
-      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-001'
@@ -112,7 +122,7 @@ SELECT lives_ok(
         'items', jsonb_build_array(
           jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 2)
         ),
-        'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001'),
+        'address', jsonb_build_object('recipient_name', 'Test User', 'phone', '9999999999', 'address_lines', '123 Test St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
         'payment_method', 'cod',
         'grand_total_paise', 999999  -- tampered total
       ),
@@ -127,7 +137,8 @@ SELECT results_eq(
   'C-5: Server computed correct total (23000), ignored client value'
 );
 
--- C-6: OUT_OF_AREA for invalid PIN
+-- C-6: OUT_OF_AREA when the address carries no map pin (2026-12-01: drawn zones gate,
+-- and a zone can only be tested against coordinates; PIN codes no longer decide)
 SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
@@ -138,7 +149,7 @@ SELECT results_eq(
     'IDEMPOTENCY-TEST-003'
   )->>'error'$sql$,
   $$VALUES ('OUT_OF_AREA')$$,
-  'C-6: Invalid PIN → OUT_OF_AREA'
+  'C-6: Address without a map pin → OUT_OF_AREA'
 );
 
 -- C-7: INSUFFICIENT_STOCK when requesting more than available
@@ -147,7 +158,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 5)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-004'
@@ -163,7 +174,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-WEIGHTED'), 'qty_base', 100)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-005'
@@ -182,7 +193,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 1.5)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-006'
@@ -196,7 +207,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-WEIGHTED'), 'qty_base', 123)),  -- not multiple of 10
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-007'
@@ -210,7 +221,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 1)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'online'
     ),
     'IDEMPOTENCY-TEST-008'
@@ -225,7 +236,7 @@ SELECT results_eq(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 1)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-009'
@@ -262,7 +273,7 @@ SELECT lives_ok(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 1)),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-010'
@@ -281,7 +292,7 @@ SELECT lives_ok(
   $sql$SELECT place_order(
     jsonb_build_object(
       'items', jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 3)),  -- 30000
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-011'
@@ -303,7 +314,7 @@ SELECT lives_ok(
         jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-PACKED'), 'qty_base', 1),
         jsonb_build_object('product_id', (SELECT id FROM products WHERE sku='CHECKOUT-WEIGHTED'), 'qty_base', 100)
       ),
-      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001'),
+      'address', jsonb_build_object('recipient_name', 'Test', 'phone', '9999999999', 'address_lines', '123 St', 'postal_code', '122001', 'lat', 12.97, 'lng', 77.59),
       'payment_method', 'cod'
     ),
     'IDEMPOTENCY-TEST-012'

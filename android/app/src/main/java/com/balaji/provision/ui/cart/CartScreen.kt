@@ -129,8 +129,19 @@ fun CartScreen(
     val placedOrder = placement as? OrderPlacementState.Placed
     // A rejected order has to say why; the slide on its own just rewinds and looks broken.
     var placeError by remember { mutableStateOf<String?>(null) }
+    // The drawn delivery zones are the server's gate, and a zone can only be tested against a
+    // point (2026-12-01). An address saved before the pin rule existed can still be chosen here,
+    // so the slide stays off and says why, rather than letting the server refuse the gesture.
+    val selectedAddressMissingPin = selectedAddress?.let { addr ->
+        val lat = addr.lat
+        val lng = addr.lng
+        lat == null || lng == null ||
+            !lat.isFinite() || !lng.isFinite() ||
+            (lat == 0.0 && lng == 0.0)
+    } == true
     val canPlaceOrder = quote != null && unavailableLines.isEmpty() &&
-        cart.items.isNotEmpty() && selectedAddress != null && !isPlacingOrder
+        cart.items.isNotEmpty() && selectedAddress != null && !selectedAddressMissingPin &&
+        !isPlacingOrder
 
     LaunchedEffect(Unit) { accountViewModel.refresh() }
 
@@ -461,6 +472,15 @@ fun CartScreen(
                         storeOpen = homeState.storeOpen,
                         place = ClosedPanelPlace.Cart
                     )
+                    // A disabled slide is silent about why, so the one reason a customer can
+                    // act on is spelled out here instead of leaving a dead control.
+                    if (selectedAddressMissingPin) {
+                        Text(
+                            text = "Set this address's location on the map before placing the order.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     placeError?.let { message ->
                         Text(
                             text = message,
@@ -488,25 +508,29 @@ fun CartScreen(
                         enabled = canPlaceOrder && homeState.storeOpen,
                         onConfirm = {
                             val address = selectedAddress
-                            if (address == null) {
-                                placeError = "Add a delivery address before placing the order."
-                            } else {
-                                placeError = null
-                                viewModel.placeOrder(
-                                    AddressRequest(
-                                        recipient_name = address.recipientName,
-                                        phone = address.phone,
-                                        address_lines = address.addressLines,
-                                        landmark = address.landmark,
-                                        area = address.area,
-                                        city = address.city,
-                                        state = address.state,
-                                        postal_code = address.postalCode,
-                                        lat = address.lat,
-                                        lng = address.lng
-                                    ),
-                                    customerNote.ifBlank { null }
-                                )
+                            when {
+                                address == null ->
+                                    placeError = "Add a delivery address before placing the order."
+                                selectedAddressMissingPin ->
+                                    placeError = "Set the exact location on the map to continue."
+                                else -> {
+                                    placeError = null
+                                    viewModel.placeOrder(
+                                        AddressRequest(
+                                            recipient_name = address.recipientName,
+                                            phone = address.phone,
+                                            address_lines = address.addressLines,
+                                            landmark = address.landmark,
+                                            area = address.area,
+                                            city = address.city,
+                                            state = address.state,
+                                            postal_code = address.postalCode,
+                                            lat = address.lat,
+                                            lng = address.lng
+                                        ),
+                                        customerNote.ifBlank { null }
+                                    )
+                                }
                             }
                         }
                     )

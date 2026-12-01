@@ -31,6 +31,9 @@ export default function ServiceAreasPage() {
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Number of ACTIVE rows that carry a drawn polygon. null = "not known yet", which must not
+  // be rendered as a warning: a failed count query is not evidence that the store is shut.
+  const [activeZoneCount, setActiveZoneCount] = useState<number | null>(null);
 
   const form = useForm<ServiceArea>({
     resolver: zodResolver(serviceAreaSchema),
@@ -50,6 +53,16 @@ export default function ServiceAreasPage() {
     }
     setAreas(data || []);
     setLoading(false);
+
+    // The drawn polygons, not these rows, decide who may order (2026-12-01 decision).
+    // Counted separately so the banner can never be inferred from the pricing table: a
+    // store can have fifty PIN rows and still deliver nowhere.
+    const { count, error: zoneError } = await supabase
+      .from("service_areas")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true)
+      .not("boundary", "is", null);
+    setActiveZoneCount(zoneError ? null : (count ?? 0));
   };
 
   useEffect(() => {
@@ -91,7 +104,11 @@ export default function ServiceAreasPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Deactivate this service area? Customers in this area won't be able to order."))
+    if (
+      !confirm(
+        "Deactivate this service area? It stops contributing its delivery pricing. Delivery itself is decided by the drawn zones on the map, not by this row.",
+      )
+    )
       return;
     const supabase = createClient();
     const { error } = await supabase.from("service_areas").update({ active: false }).eq("id", id);
@@ -142,7 +159,10 @@ export default function ServiceAreasPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Service Areas</h1>
-          <p className="text-gray-500">Manage delivery PIN codes and neighbourhoods</p>
+          <p className="text-gray-500">
+            Drawn zone boundaries decide who can order. PIN codes and neighbourhood rows only set
+            prices.
+          </p>
         </div>
         <button
           onClick={() => {
@@ -153,6 +173,30 @@ export default function ServiceAreasPage() {
         >
           <Plus className="h-4 w-4 mr-2" /> Add Area
         </button>
+      </div>
+
+      {activeZoneCount === 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3"
+        >
+          <MapPin className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <div className="text-sm text-amber-900">
+            <p className="font-semibold">
+              No delivery zone is drawn, so customers cannot place orders.
+            </p>
+            <p className="mt-1">
+              Draw and save a boundary on the map below. The polygon - not the PIN code list above -
+              is what the checkout checks, and until one is active the store delivers nowhere.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+        These rows price an order; they do not decide whether it can be delivered. A customer is
+        only offered delivery when their map pin falls inside an active zone drawn below, so a
+        listed PIN outside every boundary is refused at checkout.
       </div>
 
       {creating && (
@@ -376,7 +420,8 @@ function ServiceAreaForm({
           </div>
           <p className="md:col-span-3 text-xs text-gray-500">
             Blank fields use the store-wide delivery settings. A cart below the charge threshold is
-            still accepted and pays this fee.
+            still accepted and pays this fee. These numbers only price an order - whether the
+            address may order at all is decided by the drawn zones on the map below.
           </p>
         </div>
         <div className="md:col-span-3 flex justify-end gap-3 pt-4 border-t border-indigo-200">

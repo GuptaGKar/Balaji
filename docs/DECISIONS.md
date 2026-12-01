@@ -513,7 +513,7 @@ Owner comparison against a shipped megamart APK (reverse-engineered statically w
 **Decisions and supersessions**
 
 - **Zone-based delivery pricing is reintroduced.** This supersedes the closing note of migration `20261029000006_restore_pin_pricing.sql` ("do not reintroduce zone-based pricing") and the `docs/IMPLEMENTATION_PLAN.md` line that deferred polygon support (D-AREA), on the owner's explicit instruction. The PIN mechanism is **not** removed: it remains the delivery gate.
-- **PIN stays the gate; a boundary only sets the price.** An address whose PIN is not an active `service_areas` `kind='pincode'` row is still rejected with `OUT_OF_AREA` even when its coordinates fall inside a drawn polygon. Consequence: a mis-drawn polygon can never wrongly accept or wrongly block a customer, which is what makes it safe to build before the real PIN list exists (still a BLOCKED owner decision).
+- **PIN stays the gate; a boundary only sets the price.** ~~Superseded 2026-12-01: the drawn polygons are now the only gate and PIN rows are pricing/lookup data only - see "Delivery gate: drawn zone polygons only" at the end of this file.~~ An address whose PIN is not an active `service_areas` `kind='pincode'` row is still rejected with `OUT_OF_AREA` even when its coordinates fall inside a drawn polygon. Consequence: a mis-drawn polygon can never wrongly accept or wrongly block a customer, which is what makes it safe to build before the real PIN list exists (still a BLOCKED owner decision).
 - **Precedence per column, most specific first:** PIN row value → covering zone row value → `store_settings` value. Every per-PIN override a manager already configured keeps its exact value; a zone starts to matter only for PINs carrying no override of their own.
 - **Coordinates are advisory input, not trusted facts.** They can only land on a price a manager published; they cannot fabricate one. `place_order`/`quote_cart` remain the only source of an order total, so the untrusted-client rule still holds.
 - **PostGIS over the GeoJSON fallback**, chosen by the owner. Live project `czbwwnlnmhhzketyjnzt` was queried directly: `postgis 3.3.7` is **installed** (schema `extensions`), PostgreSQL 17.11, `security_invoker` available. This corrects the older note that PostGIS was available-but-not-created.
@@ -2272,3 +2272,185 @@ The standalone `TEST_REPORT_2026-11-23.txt` evidence file was later removed as a
 unwanted working-tree artifact; its results are recorded in this entry. Private
 logs/manifests and synthetic fixture credentials remain under
 `/tmp/balaji-all-tests-20261122` (credentials excluded from reports/source control).
+
+## Delivery gate: drawn zone polygons only (2026-12-01)
+
+**Owner decision, asked and answered twice.** The first answer ("no need of pin codes, always
+use drawed zones for delivery areas") was recorded; the follow-up question was ambiguous, so it
+was re-asked and the owner confirmed both halves explicitly: **drawn zones are the gate** and
+**require a map pin**. This supersedes the 2026-11-02 decision recorded above under "M1 delivery
+zones — geometry, zone-selected pricing, pre-order availability", whose bullet headed *"PIN stays
+the gate; a boundary only sets the price."* That sentence is now false and must not be relied on.
+
+**The rule as implemented**
+
+- A deliverable address is one whose `lat`/`lng` fall inside an **active `service_areas` row that
+  carries a `boundary` polygon**. Nothing else decides.
+- `kind='pincode'` rows and boundary-less rows are **pricing/lookup data only**: they still drive
+  the per-PIN price precedence in `compute_delivery_fee_for_pin` (PIN row → covering zone row →
+  store settings) and the address autocomplete, and they never accept or refuse an order.
+- **Fail closed.** Zero active polygons means zero deliverable addresses. There is deliberately
+  no "the table is empty, so allow everything" branch - the old one is what this decision removes.
+- **Every deliverable address carries a map pin.** A polygon can only be tested against a point,
+  so an address with no usable fix cannot be delivered to and therefore cannot be saved either.
+
+**What changed (migration `supabase/migrations/20261201000001_zone_polygon_gate.sql`, uncommitted)**
+
+Bodies were copied verbatim from the latest definitions (`20261102000010`, `20261106000001`,
+`20261022000021`) and then edited - none retyped from memory.
+
+- `place_order` step 4: address required, coordinates parsed defensively (non-numeric,
+  out-of-range and exactly `(0,0)` all mean "no location"), then `resolve_delivery_zone` must
+  return a covering active zone. No pin → `OUT_OF_AREA` / "Set your delivery location on the map
+  to continue."; pin outside every polygon → `OUT_OF_AREA` / "We do not deliver to this location
+  yet.". No order row is written behind either refusal.
+- `check_delivery_availability` mirrors that gate exactly so the pre-order banner can never
+  disagree with the cart; it still returns the PIN row's `pin_configured` flag and the zone price,
+  and carries `gate_is_pin_based: false`.
+- `validate_delivery_slot` gains `p_lat`/`p_lng` (both `DEFAULT NULL`); its `(timestamptz, text)`
+  signature is dropped **in the same file** so PostgREST never sees two candidates. It stays
+  `SECURITY INVOKER` and applies the same `ST_Covers` test after its calendar checks, so a slot
+  is refused with either "set your delivery location on the map" or "delivery is not available at
+  this location".
+- `save_my_address` rejects a new address with no pin, and also rejects editing an address that
+  never had one - an address is pinned or it is not. Both return `VALIDATION_FAILED` with
+  "Set the exact location on the map to continue.".
+- Grants, `COMMENT`s and `NOTIFY pgrst, 'reload schema'` are in the same file. `anon` still has
+  no `EXECUTE` on `place_order`, `save_my_address` or `validate_delivery_slot`.
+
+**Client and admin changes**
+
+- `web/src/app/(admin)/service-areas/page.tsx`: an `role="alert"` amber banner when the count of
+  active rows carrying a boundary is zero ("No delivery zone is drawn, so customers cannot place
+  orders"), a standing note that these rows price an order rather than decide it, subtitle and
+  form copy updated to say the drawn zone gates, and the deactivate confirmation no longer claims
+  that deactivating a PIN row stops customers ordering. The count is a separate head-count query;
+  if it errors the banner is *not* shown, because a failed query is not evidence the store is shut.
+- `AddressDraft.validate()` now requires a pin, so the Android address editor cannot save an
+  address checkout would refuse. `CartScreen` disables the place-order slide when the selected
+  address has no usable fix and says why (a disabled slide is otherwise silent), and keeps the
+  server's `OUT_OF_AREA` message on the existing `placeError` line. `supabase/seed.sql` gained a
+  synthetic `seed-delivery-zone` polygon so a fresh dev store delivers somewhere.
+
+**Verification actually executed**
+
+- `supabase migration up` applied `20261201000001` (and the then-pending `20261107000001`) to the
+  **local** stack. Direct queries confirm exactly one candidate for each of the four functions,
+  the old `validate_delivery_slot(timestamptz,text)` gone, and the expected `EXECUTE` grants.
+- `supabase test db`: **53 files, 715 assertions**. New suite `053_zone_polygon_gate.sql`
+  (21 assertions) passes, covering no-pin refusal in all three entry points, a listed PIN outside
+  every polygon, the dropped/added slot signatures, `save_my_address` on a new and on a legacy
+  pin-less address, and the fail-closed cases (zones deactivated). Suites `011`, `015`, `016`,
+  `027`, `031`, `032`, `041`, `051` were updated for the new gate.
+  **Three suites still fail and are pre-existing, not caused by this work:** `023` #7 and `040`
+  #2/#3/#7 (plus `040`'s stale `plan(15)`), and `042` #20/#21 - all in files this change does not
+  touch, whose failures date from `20261107000001` and `20261103000002`.
+- `scripts/check_guards.sh`: **PASS** (no minimum-order concept, no hard-coded thresholds).
+- Web: `prettier --check` **PASS**; `next lint` 3 warnings, all pre-existing (`inventory`,
+  `reports`, `DeliveryZonesPanel`) and none in the edited file. `tsc --noEmit` reports **11**
+  errors in 4 files - verified identical by reverting the edited file and re-running: baseline is
+  the same 11 in the same 4 files, i.e. **zero new type errors**. All are the recorded zod v4 /
+  react-hook-form `Resolver` incompatibilities.
+- Android: `testCustomerDebugUnitTest` + `testStaffDebugUnitTest` **BUILD SUCCESSFUL**, 622 test
+  executions (311 per flavour, 44 suites each), **0 failures / 0 errors / 0 skipped**;
+  `AddressDraftTest` is 12/12 including the new no-pin case.
+- The seed's zone insert was executed inside a rolled-back transaction: valid polygon, SRID 4326.
+
+**Deployed to the hosted project (2026-12-01, owner-approved)**
+
+The clients never talked to the local stack: `web/.env.local`, the root `.env.local` and the
+Android default in `app/build.gradle.kts` all point at `https://czbwwnlnmhhzketyjnzt.supabase.co`.
+Until this deployment the bug was live - the hosted preview returned `deliverable: true` and
+`gate_is_pin_based: true` for a point 1,500 km outside both drawn zones, because that project has
+two zones and **zero active `pincode` rows**, and the old code skipped the area check entirely when
+no PIN rows were configured.
+
+`supabase db push` was **not** used and must not be: the hosted migration history records **44**
+local migrations as unapplied (everything after `20261026000006`) even though many of their effects
+are present. Replaying them would collide with existing objects and abort partway. Instead the file
+was split and only the three functions that matter were applied, via
+`supabase db query --linked -f` (Management API, no DB password, no `push`):
+
+- applied: `place_order`, `check_delivery_availability`, `save_my_address` (sections 1, 2, 4);
+- **not** applied: `validate_delivery_slot` (section 3). That project has no `20261106000001`, so
+  `accept_orders_when_closed`, `scheduling_min_lead_hours` and `scheduling_max_days_ahead` do not
+  exist there; deploying it would have created a function that errors on every call. Nothing calls
+  it - not `place_order`, not any client - so leaving it absent is correct rather than a stub.
+  The function does not exist on that project at all, so the old-signature `DROP` is a no-op there.
+
+`CREATE OR REPLACE` preserves existing ACLs, so the hosted grants are unchanged
+(`anon` still has `EXECUTE` on `check_delivery_availability` only). The pre-change definitions were
+snapshotted from `pg_get_functiondef()` before applying; a rollback is those bodies, which are the
+ones in `20261102000010` and `20261022000021`.
+
+Verified after deployment: the hosted preview now answers `deliverable: true` inside Sarsawa,
+`deliverable: false` for a point 8 km away, `false` for a point 1,500 km away, `false` for an
+unlisted PIN outside every zone, and `false` with "Set your delivery location on the map to
+continue." when no pin is sent - all with `gate_is_pin_based: false`. The three deployed function
+bodies are **byte-identical** (614 lines) to the local ones the pgTAP suite ran against.
+
+**Schema drift found on that project - reconciled the same day**
+
+The hosted migration history recorded **44** local migrations as unapplied. Measuring the drift
+properly (parsing every `CREATE FUNCTION` / `CREATE TABLE` out of those 44 files and probing
+`pg_proc` / `pg_class` for each name) showed it was far narrower than the count suggested:
+**60 of 60 functions and 11 of 11 tables already existed**. Only one migration was genuinely
+absent, and everything missing belonged to it:
+
+| object | from | state before |
+|---|---|---|
+| `delivery_windows` table | `20261106000001` | missing |
+| `is_valid_timezone`, `get_next_delivery_window`, `validate_delivery_slot`, `update_store_scheduling` | `20261106000001` | missing |
+| `store_settings.accept_orders_when_closed` / `scheduling_min_lead_hours` / `scheduling_max_days_ahead` | `20261106000001` | missing |
+
+Closed out, in this order:
+
+1. Applied `20261106000001_delivery_scheduling_foundation.sql` to the hosted project. It is
+   idempotent by construction (`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`,
+   `CREATE OR REPLACE FUNCTION`, `DROP POLICY IF EXISTS`), so it was safe to run against a
+   database that had drifted.
+2. Applied section 3 of `20261201000001` (`validate_delivery_slot`), which had been skipped
+   earlier precisely because the three columns above did not exist. It now exists with a single
+   signature, `(timestamptz, text, double precision, double precision)`, and its deployed body is
+   md5-identical to the local one (`fea0b9fdebf4d71b4e5899d0e517146f`). The old
+   `(timestamptz, text)` signature was dropped, so PostgREST sees one candidate.
+3. Recorded the 44 versions with `supabase migration repair --linked --status applied`, after
+   confirming every object they create is present. This writes history only; it does not re-run
+   any SQL.
+
+Result: `supabase migration list --linked` shows 76 local / 76 remote, **0 pending, 0 orphan**, and
+`supabase db push --linked --dry-run` reports `upToDate: true`. The history table can be trusted
+again, so future migrations can be pushed normally instead of hand-split.
+
+Verified after reconciliation: the gate answers exactly as before (inside Sarsawa `true`, 8 km
+outside `false`, 1,500 km outside `false`, no pin `false`); `store_settings` now carries
+`accept_orders_when_closed = false`, `scheduling_min_lead_hours = 8`,
+`scheduling_max_days_ahead = 7`; `delivery_windows` is **empty** (0 rows), which the migration
+defines as "no window exists", never "any time is fine"; `get_next_delivery_window()` returns
+`{"enabled": false, "reason": "closed-store ordering is off for this store"}` and
+`validate_delivery_slot()` returns `{"ok": false, ...}` instead of erroring. The scheduling feature
+is therefore present but **inert**, which is its designed state.
+
+**Still unexplained, deliberately left alone**
+
+- `store_settings.zones_enabled` exists on the hosted project but appears in **no file in this
+  repository** - it was added out of band and nothing reads it. It was not dropped: dropping a
+  column that some unrecorded code path might use is more dangerous than leaving an unused one.
+  Worth finding out who added it before it is cleaned up.
+- Repairing the history froze whatever body drift exists in functions the repo did not re-apply
+  here. Object presence was verified, body equality was verified only for `place_order`,
+  `check_delivery_availability`, `save_my_address` and `validate_delivery_slot`. A full
+  body-by-body diff of all 60 functions against a fresh replay is still not done.
+
+**Not run / remaining risks**
+
+- No real map pin was dropped on a device, and the admin banner was not observed in a browser -
+  both are UI-only and unverified by eye.
+- No order was placed on the hosted project. `place_order` was verified by definition comparison
+  and by the preview sharing the same `resolve_delivery_zone` gate, not by a live checkout.
+- `023`/`040`/`042` remain red; they were red before this work and are not fixed here.
+- Existing customer addresses saved without coordinates are now unorderable until their owner
+  re-pins them. That is the intended consequence of "require a map pin", but it is a real
+  behaviour change for any pre-existing data, so it should be called out before release.
+- Nothing is committed. The migration file, the test files and the client changes are all still
+  working-tree only.
