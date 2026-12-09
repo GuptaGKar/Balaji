@@ -15,6 +15,23 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
+## Current upload copy — customer 1.16 (18), 2026-12-09
+
+The bundle prepared for the next Play upload (supersedes `balaji-customer-play-1.15-v17.aab`):
+
+| Item | Value |
+|---|---|
+| Upload copy | `play asset/balaji-customer-play-1.16-v18.aab` |
+| SHA-256 | `88cd8941b6efa2de3c0ae8dfc005c2c5d786aaada3c517b12c5c51459fc32eda` (sidecar written) |
+| Package / version | `com.balaji.provision`, 1.16 (18), min 24 / target 36 |
+| R8 mapping | `releases/mapping-customer-1.16.txt.gz`, SHA-256 `c1befa3a98331208d6f7b778e1d317da2b40b8bacf9c433c56b8f0b9d226de00` |
+| Updater isolation | decoded AAB manifest: `REQUEST_INSTALL_PACKAGES` count 0, no debuggable flag |
+| Signatures | `apksigner verify` v2/v3 with upload cert SHA-256 `8a6bc82d…f7d64d`; `jarsigner -verify` → `jar verified` |
+
+Not run: Play upload/review, device run of this bundle, Play App Signing/enrolment
+checks. The working tree that produced it is still uncommitted. Verification detail and
+the pre-existing DB-suite failures are recorded in `docs/DECISIONS.md` (2026-12-09).
+
 These outputs go under `app/build/play/outputs/`. The Play customer source set
 excludes the direct updater and removes `REQUEST_INSTALL_PACKAGES`; Google Play
 manages update distribution. This addresses the [Google Play restricted installation permission policy](https://support.google.com/googleplay/android-developer/answer/12085295?hl=en). Staff builds retain the existing direct updater,
