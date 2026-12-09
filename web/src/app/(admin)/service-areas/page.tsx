@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase";
-import { serviceAreaSchema, type ServiceArea, serviceAreaKindEnum } from "@/lib/schemas";
+import {
+  serviceAreaSchema,
+  type ServiceArea,
+  type ServiceAreaInput,
+  serviceAreaKindEnum,
+} from "@/lib/schemas";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "@/lib/utils";
@@ -35,7 +40,7 @@ export default function ServiceAreasPage() {
   // be rendered as a warning: a failed count query is not evidence that the store is shut.
   const [activeZoneCount, setActiveZoneCount] = useState<number | null>(null);
 
-  const form = useForm<ServiceArea>({
+  const form = useForm<ServiceAreaInput, unknown, ServiceArea>({
     resolver: zodResolver(serviceAreaSchema),
     defaultValues: { kind: "pincode", value: "", active: true },
   });
@@ -329,7 +334,7 @@ function ServiceAreaForm({
   onCancel,
   title,
 }: {
-  form: ReturnType<typeof useForm<ServiceArea>>;
+  form: ReturnType<typeof useForm<ServiceAreaInput, unknown, ServiceArea>>;
   onSubmit: (data: ServiceArea) => void;
   onCancel: () => void;
   title: string;

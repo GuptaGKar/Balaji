@@ -53,6 +53,7 @@ import com.balaji.provision.data.location.chipLabel
 import com.balaji.provision.data.location.patchOnto
 import com.balaji.provision.domain.model.AddressDraft
 import com.balaji.provision.domain.model.SavedAddress
+import com.balaji.provision.domain.model.withLiveLocation
 import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
@@ -74,6 +75,11 @@ fun AddressEditorDialog(
     prefill: AddressDraft? = null,
     /** Open with the delivery map already showing, centred on [prefill]'s point. */
     startWithMap: Boolean = false,
+    /**
+     * True when [prefill] was built from a fix this device obtained moments ago (the first-run
+     * flow). Existing saved addresses and hand-typed drafts must not claim that.
+     */
+    prefillIsLive: Boolean = false,
     locationViewModel: AddressLocationViewModel = hiltViewModel(),
     mapPickerViewModel: AddressMapPickerViewModel = hiltViewModel(),
     suggestionViewModel: AreaSuggestionViewModel = hiltViewModel()
@@ -94,12 +100,26 @@ fun AddressEditorDialog(
     var state by remember(startingDraft) { mutableStateOf(startingDraft.state) }
     var postalCode by remember(startingDraft) { mutableStateOf(startingDraft.postalCode) }
     var isDefault by remember(startingDraft) { mutableStateOf(startingDraft.isDefault) }
-    var lat by remember(startingDraft) { mutableStateOf(startingDraft.lat) }
-    var lng by remember(startingDraft) { mutableStateOf(startingDraft.lng) }
+    // Owner decision 2026-12-08: live location is compulsory when saving an address. This is
+    // the only value the save may use for the point; it is set exclusively by a device fix in
+    // this session, never by an area suggestion, a map gesture or an existing saved pin. The
+    // first-run flow is the one exception: its prefill was captured from the device moments
+    // before the dialog opened, so the caller marks it live.
+    var liveFix by remember(startingDraft, prefillIsLive) {
+        mutableStateOf(
+            if (prefillIsLive) {
+                startingDraft.lat?.let { value ->
+                    startingDraft.lng?.let { other -> GeoPoint(value, other) }
+                }
+            } else {
+                null
+            }
+        )
+    }
     var localError by remember { mutableStateOf<String?>(null) }
     // First-run flow opens straight onto the map: the fix is already known and showing the pin
     // is the quickest way to confirm "this is my building" before saving.
-    var showMapPicker by remember { mutableStateOf(startWithMap) }
+    var showMapPicker by remember { mutableStateOf(startWithMap && liveFix != null) }
 
     val locationState by locationViewModel.state.collectAsState()
     val suggestionState by suggestionViewModel.state.collectAsState()
@@ -121,9 +141,7 @@ fun AddressEditorDialog(
                 city = city,
                 state = state,
                 postalCode = postalCode,
-                isDefault = isDefault,
-                lat = lat,
-                lng = lng
+                isDefault = isDefault
             )
         )
         recipientName = patched.recipientName
@@ -134,23 +152,18 @@ fun AddressEditorDialog(
         city = patched.city
         state = patched.state
         postalCode = patched.postalCode
-        lat = patched.lat
-        lng = patched.lng
-        // Ask the server about the spot right away, so the pre-order banner answers "do we
-        // deliver here and at what fee" before anything is saved.
-        item.point?.let {
-            mapPickerViewModel.openAt(point = GeoPoint(it.latitude, it.longitude), pin = patched.postalCode)
-        }
+        // The point is deliberately not taken from a completion: only a live device fix may
+        // become the saved coordinates. A chip fills text, and the delivery check follows the
+        // customer's actual location instead of an area centre.
     }
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants.values.any { it }) {
+            // One fix feeds the form, the save gate and (when open) the map; the map is
+            // never its own source of coordinates.
             locationViewModel.useCurrentLocation()
-            // The same permission also powers the map's recenter button, so a first-time
-            // grant has to feed both paths or the map stays centred on nothing.
-            if (showMapPicker) mapPickerViewModel.useMyLocation(pin = postalCode)
         } else {
             locationViewModel.onPermissionDenied()
         }
@@ -160,14 +173,18 @@ fun AddressEditorDialog(
         locationViewModel.reset()
         mapPickerViewModel.reset()
         // Re-apply the caller's choice: this effect runs after the first composition and would
-        // otherwise close a map the first-run flow asked to open.
-        showMapPicker = startWithMap
+        // otherwise close a map the first-run flow asked to open. An address that needs a new
+        // live fix has no map to open yet.
+        showMapPicker = startWithMap && liveFix != null
     }
 
-    LaunchedEffect(locationState.fix, locationState.place) {
+    // Keyed on the request id, not the coordinates: fetching from the same spot returns an
+    // equal GeoPoint, and the customer may have pressed the button again on purpose.
+    LaunchedEffect(locationState.requestId) {
+        if (locationState.requestId == 0) return@LaunchedEffect
         val fix = locationState.fix ?: return@LaunchedEffect
-        lat = fix.latitude
-        lng = fix.longitude
+        liveFix = fix
+        localError = null
         val place = locationState.place
         if (place != null) {
             if (addressLines.isBlank()) addressLines = place.addressLine.orEmpty()
@@ -176,11 +193,11 @@ fun AddressEditorDialog(
             if (state.isBlank()) state = place.state.orEmpty()
             if (postalCode.isBlank()) postalCode = place.postalCode.orEmpty()
         }
-        // A fix that arrives while the map is open has to move the pin, not just the text
-        // fields - otherwise "Use my current location" leaves the camera where it was.
+        // A fix that arrives while the map is open has to move the camera, not just the text
+        // fields - otherwise "Use my current location" leaves the map somewhere else.
         if (showMapPicker) {
             mapPickerViewModel.openAt(
-                point = GeoPoint(fix.latitude, fix.longitude),
+                point = fix,
                 pin = place?.postalCode.orEmpty().ifBlank { postalCode }
             )
         }
@@ -198,14 +215,11 @@ fun AddressEditorDialog(
         return fine || coarse
     }
 
-    fun currentPoint(): GeoPoint? {
-        val latitude = lat ?: return null
-        val longitude = lng ?: return null
-        return GeoPoint(latitude, longitude)
-    }
+    fun currentPoint(): GeoPoint? = liveFix
 
-    // Opening the picker centres it on whatever the form already holds and asks the
-    // server about that spot straight away.
+    // Opening the map centres it on the live fix and asks the server about that spot
+    // straight away. The map is a picture of the zone around the customer, not a way to
+    // choose a different point.
     LaunchedEffect(showMapPicker) {
         if (!showMapPicker) return@LaunchedEffect
         mapPickerViewModel.openAt(point = currentPoint(), pin = postalCode)
@@ -218,7 +232,8 @@ fun AddressEditorDialog(
     }
 
     fun save() {
-        val draft = AddressDraft(
+        // Text fields first, so a half-filled form is not told to fetch its location.
+        val base = AddressDraft(
             label = label,
             recipientName = recipientName,
             phone = phone,
@@ -228,17 +243,21 @@ fun AddressEditorDialog(
             city = city,
             state = state,
             postalCode = postalCode,
-            isDefault = isDefault,
-            lat = lat,
-            lng = lng
+            isDefault = isDefault
         )
-        val error = draft.validate()
-        if (error != null) {
-            localError = error
-        } else {
-            localError = null
-            onSave(draft)
+        val textError = base.validate()
+        if (textError != null) {
+            localError = textError
+            return
         }
+        // The coordinates are taken only from the in-session fix; the form carries none.
+        val draft = base.withLiveLocation(liveFix?.latitude, liveFix?.longitude)
+        if (draft == null) {
+            localError = "Live location is required. Turn on GPS and tap \"Use my current location\"."
+            return
+        }
+        localError = null
+        onSave(draft)
     }
 
     AlertDialog(
@@ -313,14 +332,22 @@ fun AddressEditorDialog(
                         }
                     )
                 }
+                if (liveFix == null) {
+                    Text(
+                        text = "Live location is required to save this address. Turn on GPS and tap \"Use my current location\".",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 // Resolved before the semantics lambda: tr() is composable, the lambda is not.
                 val mapToggleLabel = if (showMapPicker) {
                     tr("Hide the delivery area map")
                 } else {
-                    tr("Choose the exact delivery spot on a map")
+                    tr("Show the delivery area around my live location")
                 }
                 OutlinedButton(
                     onClick = { showMapPicker = !showMapPicker },
+                    enabled = liveFix != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics {
@@ -333,19 +360,20 @@ fun AddressEditorDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(if (showMapPicker) "Hide the map" else "Choose the exact spot on a map")
+                    Text(
+                        if (showMapPicker) {
+                            "Hide the map"
+                        } else {
+                            "Show the delivery area around my live location"
+                        }
+                    )
                 }
                 if (showMapPicker) {
                     DeliveryMapPicker(
                         viewModel = mapPickerViewModel,
-                        pin = postalCode,
-                        onPointChanged = { point ->
-                            lat = point.latitude
-                            lng = point.longitude
-                        },
                         onRecenter = {
                             if (hasLocationPermission()) {
-                                mapPickerViewModel.useMyLocation(pin = postalCode)
+                                locationViewModel.useCurrentLocation()
                             } else {
                                 permissionLauncher.launch(
                                     arrayOf(
@@ -358,9 +386,9 @@ fun AddressEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (lat != null && lng != null) {
+                liveFix?.let { fix ->
                     Text(
-                        text = "GPS location attached (${String.format(Locale.US, "%.5f", lat)}, ${String.format(Locale.US, "%.5f", lng)}). Check the address fields before saving.",
+                        text = "GPS location attached (${String.format(Locale.US, "%.5f", fix.latitude)}, ${String.format(Locale.US, "%.5f", fix.longitude)}). Check the address fields before saving.",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -500,7 +528,7 @@ fun AddressEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = ::save,
-                enabled = !isSaving
+                enabled = !isSaving && liveFix != null
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)

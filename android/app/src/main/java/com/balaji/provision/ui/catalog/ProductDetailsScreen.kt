@@ -1,6 +1,7 @@
 package com.balaji.provision.ui.catalog
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +18,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -43,8 +50,10 @@ import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,6 +113,8 @@ fun ProductDetailsScreen(
     favouriteIds: Set<String> = emptySet(),
     onToggleFavourite: (productId: String) -> Unit = {},
     homeViewModel: com.balaji.provision.ui.home.HomeViewModel =
+        androidx.hilt.navigation.compose.hiltViewModel(),
+    stockAlertViewModel: StockAlertsViewModel =
         androidx.hilt.navigation.compose.hiltViewModel()
 ) {
     // Only read so the page can say honestly why checkout is paused. Browsing and adding to the
@@ -114,6 +125,10 @@ fun ProductDetailsScreen(
     }
     val selected = group.variants.firstOrNull { it.id == selectedVariantId }
         ?: group.defaultVariant
+
+    // Restock alert state follows the selected pack: each variant is its own product row.
+    val stockAlertState by stockAlertViewModel.state.collectAsState()
+    LaunchedEffect(selected.id) { stockAlertViewModel.load(selected.id) }
 
     val cartItemForSelected = cart.items.find { it.productId == selected.id }
     val isWeighted = selected.quantityType == QuantityType.WEIGHTED
@@ -297,7 +312,16 @@ fun ProductDetailsScreen(
                 if (newQty <= 0) onRemoveFromCart(selected.id)
                 else onUpdateQuantity(selected.id, newQty)
             },
-            onChooseWeight = { showWeightDialog = true }
+            onChooseWeight = { showWeightDialog = true },
+            stockAlertSubscribed = stockAlertState.productId == selected.id &&
+                stockAlertState.subscribed,
+            stockAlertBusy = stockAlertState.productId == selected.id &&
+                (stockAlertState.loading || stockAlertState.saving),
+            stockAlertError = stockAlertState.error?.takeIf {
+                stockAlertState.productId == selected.id
+            },
+            onToggleStockAlert = { stockAlertViewModel.toggle(selected.id) },
+            modifier = Modifier.coachMarkTarget("product-buy")
         )
     }
 }
@@ -360,12 +384,13 @@ fun ProductDetailsLoading(onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProductImage(product: Product) {
     // Flat hero, not the podium: every catalogue image is a white-background JPEG, so a stage
     // under it only framed the white rectangle. The label is resolved outside the semantics
     // lambda because tr() is a composable call and the lambda is not.
-    val imageDescription = tr("Image of ${product.name}")
+    val images = product.galleryImages
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -373,20 +398,76 @@ private fun ProductImage(product: Product) {
             .aspectRatio(1.25f),
         contentAlignment = Alignment.Center
     ) {
-        ProductThumb(
-            name = product.name,
-            imageUrl = product.imagePath,
-            contentScale = ContentScale.Fit,
-            shape = RoundedCornerShape(0.dp),
-            backgroundColor = Color.Transparent,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .clearAndSetSemantics {
-                    contentDescription = imageDescription
+        if (images.size <= 1) {
+            GalleryImage(
+                product = product,
+                imageUrl = images.firstOrNull(),
+                description = tr("Image of ${product.name}")
+            )
+        } else {
+            key(product.id, images.size) {
+                val pagerState = rememberPagerState(pageCount = { images.size })
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    GalleryImage(
+                        product = product,
+                        imageUrl = images[page],
+                        description = tr("Image ${page + 1} of ${images.size} of ${product.name}")
+                    )
                 }
-        )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .clearAndSetSemantics {
+                            contentDescription =
+                                "Image ${pagerState.currentPage + 1} of ${images.size}"
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    images.indices.forEach { index ->
+                        val selected = pagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .size(if (selected) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                    }
+                                )
+                        )
+                    }
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun GalleryImage(
+    product: Product,
+    imageUrl: String?,
+    description: String
+) {
+    ProductThumb(
+        name = product.name,
+        imageUrl = imageUrl,
+        contentScale = ContentScale.Fit,
+        shape = RoundedCornerShape(0.dp),
+        backgroundColor = Color.Transparent,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .clearAndSetSemantics {
+                contentDescription = description
+            }
+    )
 }
 
 
@@ -692,14 +773,19 @@ private fun PurchaseBar(
     pendingQty: Long,
     onAdd: (Long) -> Unit,
     onUpdate: (Long) -> Unit,
-    onChooseWeight: () -> Unit
+    onChooseWeight: () -> Unit,
+    stockAlertSubscribed: Boolean,
+    stockAlertBusy: Boolean,
+    stockAlertError: String?,
+    onToggleStockAlert: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val inCart = inCartQty != null
     val haptics = LocalHapticFeedback.current
     val quantity = inCartQty ?: pendingQty
     val addToCartLabel = tr("Add ${product.name}, ${product.packLabel}, to cart")
 
-    StickyBottomBar {
+    StickyBottomBar(modifier = modifier) {
         if (inCart) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -734,15 +820,62 @@ private fun PurchaseBar(
             )
         } else {
             when {
-                !product.isInStock -> Button(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Out of stock", style = MaterialTheme.typography.labelLarge)
+                !product.isInStock -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = onToggleStockAlert,
+                            enabled = !stockAlertBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (stockAlertSubscribed) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                contentColor = if (stockAlertSubscribed) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                }
+                            )
+                        ) {
+                            if (stockAlertBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (stockAlertSubscribed) {
+                                        Icons.Default.NotificationsActive
+                                    } else {
+                                        Icons.Default.NotificationsNone
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (stockAlertSubscribed) {
+                                        "You'll be notified · tap to cancel"
+                                    } else {
+                                        "Notify me when back in stock"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                        if (stockAlertError != null) {
+                            Text(
+                                text = stockAlertError,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
 
                 product.quantityType == QuantityType.WEIGHTED -> Button(

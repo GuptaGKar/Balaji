@@ -2,7 +2,6 @@ package com.balaji.provision.ui.account
 
 import com.balaji.provision.data.location.DeliveryZone
 import com.balaji.provision.data.location.GeoPoint
-import com.balaji.provision.data.location.LocationFixSource
 import com.balaji.provision.data.repository.DeliveryAreaSource
 import com.balaji.provision.data.repository.DeliveryAreas
 import com.balaji.provision.data.repository.DeliveryAvailability
@@ -23,8 +22,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The picker's contract: drag once, ask once, ask about the newest spot, and never let a
- * missing answer stop the customer from saving the address.
+ * The picker's contract: open on the live fix, ask once about that spot, ask again when the
+ * PIN changes, and never let a missing answer stop the customer from saving the address.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddressMapPickerViewModelTest {
@@ -52,28 +51,14 @@ class AddressMapPickerViewModelTest {
         }
     }
 
-    private class FakeFix : LocationFixSource {
-        var permitted = true
-        var next: Result<GeoPoint> = Result.success(GeoPoint(12.97, 77.59))
-        var calls = 0
-
-        override fun hasPermission(): Boolean = permitted
-
-        override suspend fun currentLocation(): Result<GeoPoint> {
-            calls++
-            return next
-        }
-    }
-
     private val dispatcher = StandardTestDispatcher()
     private val areas = FakeAreas()
-    private val fix = FakeFix()
     private lateinit var viewModel: AddressMapPickerViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        viewModel = AddressMapPickerViewModel(areas, fix)
+        viewModel = AddressMapPickerViewModel(areas)
     }
 
     @After
@@ -96,34 +81,6 @@ class AddressMapPickerViewModelTest {
         assertEquals(1, state.zones.size)
         assertEquals(listOf("247232" to GeoPoint(12.97, 77.59)), areas.asked)
         assertTrue(state.answered?.deliverable == true)
-    }
-
-    @Test
-    fun `a burst of drag updates asks the server once about the last spot`() = runTest {
-        viewModel.openAt(point = null, pin = "247232")
-
-        viewModel.onCameraIdle(GeoPoint(12.0, 77.0), pin = "247232")
-        viewModel.onCameraIdle(GeoPoint(12.5, 77.4), pin = "247232")
-        viewModel.onCameraIdle(GeoPoint(12.9, 77.6), pin = "247232")
-        advanceTimeBy(600)
-        runCurrent()
-
-        assertEquals("debounce must collapse the drag", listOf(GeoPoint(12.9, 77.6)), areas.asked.map { it.second })
-        assertEquals(GeoPoint(12.9, 77.6), viewModel.state.value.point)
-    }
-
-    @Test
-    fun `an unanswered spot is still held while the check is in flight`() = runTest {
-        viewModel.openAt(point = GeoPoint(12.9, 77.6), pin = "247232")
-
-        // The debounce has not elapsed yet, so nothing has been asked.
-        assertTrue(areas.asked.isEmpty())
-        viewModel.onCameraIdle(GeoPoint(13.0, 77.7), pin = "247232")
-        assertEquals(
-            "the newest spot is the one being held",
-            SpotCheck.Checking,
-            viewModel.state.value.check
-        )
     }
 
     @Test
@@ -163,35 +120,6 @@ class AddressMapPickerViewModelTest {
         assertEquals(GeoPoint(12.9, 77.6), state.point)
         assertTrue(state.check is SpotCheck.Failed)
         assertEquals("Offline", (state.check as SpotCheck.Failed).message)
-    }
-
-    @Test
-    fun `recenter moves the camera to the fix and asks about it`() = runTest {
-        fix.next = Result.success(GeoPoint(12.11, 77.22))
-
-        viewModel.useMyLocation(pin = "247232")
-        runCurrent()
-        advanceTimeBy(600)
-        runCurrent()
-
-        assertEquals(1, fix.calls)
-        assertEquals(GeoPoint(12.11, 77.22), viewModel.state.value.cameraTarget)
-        assertEquals(GeoPoint(12.11, 77.22), viewModel.state.value.point)
-        assertEquals(listOf(GeoPoint(12.11, 77.22)), areas.asked.map { it.second })
-        assertEquals(false, viewModel.state.value.isLocating)
-    }
-
-    @Test
-    fun `a missing fix surfaces the reason instead of silently doing nothing`() = runTest {
-        fix.next = Result.failure(IllegalStateException("No GPS fix near a window"))
-
-        viewModel.useMyLocation(pin = "247232")
-        runCurrent()
-
-        assertEquals("No GPS fix near a window", viewModel.state.value.notice)
-        assertEquals(false, viewModel.state.value.isLocating)
-        assertNull(viewModel.state.value.point)
-        assertTrue(areas.asked.isEmpty())
     }
 
     @Test

@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.balaji.provision.data.location.DeliveryZone
 import com.balaji.provision.data.location.GeoPoint
-import com.balaji.provision.data.location.LocationFixSource
 import com.balaji.provision.data.repository.DeliveryAreas
 import com.balaji.provision.data.repository.DeliveryAreaSource
 import com.balaji.provision.data.repository.DeliveryAvailability
@@ -34,7 +33,6 @@ data class AddressMapUiState(
     val zones: List<DeliveryZone> = emptyList(),
     val zonesLoaded: Boolean = false,
     val check: SpotCheck = SpotCheck.Idle,
-    val isLocating: Boolean = false,
     val notice: String? = null
 ) {
     val selectedZoneId: String?
@@ -45,16 +43,15 @@ data class AddressMapUiState(
 }
 
 /**
- * Holds the state for the delivery pin picker.
+ * Holds the state for the delivery-area map.
  *
- * The map is an input device and a picture: the only thing that decides whether this
- * spot can be delivered to, and what it costs, is the server answer in [SpotCheck.Answered].
- * Polygons are drawn to help the customer aim, never to grade their order.
+ * Owner decision 2026-12-08: the map is read-only because the saved coordinates must come
+ * from a live device fix. It still exists to show the zones around that fix and to carry the
+ * server's answer in [SpotCheck.Answered]; the answer, never the picture, decides delivery.
  */
 @HiltViewModel
 class AddressMapPickerViewModel @Inject constructor(
-    private val repository: DeliveryAreaSource,
-    private val locationRepository: LocationFixSource
+    private val repository: DeliveryAreaSource
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AddressMapUiState())
@@ -67,10 +64,13 @@ class AddressMapPickerViewModel @Inject constructor(
     fun openAt(point: GeoPoint?, pin: String, subtotalPaise: Long = 0L) {
         if (!_state.value.zonesLoaded) loadZones()
         val known = point ?: _state.value.point
-        if (known != null) {
-            moveTo(known, moveCamera = point != null)
-            requestCheck(pin, known, subtotalPaise)
+        if (known == null) return
+        if (point != null) {
+            moveTo(point)
+        } else {
+            _state.update { it.copy(point = known) }
         }
+        requestCheck(pin, known, subtotalPaise)
     }
 
     fun loadZones() {
@@ -86,40 +86,10 @@ class AddressMapPickerViewModel @Inject constructor(
         }
     }
 
-    /** The map stopped moving under the customer's finger. */
-    fun onCameraIdle(point: GeoPoint, pin: String, subtotalPaise: Long = 0L) {
-        // Programmatic camera moves also land here. Ignore a repeat of the spot we
-        // already hold so the banner does not flicker or double-check.
-        if (sameSpot(_state.value.point, point) && _state.value.check != SpotCheck.Idle) return
-        moveTo(point, moveCamera = false)
-        requestCheck(pin, point, subtotalPaise)
-    }
-
     /** The PIN in the form changed while the map was open; ask again about the same spot. */
     fun recheck(pin: String, subtotalPaise: Long = 0L) {
         val point = _state.value.point ?: return
         requestCheck(pin, point, subtotalPaise)
-    }
-
-    fun useMyLocation(pin: String, subtotalPaise: Long = 0L) {
-        if (_state.value.isLocating) return
-        _state.update { it.copy(isLocating = true, notice = null) }
-        viewModelScope.launch {
-            locationRepository.currentLocation()
-                .onSuccess { point ->
-                    _state.update { it.copy(isLocating = false) }
-                    moveTo(point, moveCamera = true)
-                    requestCheck(pin, point, subtotalPaise)
-                }
-                .onFailure { error ->
-                    _state.update {
-                        it.copy(
-                            isLocating = false,
-                            notice = error.message ?: LOCATION_UNAVAILABLE_NOTICE
-                        )
-                    }
-                }
-        }
     }
 
     /** Clears the notice without disturbing the answer the customer already has. */
@@ -141,21 +111,16 @@ class AddressMapPickerViewModel @Inject constructor(
         )
     }
 
-    private fun moveTo(point: GeoPoint, moveCamera: Boolean) {
+    private fun moveTo(point: GeoPoint) {
         _state.update { current ->
-            if (moveCamera) {
-                cameraSequence += 1L
-                current.copy(point = point, cameraTarget = point, cameraRequestId = cameraSequence)
-            } else {
-                current.copy(point = point)
-            }
+            cameraSequence += 1L
+            current.copy(point = point, cameraTarget = point, cameraRequestId = cameraSequence)
         }
     }
 
     /**
-     * Debounced so dragging the map across the city issues one request, not fifty.
-     * [checkSequence] rejects a slow reply that describes a spot the customer has
-     * already left.
+     * Debounced so retyping the PIN or pressing recenter issues one request, not one per
+     * keystroke. [checkSequence] rejects a slow reply for a spot the customer has left.
      */
     private fun requestCheck(pin: String, point: GeoPoint, subtotalPaise: Long) {
         checkJob?.cancel()
@@ -187,18 +152,10 @@ class AddressMapPickerViewModel @Inject constructor(
         }
     }
 
-    private fun sameSpot(a: GeoPoint?, b: GeoPoint?): Boolean {
-        if (a == null || b == null) return false
-        return kotlin.math.abs(a.latitude - b.latitude) < COORD_EPSILON &&
-            kotlin.math.abs(a.longitude - b.longitude) < COORD_EPSILON
-    }
-
     private companion object {
         const val DEBOUNCE_MS = 500L
-        const val COORD_EPSILON = 1e-6
         const val BLANK_PIN_NOTICE = "Enter the PIN code to check delivery for this spot."
         const val CHECK_FAILED_NOTICE = "Could not check delivery for this spot."
         const val ZONES_UNAVAILABLE_NOTICE = "Delivery areas could not be loaded."
-        const val LOCATION_UNAVAILABLE_NOTICE = "Could not get your current location."
     }
 }

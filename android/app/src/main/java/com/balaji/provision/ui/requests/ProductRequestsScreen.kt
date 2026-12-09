@@ -56,12 +56,13 @@ import com.balaji.provision.ui.components.liquidGlass
 @Composable
 fun ProductRequestsScreen(
     onBack: () -> Unit,
+    initialItem: String = "",
     viewModel: ProductRequestsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var itemName by remember { mutableStateOf("") }
+    var itemName by remember(initialItem) { mutableStateOf(initialItem) }
     var quantity by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 

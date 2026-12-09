@@ -200,38 +200,48 @@ fun WeightedQuantityDialog(
                     }
                 }
                 
-                // Quick Weight Preset Chips
-                Text(
-                    "Quick selection",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val presets = if (selectedUnit == WeightUnit.GRAMS) {
-                        listOf("100", "200", "500", "750")
-                    } else {
-                        listOf("0.5", "1", "2", "5")
-                    }
-                    
-                    presets.forEach { preset ->
-                        FilterChip(
-                            selected = inputText == preset,
-                            onClick = { inputText = preset },
-                            label = {
-                                Text(
-                                    if (selectedUnit == WeightUnit.GRAMS) "${preset}g" else "${preset}kg",
-                                    style = MaterialTheme.typography.labelMedium
+                // Quick Weight Preset Chips. Filtered against this item's own minimum,
+                // maximum and step: a fixed "100 g" chip would be an offer the store
+                // refuses on an item whose minimum is 500 g.
+                val presets = (if (selectedUnit == WeightUnit.GRAMS) {
+                    listOf("100", "200", "500", "750")
+                } else {
+                    listOf("0.5", "1", "2", "5")
+                }).filter { preset ->
+                    val grams = parseWeightInput(preset, selectedUnit == WeightUnit.KILOGRAMS)
+                    grams != null &&
+                        grams >= product.minQty &&
+                        grams <= product.maxOrderQty &&
+                        grams % stepGrams == 0L
+                }
+
+                if (presets.isNotEmpty()) {
+                    Text(
+                        "Quick selection",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { preset ->
+                            FilterChip(
+                                selected = inputText == preset,
+                                onClick = { inputText = preset },
+                                label = {
+                                    Text(
+                                        if (selectedUnit == WeightUnit.GRAMS) "${preset}g" else "${preset}kg",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
-                            },
-                            shape = RoundedCornerShape(50),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             )
-                        )
+                        }
                     }
                 }
                 

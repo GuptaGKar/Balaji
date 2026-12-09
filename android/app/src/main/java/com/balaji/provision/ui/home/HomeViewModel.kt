@@ -30,12 +30,7 @@ data class HomeBanner(
     val imageUrl: String,
     /** "category" or "product" when the manager set a destination; otherwise null. */
     val destinationType: String? = null,
-    val destinationId: String? = null,
-    /**
-     * false = show the uploaded image as-is, with no gradient, title, subtitle or
-     * button on top. Use it for posters that already contain their own text.
-     */
-    val overlay: Boolean = true
+    val destinationId: String? = null
 )
 
 data class HomeUiState(
@@ -249,9 +244,7 @@ class HomeViewModel @Inject constructor(
                 subtitle = (obj["subtitle"] as? JsonPrimitive)?.contentOrNull().orEmpty(),
                 imageUrl = imageUrl,
                 destinationType = if (hasDestination) destinationType else null,
-                destinationId = if (hasDestination) destinationId else null,
-                overlay = (obj["overlay"] as? JsonPrimitive)?.contentOrNull()
-                    ?.trim()?.lowercase()?.toBooleanStrictOrNull() ?: true
+                destinationId = if (hasDestination) destinationId else null
             )
         }
     }

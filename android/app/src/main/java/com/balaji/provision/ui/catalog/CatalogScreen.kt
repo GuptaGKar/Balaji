@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
@@ -226,7 +227,10 @@ fun CatalogScreen(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = { searchOpen = !searchOpen }) {
+            IconButton(
+                onClick = { searchOpen = !searchOpen },
+                modifier = Modifier.coachMarkTarget("catalog-search")
+            ) {
                 Icon(
                     Icons.Default.Search,
                     contentDescription = if (searchOpen) "Hide search" else "Search products",
@@ -240,7 +244,8 @@ fun CatalogScreen(
                 query = searchQuery,
                 onQueryChange = { updateQuery(it) },
                 autoFocus = focusSearch && searchQuery.isBlank(),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
 

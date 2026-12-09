@@ -82,6 +82,7 @@ import com.balaji.provision.ui.components.ClosedPanelPlace
 import com.balaji.provision.ui.components.ClosedStorePanel
 import com.balaji.provision.ui.components.EmptyState
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import com.balaji.provision.ui.components.MoneyText
 import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
 import com.balaji.provision.ui.components.OutlinedQuantityStepper
@@ -532,7 +533,8 @@ fun CartScreen(
                                     )
                                 }
                             }
-                        }
+                        },
+                        modifier = Modifier.coachMarkTarget("cart-checkout")
                     )
                 }
             }

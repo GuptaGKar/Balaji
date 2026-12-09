@@ -32,7 +32,9 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.components.ClosedPanelPlace
 import com.balaji.provision.ui.components.ClosedStorePanel
@@ -119,6 +122,8 @@ fun HomeScreen(
     onNavigateToOrders: () -> Unit = {},
     onNavigateToAccount: () -> Unit = {},
     onNavigateToCategories: () -> Unit = {},
+    onNavigateToShoppingList: () -> Unit = {},
+    onRequestItem: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -259,7 +264,9 @@ fun HomeScreen(
                 StoreSearchBar(
                     onClick = onNavigateToSearch,
                     placeholder = "Search for milk, atta, snacks…",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .coachMarkTarget("home-search")
                 )
             }
 
@@ -294,6 +301,14 @@ fun HomeScreen(
                     storeOpen = state.storeOpen,
                     onlinePaymentEnabled = state.onlinePaymentEnabled,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+
+            item(key = "quick_tools") {
+                HomeQuickTools(
+                    onOpenShoppingList = onNavigateToShoppingList,
+                    onRequestItem = onRequestItem,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
 
@@ -707,8 +722,7 @@ private data class OfferSlide(
     val title: String,
     val subtitle: String,
     val imageUrl: String? = null,
-    val banner: HomeBanner? = null,
-    val overlay: Boolean = true
+    val banner: HomeBanner? = null
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -726,8 +740,7 @@ private fun HomeOfferCarousel(
                     title = banner.title,
                     subtitle = banner.subtitle,
                     imageUrl = banner.imageUrl,
-                    banner = banner,
-                    overlay = banner.overlay
+                    banner = banner
                 )
             }
         } else {
@@ -855,59 +868,6 @@ private fun OfferSlideCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (slide.overlay) {
-                    // A full-bleed black scrim with raw white text used to sit on top of the
-                    // creative. On a poster that already carries its own headline the two texts
-                    // collided and neither was readable. A glass caption panel keeps the copy
-                    // legible on any photograph and matches the app's own material.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.25f)
-                                    )
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(10.dp)
-                            .fillMaxWidth()
-                            .liquidGlass(
-                                shape = RoundedCornerShape(12.dp),
-                                fill = Color.Black.copy(alpha = 0.40f)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                slide.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (slide.subtitle.isNotBlank()) {
-                                Text(
-                                    slide.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        // One compact bar, not a three-storey panel: the caption used to cover
-                        // most of a 150 dp banner and hid the creative it was describing.
-                        ShopNowPill(containerColor = Color.White)
-                    }
-                }
             }
         }
     } else {
@@ -975,34 +935,6 @@ private fun OfferSlideCard(
                     leafColor = MaterialTheme.appColors.success
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ShopNowPill(containerColor: Color) {
-    Surface(
-        modifier = Modifier.liquidGlass(RoundedCornerShape(50), containerColor),
-        shape = RoundedCornerShape(50),
-        color = Color.Transparent
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "Shop now",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Icon(
-                Icons.Default.ShoppingBag,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-            )
         }
     }
 }
@@ -1375,6 +1307,73 @@ private fun HomeServiceTiles(
                         textAlign = TextAlign.Center
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickTools(
+    onOpenShoppingList: () -> Unit,
+    onRequestItem: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(BalajiDesign.InnerGap)
+    ) {
+        QuickToolCard(
+            title = "Shopping list",
+            subtitle = "Write it, we add it",
+            icon = Icons.Default.List,
+            onClick = onOpenShoppingList,
+            modifier = Modifier.weight(1f)
+        )
+        QuickToolCard(
+            title = "Request an item",
+            subtitle = "Ask us to stock it",
+            icon = Icons.Default.PostAdd,
+            onClick = onRequestItem,
+            modifier = Modifier
+                .weight(1f)
+                .coachMarkTarget("home-request")
+        )
+    }
+}
+
+@Composable
+private fun QuickToolCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2
+                )
             }
         }
     }

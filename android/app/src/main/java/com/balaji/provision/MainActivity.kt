@@ -98,6 +98,11 @@ import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiTheme
 import com.balaji.provision.ui.theme.ThemeViewModel
 import com.balaji.provision.ui.update.UpdateSurface
+import com.balaji.provision.ui.coachmarks.CoachMarksOverlay
+import com.balaji.provision.ui.coachmarks.CoachMarkRegistry
+import com.balaji.provision.ui.coachmarks.CoachMarksViewModel
+import com.balaji.provision.ui.coachmarks.LocalCoachMarkRegistry
+import com.balaji.provision.ui.coachmarks.coachMarkPageFor
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 
@@ -254,9 +259,21 @@ private fun CustomerApp(
 ) {
     val authViewModel: AuthViewModel = hiltViewModel()
     val accountViewModel: AccountViewModel = hiltViewModel()
+    val coachMarksViewModel: CoachMarksViewModel = hiltViewModel()
     val authState by authViewModel.state.collectAsState()
     val accountState by accountViewModel.state.collectAsState()
     val profile = accountState.profile
+
+    // The on-page coach marks belong to a sign-in, not to a restored cold-start
+    // session. AuthViewModel records one event per successful OTP/password login
+    // and this consumes it, so rotation or a later app launch cannot replay the
+    // tour. Each page shows its own arrow-and-message tip on first visit.
+    LaunchedEffect(authState.loginEvent) {
+        if (authState.loginEvent != null) {
+            coachMarksViewModel.armForLogin()
+            authViewModel.consumeLoginEvent()
+        }
+    }
 
     // Every branch below the shell draws on the page background, so the orange status-bar strip
     // has to be taken back down whenever the shell is not what is on screen - sign-out, the
@@ -308,14 +325,17 @@ private fun CustomerApp(
                 onSignOut = authViewModel::signOut
             )
 
-        else -> CustomerShell(
-            accountViewModel = accountViewModel,
-            isDarkTheme = isDarkTheme,
-            onToggleTheme = onToggleTheme,
-            language = language,
-            onLanguageChange = onLanguageChange,
-            onBrandStatusBarChange = onBrandStatusBarChange
-        )
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            CustomerShell(
+                accountViewModel = accountViewModel,
+                coachMarksViewModel = coachMarksViewModel,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                language = language,
+                onLanguageChange = onLanguageChange,
+                onBrandStatusBarChange = onBrandStatusBarChange
+            )
+        }
     }
 }
 
@@ -376,6 +396,7 @@ private fun CustomerAccountErrorScreen(
 @Composable
 private fun CustomerShell(
     accountViewModel: AccountViewModel,
+    coachMarksViewModel: CoachMarksViewModel,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     language: AppLanguage = AppLanguage.ENGLISH,
@@ -445,46 +466,62 @@ private fun CustomerShell(
         // bottom of every shell screen).
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            AppNavHost(
-                navController = navController,
-                cartViewModel = cartViewModel,
-                productViewModel = productViewModel,
-                favouritesViewModel = favouritesViewModel,
-                accountViewModel = accountViewModel,
-                isDarkTheme = isDarkTheme,
-                onToggleTheme = onToggleTheme,
-                language = language,
-                onLanguageChange = onLanguageChange
-            )
-
-            // The customer pill floats over the content instead of reserving a strip, so it is
-            // drawn here rather than in Scaffold's bottomBar. Every screen under this scaffold
-            // pays for it with com.balaji.provision.ui.components.navPillReserve() bottom
-            // padding, or its last row would scroll into a region the pill covers.
-            //
-            // This shell is customer-only (MainAppScreen routes staff to StaffApp, which owns
-            // its own navigation), so there is no staff variant of the bar to keep in sync.
-            //
-            // Hidden while the keyboard is up. The window shrinks to the space above the IME,
-            // which parks the pill across the middle of whatever the customer is typing into -
-            // measured on the empty catalogue, where it covered the "Clear search" button. Back
-            // dismisses the keyboard first, so the pill comes straight back.
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            if (showBottomBar && !imeVisible) {
-                NavPill(
+        // One registry for the whole shell: screens register their features
+        // (via Modifier.coachMarkTarget) and the coach-mark overlay reads the
+        // bounds to draw its arrow at the real element.
+        val registry = remember { CoachMarkRegistry() }
+        CompositionLocalProvider(LocalCoachMarkRegistry provides registry) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                AppNavHost(
                     navController = navController,
-                    cartCount = cart.items.size,
-                    onSelect = { route -> navigateToTab(navController, route) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = NAV_PILL_BOTTOM_MARGIN_DP.dp)
+                    cartViewModel = cartViewModel,
+                    productViewModel = productViewModel,
+                    favouritesViewModel = favouritesViewModel,
+                    accountViewModel = accountViewModel,
+                    coachMarksViewModel = coachMarksViewModel,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    language = language,
+                    onLanguageChange = onLanguageChange
                 )
+
+                // On-page coach marks (arrow + message pointing at real UI) overlay.
+                // Drawn over the nav host but under the floating pill so tips can point
+                // at content and the pill stays tappable.
+                CoachMarksOverlay(
+                    pageKey = coachMarkPageFor(currentRoute),
+                    registry = registry,
+                    viewModel = coachMarksViewModel
+                )
+
+                // The customer pill floats over the content instead of reserving a strip, so it is
+                // drawn here rather than in Scaffold's bottomBar. Every screen under this scaffold
+                // pays for it with com.balaji.provision.ui.components.navPillReserve() bottom
+                // padding, or its last row would scroll into a region the pill covers.
+                //
+                // This shell is customer-only (MainAppScreen routes staff to StaffApp, which owns
+                // its own navigation), so there is no staff variant of the bar to keep in sync.
+                //
+                // Hidden while the keyboard is up. The window shrinks to the space above the IME,
+                // which parks the pill across the middle of whatever the customer is typing into -
+                // measured on the empty catalogue, where it covered the "Clear search" button. Back
+                // dismisses the keyboard first, so the pill comes straight back.
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                if (showBottomBar && !imeVisible) {
+                    NavPill(
+                        navController = navController,
+                        cartCount = cart.items.size,
+                        onSelect = { route -> navigateToTab(navController, route) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = NAV_PILL_BOTTOM_MARGIN_DP.dp)
+                    )
+                }
             }
         }
     }
@@ -512,6 +549,7 @@ fun AppNavHost(
     productViewModel: ProductViewModel,
     favouritesViewModel: com.balaji.provision.ui.favourites.FavouritesViewModel,
     accountViewModel: AccountViewModel,
+    coachMarksViewModel: CoachMarksViewModel,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     language: AppLanguage = AppLanguage.ENGLISH,
@@ -539,7 +577,9 @@ fun AppNavHost(
                 onNavigateToCart = { navigateToTab(navController, "cart") },
                 onNavigateToOrders = { navigateToTab(navController, "orders") },
                 onNavigateToAccount = { navController.navigate("account") },
-                onNavigateToCategories = { navigateToTab(navController, "categories") }
+                onNavigateToCategories = { navigateToTab(navController, "categories") },
+                onNavigateToShoppingList = { navController.navigate("shopping-list") },
+                onRequestItem = { navController.navigate("requests") }
             )
         }
         composable("categories") {
@@ -586,7 +626,8 @@ fun AppNavHost(
                 onNavigateToCart = { navigateToTab(navController, "cart") },
                 onNavigateToProduct = { productId ->
                     navController.navigate("product/$productId")
-                }
+                },
+                onRequestItem = { navController.navigate("requests") }
             )
         }
         composable(
@@ -672,6 +713,7 @@ fun AppNavHost(
         composable("account") {
             ProfileScreen(
                 accountViewModel = accountViewModel,
+                coachMarksViewModel = coachMarksViewModel,
                 onBack = {
                     if (!navController.popBackStack()) {
                         navigateToTab(navController, "home")
@@ -691,8 +733,28 @@ fun AppNavHost(
                 }
             )
         }
-        composable("requests") {
-            ProductRequestsScreen(onBack = { navController.popBackStack() })
+        composable("shopping-list") {
+            com.balaji.provision.ui.shoppinglist.ShoppingListScreen(
+                onBack = { navController.popBackStack() },
+                onRequestItem = { item ->
+                    navController.navigate("requests?item=${Uri.encode(item)}")
+                },
+                onOpenCart = { navController.navigate("cart") }
+            )
+        }
+        composable(
+            route = "requests?item={item}",
+            arguments = listOf(
+                navArgument("item") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { backStackEntry ->
+            ProductRequestsScreen(
+                initialItem = backStackEntry.arguments?.getString("item").orEmpty(),
+                onBack = { navController.popBackStack() }
+            )
         }
         composable("favourites") {
             com.balaji.provision.ui.favourites.FavouritesScreen(

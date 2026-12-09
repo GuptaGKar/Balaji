@@ -92,4 +92,63 @@ class ProductResponseSerializationTest {
         assertEquals("", product.categoryId)
         assertEquals(emptySet<String>(), product.categoryIds)
     }
+
+    // ---- product gallery (migration 20261203000001) ----
+
+    private fun payloadWithGallery(imagePath: String?, gallery: String?) = """
+        [{"id":"synthetic-product","sku":"QA-PACK","name":"Synthetic pack",
+          "category_id":"cat-primary","image_path":$imagePath,
+          "quantity_type":"PACKED","price_paise":1000,
+          "price_basis_qty":1,"unit_label":"pack","step_qty":1,"min_qty":1,
+          "stock_qty":5,"low_stock_threshold":2,"active":true,"available":true,
+          "product_images":$gallery}]
+    """.trimIndent()
+
+    @Test
+    fun `gallery rows are ordered by sort_order and become imagePaths`() {
+        val product = Json
+            .decodeFromString<List<ProductResponse>>(
+                payloadWithGallery(
+                    "\"cover.jpg\"",
+                    """[{"image_path":"second.jpg","sort_order":2},
+                        {"image_path":"first.jpg","sort_order":1}]"""
+                )
+            )
+            .single()
+            .toDomain()
+
+        assertEquals(listOf("first.jpg", "second.jpg"), product.imagePaths)
+        assertEquals(
+            listOf("cover.jpg", "first.jpg", "second.jpg"),
+            product.galleryImages
+        )
+    }
+
+    @Test
+    fun `a missing gallery falls back to the legacy cover image`() {
+        val product = Json
+            .decodeFromString<List<ProductResponse>>(payloadWithGallery("\"cover.jpg\"", null))
+            .single()
+            .toDomain()
+
+        assertEquals(emptyList<String>(), product.imagePaths)
+        assertEquals(listOf("cover.jpg"), product.galleryImages)
+    }
+
+    @Test
+    fun `blank gallery paths are dropped and the cover is not paged twice`() {
+        val product = Json
+            .decodeFromString<List<ProductResponse>>(
+                payloadWithGallery(
+                    "\"cover.jpg\"",
+                    """[{"image_path":"cover.jpg","sort_order":1},
+                        {"image_path":"  ","sort_order":2},
+                        {"image_path":"extra.jpg","sort_order":3}]"""
+                )
+            )
+            .single()
+            .toDomain()
+
+        assertEquals(listOf("cover.jpg", "extra.jpg"), product.galleryImages)
+    }
 }

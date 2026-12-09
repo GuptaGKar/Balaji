@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase";
-import { categorySchema, type Category, type CategoryWithId } from "@/lib/schemas";
+import {
+  categorySchema,
+  type Category,
+  type CategoryInput,
+  type CategoryWithId,
+} from "@/lib/schemas";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "@/lib/utils";
@@ -29,7 +34,7 @@ export default function CategoriesTab({ canManage }: { canManage: boolean }) {
   const [creating, setCreating] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
-  const form = useForm<Category>({
+  const form = useForm<CategoryInput, unknown, Category>({
     resolver: zodResolver(categorySchema),
     defaultValues: { name: "", slug: "", sort_order: 0, active: true, image_path: "" },
   });
@@ -364,7 +369,7 @@ function CategoryForm({
   isUploadingImage,
   title,
 }: {
-  form: ReturnType<typeof useForm<Category>>;
+  form: ReturnType<typeof useForm<CategoryInput, unknown, Category>>;
   onSubmit: (data: Category) => void;
   onCancel: () => void;
   onImageUpload: (file: File) => Promise<void>;
@@ -377,7 +382,7 @@ function CategoryForm({
   const errors = form.formState.errors;
   const previewSlug = slug?.trim() || slugify(name || "");
 
-  const onInvalid = (formErrors: FieldErrors<Category>) => {
+  const onInvalid = (formErrors: FieldErrors<CategoryInput>) => {
     const first = Object.values(formErrors).find((error) => Boolean(error?.message));
     toast.error(first?.message ? String(first.message) : "Please fix the highlighted fields.");
   };

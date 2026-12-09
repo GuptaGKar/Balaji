@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase";
-import { storeSettingsSchema, type StoreSettings } from "@/lib/schemas";
+import { storeSettingsSchema, type StoreSettings, type StoreSettingsInput } from "@/lib/schemas";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUuid } from "@/lib/uuid";
@@ -158,7 +158,7 @@ export default function SettingsPage() {
   const previewUrlsRef = useRef<Set<string>>(new Set());
   const online = useOnlineStatus();
 
-  const form = useForm<StoreSettings>({
+  const form = useForm<StoreSettingsInput, unknown, StoreSettings>({
     resolver: zodResolver(storeSettingsSchema),
     defaultValues: emptySettings,
   });

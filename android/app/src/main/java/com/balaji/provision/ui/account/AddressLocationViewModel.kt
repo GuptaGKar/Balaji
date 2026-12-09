@@ -66,7 +66,7 @@ class AddressLocationViewModel @Inject constructor(
     fun onPermissionDenied() {
         _state.update {
             it.copy(
-                error = "Location permission denied. You can still enter the address manually."
+                error = "Live location is required to save an address. Allow location access and try again."
             )
         }
     }

@@ -217,6 +217,33 @@ class CartRepositoryImpl @Inject constructor(
         return _cartFlow.value
     }
 
+    /**
+     * Adds a whole shopping list in one pass: one state emission, one cache write and one
+     * quote request instead of one per line, so a ten-row list cannot race itself into ten
+     * conflicting server quotes.
+     */
+    override suspend fun addItems(items: List<CartItem>): Cart {
+        val valid = items.filter { it.productId.isNotBlank() && it.qtyBase > 0 }
+        if (valid.isEmpty()) return _cartFlow.value
+        synchronized(cartLock) {
+            hasLocalMutations = true
+            valid.forEach { item ->
+                val existingIndex = inMemoryCartItems.indexOfFirst { it.productId == item.productId }
+                if (existingIndex >= 0) {
+                    val existing = inMemoryCartItems[existingIndex]
+                    inMemoryCartItems[existingIndex] =
+                        existing.copy(qtyBase = existing.qtyBase + item.qtyBase)
+                } else {
+                    inMemoryCartItems.add(item)
+                }
+            }
+        }
+        notifyStateChanged()
+        persistCart()
+        scheduleQuoteRefresh()
+        return _cartFlow.value
+    }
+
     override suspend fun updateQuantity(productId: String, qtyBase: Long): Cart {
         synchronized(cartLock) {
             hasLocalMutations = true
@@ -451,6 +478,8 @@ interface CartRepository {
     fun setDeliveryLocation(lat: Double?, lng: Double?) {}
     suspend fun getCart(): Cart
     suspend fun addItem(item: CartItem): Cart
+    /** Adds several lines at once, merging duplicates into one quantity and quoting once. */
+    suspend fun addItems(items: List<CartItem>): Cart = items.fold(getCart()) { cart, item -> addItem(item) }
     suspend fun updateQuantity(productId: String, qtyBase: Long): Cart
     suspend fun removeItem(productId: String): Cart
     suspend fun clearCart()

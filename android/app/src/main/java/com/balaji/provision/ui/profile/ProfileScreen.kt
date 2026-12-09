@@ -68,6 +68,8 @@ import com.balaji.provision.ui.account.AddressEditorDialog
 import com.balaji.provision.ui.account.SavedAddressCard
 import com.balaji.provision.ui.components.StoreTopBar
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.coachmarks.CoachMarksViewModel
+import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import com.balaji.provision.ui.auth.AuthViewModel
 import com.balaji.provision.ui.home.HomeViewModel
 import com.balaji.provision.ui.i18n.AppLanguage
@@ -89,6 +91,7 @@ fun ProfileScreen(
     onOpenFavourites: () -> Unit = {},
     homeViewModel: HomeViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
+    coachMarksViewModel: CoachMarksViewModel = hiltViewModel(),
     // Supplied by the shell so the profile, cart, checkout and the first-run gate read one copy
     // of the profile and address list.
     accountViewModel: AccountViewModel
@@ -368,6 +371,7 @@ fun ProfileScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .coachMarkTarget("profile-account")
                     .liquidGlass(
                         shape = RoundedCornerShape(20.dp),
                         fill = MaterialTheme.colorScheme.primaryContainer
@@ -666,6 +670,7 @@ fun ProfileScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Divider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    InfoRow("How to use", "Replay", onClick = { coachMarksViewModel.rearmAll() })
                     InfoRow("Privacy policy", "Open", onClick = onOpenPrivacy)
                     InfoRow("Terms of use", "Open", onClick = onOpenTerms)
                     InfoRow("Account deletion help", "Open", onClick = onOpenAccountDeletion)

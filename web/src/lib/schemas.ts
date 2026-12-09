@@ -76,6 +76,8 @@ export const storeSettingsSchema = z.object({
 });
 
 export type StoreSettings = z.infer<typeof storeSettingsSchema>;
+/** Raw form values before `.default()` is applied (react-hook-form's field type). */
+export type StoreSettingsInput = z.input<typeof storeSettingsSchema>;
 
 export const categorySchema = z.object({
   name: z.string().trim().min(1, "Category name is required").max(100),
@@ -97,6 +99,8 @@ export const categorySchema = z.object({
 });
 
 export type Category = z.infer<typeof categorySchema>;
+/** Raw form values before `.default()` is applied (react-hook-form's field type). */
+export type CategoryInput = z.input<typeof categorySchema>;
 
 export const categoryWithIdSchema = categorySchema.extend({
   id: z.string().uuid(),
@@ -125,7 +129,21 @@ export const productSchema = z
     unit_label: z.string().min(1).max(20),
     pack_size_label: z.string().max(50).optional().nullable(),
     step_qty: z.number().int().positive(),
-    min_qty: z.number().int().positive(),
+    /**
+     * Smallest quantity the store will sell, in grams for weighted goods and in packs
+     * for packed ones. Editable per product: a 100 g floor suits onions but not
+     * coriander, so the catalogue form must not force one value on every listing.
+     * The server re-checks this on every quote.
+     *
+     * This is a per-product floor on a single line, never a floor on the cart, so it is
+     * named "minimum quantity" throughout: `scripts/check_guards.sh` fails on the
+     * store-level checkout concept that IMPLEMENTATION_PLAN.md §C-4 forbids, and the two
+     * must not be confused for one another.
+     */
+    min_qty: z
+      .number("Enter a minimum quantity.")
+      .int("Minimum quantity must be a whole number.")
+      .positive("Minimum quantity must be at least 1."),
     max_qty: z.number().int().positive().optional().nullable(),
     stock_qty: z.number().int().min(0),
     low_stock_threshold: z.number().int().min(0),
@@ -153,9 +171,25 @@ export const productSchema = z
       message: "max_qty must be ≥ min_qty",
       path: ["max_qty"],
     },
+  )
+  .refine(
+    (data) =>
+      data.quantity_type.toUpperCase() !== "WEIGHTED" ||
+      data.step_qty <= 0 ||
+      data.min_qty % data.step_qty === 0,
+    {
+      // The pricing engine rejects any weighted quantity that is not a multiple of
+      // step_qty, and the app's stepper starts at min_qty and moves by step_qty. A
+      // minimum off the step (105 g at a 10 g step) would produce quantities only the
+      // client accepts, so refuse it here instead of letting an order fail at quote.
+      message: "Minimum must be a multiple of the selling step.",
+      path: ["min_qty"],
+    },
   );
 
 export type Product = z.infer<typeof productSchema>;
+/** Raw form values before `.default()` is applied (react-hook-form's field type). */
+export type ProductInput = z.input<typeof productSchema>;
 
 export const loginSchema = z.object({
   email: z
@@ -190,6 +224,8 @@ export const serviceAreaSchema = z.object({
   free_delivery_threshold_rupees: optionalRupees,
 });
 export type ServiceArea = z.infer<typeof serviceAreaSchema>;
+/** Raw form values before `.default()` / `.preprocess()` is applied (react-hook-form's field type). */
+export type ServiceAreaInput = z.input<typeof serviceAreaSchema>;
 
 export const createStaffSchema = z
   .object({

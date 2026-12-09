@@ -86,6 +86,8 @@ fun CustomerDetailsScreen(
     var awaitFixForDialog by rememberSaveable { mutableStateOf(false) }
     // Built from the fix; handed to the editor so the customer corrects instead of retyping.
     var prefill by remember { mutableStateOf<AddressDraft?>(null) }
+    // True only while [prefill] comes from a fix captured for the dialog that is about to open.
+    var prefillIsLive by remember { mutableStateOf(false) }
 
     fun hasLocationPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
@@ -147,6 +149,7 @@ fun CustomerDetailsScreen(
             lng = fix.longitude
         )
         awaitFixForDialog = false
+        prefillIsLive = true
         showAddressEditor = true
     }
 
@@ -159,6 +162,8 @@ fun CustomerDetailsScreen(
             serverError = addressError,
             prefill = prefill,
             startWithMap = prefill != null,
+            // Only a prefill built from a fix captured for this opening counts as live.
+            prefillIsLive = prefillIsLive,
             onDismiss = {
                 if (!isSaving) {
                     showAddressEditor = false
@@ -347,7 +352,13 @@ fun CustomerDetailsScreen(
 
                     if (hasAddress) {
                         OutlinedButton(
-                            onClick = { showAddressEditor = true },
+                            onClick = {
+                                // A new address needs its own live fix; an earlier prefill is
+                                // stale by now and must not count as one.
+                                prefill = null
+                                prefillIsLive = false
+                                showAddressEditor = true
+                            },
                             enabled = !isSaving,
                             modifier = Modifier
                                 .fillMaxWidth()

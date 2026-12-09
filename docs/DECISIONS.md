@@ -2454,3 +2454,476 @@ is therefore present but **inert**, which is its designed state.
   behaviour change for any pre-existing data, so it should be called out before release.
 - Nothing is committed. The migration file, the test files and the client changes are all still
   working-tree only.
+
+## Customer app: search, galleries, shopping list, walkthrough — 2026-12-03
+
+**Multi-keyword search (client catalogue + shopping list)**
+
+- A query is split into words; **every word must match** the product name, pack label, SKU,
+  description or one of its categories. Word order no longer matters: "amul milk" and "milk amul"
+  return the same packs, and "amul atta" returns nothing instead of every Amul product.
+- Alias expansion is still applied to name/pack/SKU matching ("doodh" → milk/dairy). Category
+  matching uses only the literal word the customer typed, so "milk" no longer pulls in every
+  product in the Dairy aisle through the alias; "dairy" still lists the aisle.
+- Description-only hits are dropped when a real name match exists, as before. A compact match
+  ("sunfloweroil") is accepted at a lower score.
+- This is presentation only. It never computes a price, fee, stock decision or total; the server
+  quote remains authoritative.
+
+**Multiple product images**
+
+- New table `product_images` (migration `20261203000001_product_images.sql`) holds ordered
+  extra photos. `products.image_path` remains the cover and the one column existing clients,
+  cards and bills read. The product page shows the cover first, then gallery rows by
+  `sort_order`; dots appear only when there is more than one image.
+- RLS mirrors the catalogue: anon/authenticated can read the gallery of a published product;
+  staff can read a hidden product's gallery; only a manager can insert/update/delete.
+- The backfill copies only public http(s) covers. Inline `data:` covers are skipped because the
+  Android app cannot display them.
+- Admin saves replace the gallery rows for one product and delete storage objects that are no
+  longer referenced. The cover uploader is labelled "Cover image (product cards)".
+- A database that has not run the migration still loads: the web catalogue drops only the
+  gallery embed, and the Android client falls back through a four-tier select.
+
+**Shopping-list notepad**
+
+- Saved on the device (DataStore, key `shopping_list`), not on the server. It is the customer's
+  own note; only the product ids and base-unit quantities they choose reach the backend, through
+  the ordinary cart quote.
+- Two columns: item text and quantity. Blank quantity means the product minimum. Packed goods
+  accept a whole number of packs, or a weight/volume that is an exact multiple of the pack label
+  ("1 kg" of 500 g = 2 packs). Weighted goods accept grams, kg, or a bare number of grams.
+- Parsing uses `BigDecimal` and integer base units, never floating point. It never guesses: two
+  numbers ("2 x 500 g"), a fractional pack, an inexact pack multiple, a below-minimum amount, an
+  above-stock amount or a weight-step mismatch is shown as a row issue instead of being silently
+  rounded. Unmatched rows stay on the list and offer "Request".
+- Adding uses one batch call so a ten-row list produces one cart state update and one quote,
+  not ten racing quotes. Successfully added rows are removed so a second tap cannot double the
+  basket.
+
+**How-to-use walkthrough**
+
+- Shown once per successful OTP/password sign-in (an `AuthUiState.loginEvent` event the shell
+  consumes). A restored cold-start session does not replay it. A "How to use" entry in Profile
+  reopens the same four steps.
+
+**Product request shortcut**
+
+- Home has a "Request an item" tile next to "Shopping list", and an unmatched shopping-list row
+  opens the request form with its item text prefilled. The catalogue's empty-search state uses
+  the same route.
+
+**Verification run for this change**
+
+- `supabase/tests/054_product_images.sql`: 18/18 assertions pass against the local database
+  (`docker exec supabase_db_balaji-store psql`), including the no-write-for-staff and
+  manager-write cases.
+- Android customer debug unit tests: **343 tests, 0 failures, 0 errors, 0 skipped**. Staff debug
+  unit tests: **342 tests, 0 failures, 0 errors, 0 skipped** (run before the final compact pack-label
+  match was added; the final tree compiles for the staff flavor). The final tree produced the
+  customer debug APK (`assembleCustomerDebug`).
+- Android lint (`lintCustomerDebug`): **0 errors**, 70 warnings and 4 hints. The new files added
+  no lint findings beyond the existing baseline (the two `LogNotTimber` warnings are in the
+  pre-existing cart repository logging).
+- Web: `npx tsc --noEmit` passed; `npm run lint` exited 0 with three pre-existing
+  `react-hooks/exhaustive-deps` warnings in inventory/reports/service-areas; `npm test` passed
+  48/48; Prettier check passed on `ProductsTab.tsx`.
+- Not run in this change: device install or click-through of the gallery/walkthrough on a phone,
+  a browser upload against a live Supabase project, and any hosted migration push. All local
+  database work used the Docker instance; no production project or credentials were touched.
+
+---
+
+## 2026-12-03 — Per-item minimum, unit-aware list matching, cursor and Save
+
+Four tester-driven changes to the shopping list and the catalogue form. No migration was
+needed: `products.min_qty` already existed and the server already enforced it.
+
+**1. The minimum is per product, not a hard-coded 100 g**
+
+- The catalogue form forced `min_qty = 100` for every weighted listing (a `useEffect` on the
+  quantity type *and* a second hard-coded value in the submit payload). It is now an editable
+  **Minimum quantity** field: grams for weighted goods, packs/pieces for packed ones, pre-filled
+  at 100 g / 1 pack and preserved on edit. It is a per-product floor on one line, never a floor
+  on the cart, so the copy avoids the store-level phrase `scripts/check_guards.sh` fails on.
+- The type-driven defaults moved out of the `useEffect` into the radio's `onChange`. That was
+  the actual bug: `form.reset()` when opening a product for editing also changed
+  `quantity_type`, so the effect re-applied the type defaults and silently rewrote the saved
+  minimum - and the submit payload rewrote it again regardless. Editing now keeps what the
+  product was saved with, including `price_basis_qty`, `unit_label`, `step_qty` and
+  `low_stock_threshold`, which had the same forced-value problem (a per-100 g coriander listing
+  was being rewritten to per-1 kg on every save).
+- New guard: for weighted goods `min_qty` must be a multiple of `step_qty`. The pricing engine
+  rejects any weighted quantity that is not a multiple of the step, and the app's stepper starts
+  at `min_qty` and moves by `step_qty` - so a 105 g minimum at a 10 g step would produce only
+  quantities the server refuses. Refused at the form, where the message is actionable, instead
+  of at quote time.
+- The weight dialog's preset chips (100/200/500/750 g) are now filtered against the item's own
+  minimum, maximum and step, so a chip can never offer a quantity the store will reject.
+
+**2. The quantity unit decides which listing a row means**
+
+- A store can stock the same goods loose and in packs. `ShoppingListMatcher` now takes the
+  ranked candidate list instead of only the top hit and picks by unit: `g`/`kg` prefers the
+  weighted listing, `packets`/`pcs`/`pieces`/`ml`/`l` prefers the packed one. No unit written
+  means the name ranking decides, exactly as before.
+- A pack unit written against a weighted-only item now says *"Onions is sold by weight. Enter
+  grams or kg."* instead of the generic *"Enter a quantity like 2 or 500 g."*, which hid the
+  real reason. Packed items already accepted `2 packets`/`3 pcs` - verified by test, not assumed.
+- Unit preference never invents a match: the item text still has to match, and it only chooses
+  *among* products the search already returned.
+
+**3. "Add another item" moves the cursor to the new row**
+
+- `ShoppingListUiState.focusLineId` is set by `addLine()`. The screen scrolls to that row,
+  waits a frame for it to compose, then requests focus on its Item cell and opens the keyboard.
+  The request is consumed afterwards so a later recomposition cannot steal the cursor back.
+  The FocusRequester is attached only to the row that asked for it.
+
+**4. An explicit Save action**
+
+- The list already autosaves 350 ms after the last keystroke; a **Save** button in the app bar
+  now writes immediately and confirms with "List saved." so the customer does not have to trust
+  a debounce. It is device-local - nothing is sent to the store.
+
+**Verification run for this change**
+
+- Android customer debug unit tests: **354 tests, 0 failures**; staff debug: **354 tests, 0
+  failures**. New coverage: 6 matcher cases (unit-based selection both ways, piece units, no-unit
+  fallback, the sold-by-weight message, no match invented) and 5 ViewModel cases (cursor request,
+  consumption, stale-request ignore, immediate save, empty-list save).
+- Android lint (`lintCustomerDebug`): **0 errors**, 70 warnings, 4 hints - unchanged from the
+  baseline before this change.
+- Web: `npx tsc --noEmit` passed; `next lint` exited 0 (three pre-existing
+  `react-hooks/exhaustive-deps` warnings in inventory/reports/service-areas); `npm test` passed
+  **51/51** (3 new productSchema cases: per-item minimum accepted, missing/zero/fractional/
+  off-step rejected, `max_qty ≥ min_qty` still enforced); Prettier passed on the touched files.
+- Not run in this change: on-device click-through of the cursor/Save behaviour, the weight-dialog
+  preset filtering against a raised minimum, and any hosted migration push (none was needed).
+
+## 2026-12-08 — On-page coach marks replace the how-to-use walkthrough
+
+**Owner decision.** The four-page full-screen walkthrough is replaced by per-page arrows and
+messages that point at the real feature. Each main page shows its own tip on its first visit
+after a successful login: Home (search, Request an item), listing/search (search), product
+details (add to cart), shopping list (add row, Save), basket (checkout) and profile (account and
+addresses). "How to use" on Profile replays every page's tips without signing out.
+
+**Why not keep the walkthrough.** Reading four pages of prose before shopping was inert: the
+customer had to remember which screen each paragraph described. The tips now point at the
+element they describe, on the page where it lives, and disappear on the next tap.
+
+**Session rules**
+
+- `CoachMarksViewModel` holds `armed` and `seenPages`. It starts disarmed, so a cold start that
+  restores the previous session never replays the tour. `armForLogin()` is called only when
+  `AuthViewModel.loginEvent` reports a real OTP/password sign-in, and clears the seen set;
+  the event is consumed immediately so rotation cannot re-arm.
+- A page is marked seen when its last tip is dismissed ("Got it", a scrim tap, or back). Leaving
+  a page mid-tour does not mark it seen, so it starts again next visit. A second login starts
+  every page again. Profile's "How to use" calls `rearmAll()`, which clears the seen set and
+  arms the tour: an explicit tap replays even when the app was cold-started onto a restored
+  session, while a cold start on its own never arms.
+
+**How the arrow finds the feature**
+
+- One shell-level `CoachMarkRegistry` is provided through `LocalCoachMarkRegistry`.
+  `Modifier.coachMarkTarget(id)` registers the element's root bounds on every layout pass and
+  removes them when the element leaves the composition, so a tip never points at a stale or
+  scrolled-away node.
+- Screens tag: `home-search`, `home-request`, `catalog-search`, `product-buy`,
+  `shopping-list-add`, `shopping-list-save`, `cart-checkout`, `profile-account`.
+- Routes that carry a live page are mapped by `coachMarkPageFor`: `home`, `listing/…`,
+  `product/…`, `shopping-list`, `cart`, `account`. Routes with no tips (orders, legal, requests,
+  favourites) map to null, so the overlay is not composed on them.
+- Geometry is pure and unit-tested (`computeCoachMarkLayout`): prefer below the target, then
+  above, then right, then left, always clamped inside the margin. The arrow tip touches the
+  target edge nearest the bubble and its base sits on the bubble edge. A bubble wider than the
+  screen or narrower than the arrow padding clamps instead of throwing.
+- If a target sits below the fold, the tip asks its scroll parent to bring it into view
+  (`BringIntoViewRequester`) before drawing, so Profile's replay scrolls back up to the account
+  banner and the basket's checkout comes into view. Drawing is held until that reveal finishes,
+  so the first frame never points at an off-screen element.
+- A tip whose target never appears (e.g. Save on an empty shopping list) waits 600 ms and is
+  skipped, so a page tour never dead-ends. The page is then marked seen even if one tip was
+  skipped; the tour belongs to the first visit, not to the element's later appearance.
+
+**Copy and language.** The tip text reuses the walkthrough's raw-English wording and goes through
+the same `LocalizedText` pass-through as the rest of the app. No new Hindi entries were added in
+this change; adding them later needs no logic change.
+
+**On-device corrections (2026-12-08).** The first release build showed two defects that unit
+tests could not see:
+
+- The listing tip targeted the search field itself, but that field is only composed after the
+  header search icon is tapped. On first entry the target never existed, so the 600 ms skip
+  dropped the listing tour. The target now lives on the always-visible header search icon.
+- The product tip read "Open any product to see…", which is listing-page advice shown on the
+  product page. It now says to choose a pack size here and that price and stock update when
+  switching, matching the screen the arrow points at.
+- Profile replay originally only cleared the seen set. After a cold start the session was
+  restored with the tour disarmed, so "How to use" silently did nothing. `rearmAll()` now arms
+  as well; the cold start alone still does not.
+
+## 2026-12-08 — Banners carry the picture only
+
+**Owner decision.** "Remove bar and shopnow from banner." The bottom caption bar and the
+"Shop now" pill are gone from the home carousel; the banner is now the image by itself.
+
+**What changed**
+
+- `HomeBanner.overlay` (title/subtitle/button) was dropped from the model and from the JSON
+  parsing, so a stale payload cannot resurrect the text. The Android `overlay` flag on the
+  banner row is gone too.
+- The composable no longer draws the gradient scrim, the caption bar or `ShopNowPill`; tapping
+  the image still navigates where the banner link points, so the call to action survives as the
+  whole image instead of a button inside it.
+- Server-side banner visibility/link rules are untouched: this is presentation only.
+
+**Open item (owner decision 2026-12-08).** The banner *artwork itself* still has "Minimum Order
+₹250" painted into the image, which contradicts the no-minimum-order rule. It is image content,
+not code, so it cannot be removed by a code change. Asked the owner; the answer was to **leave it
+as-is for now**. It needs a replacement image supplied by the owner before it can go.
+
+## 2026-12-08 — Live location is compulsory when saving an address
+
+**Owner decision.** "Live Location compulsory", clarified as: required when saving an address.
+A new or edited address is only saved with a fresh device fix; manual pin placement is removed
+rather than kept as a fallback.
+
+**Rules**
+
+- `AddressDraft.withLiveLocation` is the only way a draft acquires coordinates. The save gate in
+  `AddressEditorDialog` refuses to submit without an in-session fix; the Save button stays
+  disabled and the form explains why (English + Hindi).
+- The fix must come from `AddressLocationViewModel.useCurrentLocation()` during this visit. A
+  saved pin, an area suggestion, a map gesture or a typed PIN never counts. The map is read-only
+  (pan/rotate/tilt disabled); it shows the delivery zones around the fix and the server's
+  spot-check answer.
+- The one exception is the first-run onboarding prefill: it was captured from the device moments
+  before the dialog opened, so `CustomerDetailsScreen` marks it `prefillIsLive = true`. "Add
+  another address" clears the stale prefill and its live flag, so an old fix cannot be reused.
+- "Use my current location" is still exposed; permission denial now says live location is
+  required rather than suggesting manual entry.
+- The server remains the authority: coordinates are still validated and the delivery zone is
+  decided by `place_order`. This change does not alter fees, zones or any server rule.
+
+## 2026-12-08 — "Notify me" and automatic restock alerts
+
+**Owner decision.** "Notify on out of stock", clarified as "Notify me + auto restock alert": the
+customer asks to be told, and the store sends an in-app notification when the product is
+restocked. No email/SMS, no reservation, no price change.
+
+**Storage and rules**
+
+- `public.stock_alerts`: one row per (customer, product), owner-only RLS (select/insert/delete),
+  mirroring the favourites pattern. The app subscribes and unsubscribes directly; duplicates are
+  a no-op with `resolution=ignore-duplicates`.
+- `20261208000002_stock_alert_guard.sql` rejects a subscription for an unknown, archived,
+  manually unavailable or already-buyable product (`PRODUCT_UNAVAILABLE` / `PRODUCT_IN_STOCK`),
+  because such an alert could never be answered honestly. The client is untrusted even though
+  the button only appears on an out-of-stock pack.
+- `20261208000001_stock_alerts.sql` adds an `AFTER UPDATE OF stock_qty, min_qty, active,
+  available` trigger. Only the transition into "buyable" (`active AND available AND stock_qty >=
+  min_qty`) counts. It deletes every waiting alert for that product and inserts one
+  `push_queue` row per customer (`type = stock_alert`, `channel = stock_alerts`). A price edit or
+  a stock rise while already buyable notifies nobody.
+- Consuming the alert on restock means the customer can ask again the next time it runs out;
+  there is no permanent subscription.
+- Alerts are per product row, i.e. per pack variant, matching how the catalogue and cart already
+  treat variants.
+
+**Delivery**
+
+- The product page button is driven by `StockAlertsViewModel` and shows loading, subscribed and
+  error states; a failed check stays visible instead of silently resetting to "not subscribed".
+- Android gets a dedicated `stock_alerts` notification channel. `send-push` routes
+  `data.channel = "stock_alerts"` to it; all other customer pushes stay on `order_status` and
+  staff pushes on `orders`.
+- Nothing sends until `send-push` is deployed and invoked; the queue simply grows, which is safe
+  and observable. Until the migrations are pushed to the hosted project, a build against hosted
+  shows "Could not check your restock alert." on out-of-stock pages.
+
+**Verification (local only).** pgTAP `supabase/tests/055_stock_alerts.sql`: **9/9 assertions
+passed** against the local Docker Postgres (owner isolation, duplicate no-op, forged-row reject,
+restock consumption, one push per customer, no second push while buyable, in-stock subscribe
+reject). `supabase db lint --local` reports no new finding for the two added functions; the
+existing unrelated extension errors remain. The hosted migration push is **not run**; the device
+pass confirmed that the button and both error states behave honestly until it is (see the round's
+verification block below).
+
+## 2026-12-08 — Verification run for this round (coach marks, banners, live location, stock alerts)
+
+**Automated run actually executed**
+
+- `./gradlew :app:testCustomerDebugUnitTest :app:testStaffDebugUnitTest :app:lintCustomerDebug
+  :app:assembleCustomerRelease`: **BUILD SUCCESSFUL** in 12m 3s, 139 tasks.
+- Customer debug unit tests: **375 tests, 0 failures, 0 errors, 0 skipped** (parsed from the
+  JUnit XML). Staff debug: **375 / 0 / 0 / 0**.
+- New coverage this round: 18 coach-mark tests (7 session/seen-page/replay, 11 pure layout
+  geometry and edge cases), 5 stock-alert ViewModel tests (load, subscribe/cancel, failed write
+  keeps state, failed load stays visible, stale pack answer ignored) and 2 live-location
+  `AddressDraft` tests (a pre-existing point is never kept; all other fields survive).
+- `lintCustomerDebug`: **passed, 70 warnings, 0 errors** (counted from the lint XML). Nothing
+  from this round's new code was reported; the warnings are the existing dependency/resource/
+  logging set (`GradleDependency` 22, `UnusedResources` 20, `NewerVersionAvailable` 16,
+  `LogNotTimber` 6, `AutoboxingStateCreation` 4, `UseKtx` 3, plus four single findings).
+- `assembleCustomerRelease`: **BUILD SUCCESSFUL** including R8 shrinking and `lintVital`.
+- One new compiler warning (`Name shadowed: tip` in `CoachMarkOverlay.kt`) was fixed by renaming
+  the local; `compileCustomerReleaseKotlin` and the coach-mark tests then passed again
+  (**BUILD SUCCESSFUL**, 33s).
+- `createExtension pgtap` is local-only inside the test transaction; `supabase/tests/055` was run
+  via `docker exec ... psql`, because `supabase db query -f` rejects multiple statements.
+
+**Device run (2026-12-08).** The release APK was installed and driven on the owner's device
+(SM-A346E, Android 16 / SDK 36, over wireless `192.168.1.33:33327`). Everything below was observed
+on hardware, not inferred from tests:
+
+- Cold start shows **0 tips**; rotation does not replay. Only Profile's "How to use — Replay"
+  starts a tour, and it works from a cold-started session (the `rearmAll()` fix).
+- Home tips (search → Request an item), image-only banner, listing tip pointing at the header
+  search icon, listing/account tips and the updated product copy ("Choose a pack size here and
+  the price and stock update as you switch…") all render as intended.
+- Address save gate: red required message, map and Save disabled until a fresh in-session fix;
+  the live fix succeeded ("GPS location attached (30.00270, 77.44418)") and the map ignores
+  manual drag.
+- Restock button reports its honest hosted-unavailable error ("Could not check your restock
+  alert.") instead of a fake success.
+- No app crash across the flows above.
+
+**Not run, and why**
+
+- **`send-push` deployment**: not run. No Deno runtime is installed, so the function was only
+  syntax-parsed with `node --check` (passed); type-checking and deployment remain untested. The
+  queue safely accumulates until then, so no restock notification is delivered yet.
+- **End-to-end restock push on a device**: not run, for the same device and deployment reasons.
+  The database half (alert consumed, `push_queue` row written) is proven by pgTAP.
+
+## 2026-12-08 — Hosted migration push (owner approved) and the filter defect it exposed
+
+**Approval.** The owner approved pushing the three pending migrations. `supabase migration list`
+was checked first: everything through `20261201000001` was already remote, and exactly
+`20261203000001_product_images.sql`, `20261208000001_stock_alerts.sql` and
+`20261208000002_stock_alert_guard.sql` were missing, in that order, with no drift.
+
+**Pushed and verified on hosted.** `supabase db push` applied all three ("Finished supabase db
+push"). Confirmed by query against the linked project, not just by the CLI's own history:
+migration history now lists all four remote; `public.product_images` and `public.stock_alerts`
+exist; `enqueue_stock_alert_pushes()` and `validate_stock_alert()` exist with exactly one
+signature each (so PostgREST sees no duplicate candidates); both triggers
+`trg_enqueue_stock_alert_pushes` and `trg_validate_stock_alert` are present; and RLS is enabled
+on both tables with the expected policies (`product_images_read_published`,
+`product_images_read_staff`, `product_images_write_manager`, `stock_alerts_owner_all`).
+
+**The defect the push exposed.** With the table finally present, the device still showed
+"Could not check your restock alert." Reproducing the app's own request with curl returned
+**HTTP 400 `PGRST100`**: *"unexpected \"c\" expecting \"not\" or operator (eq, gt, …)"*. This
+hosted PostgREST rejects **bare filter values** — `?product_id=<uuid>` and even `?active=true`
+both fail — while `eq.`/`not.` work. The app's stock-alert calls passed the raw UUID.
+
+That was not a new mistake alone: the same probe showed `DELETE /favourites?product_id=<uuid>`
+returning 400 too, so **unfavouriting a product was already broken** in the shipped build
+(`FavouritesRepository` → `FavouritesScreen.kt:102` shows "Could not update the favourite (HTTP
+400)"). Every other query in the app already prefixes `eq.` (`AccountRepository`,
+`RequestsRepository`, `ManagerRepository`, `OrdersViewModel`, `HomeViewModel`), which is why only
+these surfaced. The web app is unaffected: it goes through supabase-js, which always emits
+operators, and there is no raw `rest/v1` URL in `web/src`.
+
+**Fixed** by prefixing `eq.` at the three bare call sites: `getStockAlerts`,
+`removeStockAlert` (`StockAlertsRepository`) and `removeFavourite` (`FavouritesRepository`). No
+server change was needed. Regression tests added:
+`StockAlertsRepositoryTest` (6) and `FavouritesRepositoryTest` (3), pinning the `eq.` prefix,
+the honest error copy, the signed-in-only gate and the subscribe payload.
+
+**Verified against hosted after the push (2026-12-08).** Release build
+(`testCustomerDebugUnitTest` + `testStaffDebugUnitTest` + `lintCustomerDebug` +
+`assembleCustomerRelease`) was **BUILD SUCCESSFUL** in 9m 3s; the XML reports show
+**384 tests, 0 failures, 0 errors, 0 skipped** for each variant (375 before + the 9 new) and lint
+**0 errors** (70 warnings, 4 hints — unchanged, none in the changed files). APK reinstalled on the
+device and re-driven end-to-end:
+
+- **Unsubscribe** (fixed DELETE): tap → UI reverts to "Notify me when back in stock" **and** the
+  hosted row count drops to 0.
+- **Subscribe** (POST body, unaffected by the filter bug): tap → UI shows "You'll be notified ·
+  tap to cancel" and a row is created.
+- **Re-read after a cold restart**: force-stop, relaunch, reopen the out-of-stock pack → still
+  "You'll be notified", 1 hosted row. This is the proof that the fixed GET returns 200, since a
+  fresh process has no optimistic state to fall back on.
+- **Guard trigger on hosted** (was pgTAP-local only): inserting against an already-buyable
+  product raises `PRODUCT_IN_STOCK`; an unknown product and an archived/unavailable product both
+  raise `PRODUCT_UNAVAILABLE`, all from `validate_stock_alert()`. No rows leaked.
+- **Restock trigger on hosted**: run inside an open transaction that PostgreSQL rolls back on
+  disconnect. Setting the alerted product's `stock_qty` to `min_qty` consumed the alert
+  (`alerts_left = 0`) and queued **exactly one** `push_queue` row with `audience = 'customer'`,
+  `data->>'channel' = 'stock_alerts'`, `title = 'Back in stock'`, addressed to the device user.
+  After the rollback every baseline was restored (alerts 1, queue 68, stock 0, `updated_at`
+  unchanged), so no production data was altered.
+
+**Trap worth recording.** Two products share the name "Cadbury 5 Star Softer Bar"
+(`48174a72…` sku `CADBURY-5STAR-SOFTER-20`, stock 0 — the one the app and the alert use; and
+`ccce2012…` sku `SKU-3A6BE174`, stock 46). Querying by name with `LIMIT 1` picks either, which
+briefly looked like a stock change that had not fired the trigger. The alert's product had
+`stock_qty = 0`, `updated_at 2026-12-03` and no `inventory_movements` rows throughout, so the
+trigger had correctly never fired. Match on `id`, not name.
+
+**Still not run against hosted:** actual push *delivery*. `send-push` remains undeployed (no
+Deno), so a restock queues correctly but nothing is delivered yet.
+
+## 2026-12-09 — Play bundle version 18 (customer 1.16)
+
+Owner asked to release the current working-tree updates (search, product-image galleries,
+shopping list, walkthrough/coachmarks, stock alerts, admin catalogue/service-area edits) on
+Google Play. `android/app/build.gradle.kts` `versionCode` 17 → 18 and `versionName` 1.15 →
+1.16, because version 17 was already uploaded (`play asset/balaji-customer-play-1.15-v17.aab`)
+and Console has rejected re-used version codes twice before.
+
+**Checks executed (real results):**
+
+- Android customer unit tests, Play source set (`-Pbalaji.play=true`):
+  `testCustomerReleaseUnitTest` and `testCustomerDebugUnitTest` — **384 tests each, 0
+  failures, 0 errors, 0 skipped**; BUILD SUCCESSFUL 10m49s.
+- `lintCustomerRelease` — **0 errors, 59 warnings, 4 hints** (report under
+  `android/app/build/play/reports/`).
+- Web — `type-check`, `lint`, `build`, `format:check` all **exit 0**; lint shows the 3
+  pre-existing `react-hooks/exhaustive-deps` warnings and the pre-existing root lockfile
+  notice.
+- `scripts/check_guards.sh` **PASS**; Node suites **51/51**; Python suites **8/8**.
+- pgTAP against the local Docker stack (PG 17.11, all migrations incl. the three new ones
+  already applied): **52/55 suites pass, 736 assertions ok**. Failures, all pre-existing in
+  committed code and unrelated to this tree: `023_product_mrp` (expects the pre-Nov-7 message
+  "Selling price cannot be negative"; migration `20261107000001` now raises "Selling price
+  must be greater than zero", which suite 052 asserts), `040_account_deletion_privacy`
+  (pgTAP `like()` unsupported — known since 2026-11-22), `042_delivery_zone_admin`
+  (obsolete drawn-only coverage assertions — known since 2026-11-22). New suites
+  `054_product_images` (18) and `055_stock_alerts` (9) pass. Runner notes: pgTAP had to be
+  `CREATE EXTENSION`-ed into the local test DB, and suites using `\ir helpers/...` only run
+  from a copy inside the container (psql resolves `\ir` against the script path, not stdin).
+
+**Build and verification:**
+
+`bash gradlew -Pbalaji.play=true :app:bundleCustomerRelease :app:assembleCustomerRelease`
+BUILD SUCCESSFUL in 6m37s. Decoded final AAB manifest: `com.balaji.provision`,
+`versionCode 18`, `versionName 1.16`, compileSdk 36, **`REQUEST_INSTALL_PACKAGES` count 0**,
+no debuggable flag. APK badging: minSdk 24, targetSdk 36, same IDs/version. `apksigner verify
+--print-certs` passes with upload certificate SHA-256
+`8a6bc82d4a3c64007870fbd640498fcfb809dd50b9d2ab64f6c0fe1985f7d64d`; `jarsigner -verify`
+reports `jar verified`. `scripts/check_android_update_distribution.py --mode play` on the
+unminified Play debug APK: **PASS** (permission=False, updater=False, install_actions=False).
+
+**Artifacts:**
+
+- Upload copy: `play asset/balaji-customer-play-1.16-v18.aab`, SHA-256
+  `88cd8941b6efa2de3c0ae8dfc005c2c5d786aaada3c517b12c5c51459fc32eda` (sidecar written).
+- APK (not part of the Play upload): `android/app/build/play/outputs/apk/customer/release/app-customer-release.apk`,
+  SHA-256 `124164951290fdc75196f0b54f352db17eb8159dc9a6076f1e375c66388caba5`.
+- R8 mapping: `releases/mapping-customer-1.16.txt.gz`, SHA-256
+  `c1befa3a98331208d6f7b778e1d317da2b40b8bacf9c433c56b8f0b9d226de00`.
+
+**Not run / open risks:** Play upload, review, pre-launch report and device run of this
+bundle; Play App Signing enrolment, upload-key association and highest Console version code;
+Firebase/production backend checks; actual restock push *delivery* — the three new migrations
+(`20261203000001_product_images`, `20261208000001_stock_alerts`,
+`20261208000002_stock_alert_guard`) were pushed to hosted with owner approval on 2026-12-08
+(see that entry) and verified there, but `send-push` remains undeployed (no Deno), so restock
+alerts queue without being delivered; the known Data Safety/legal/Console evidence blockers in
+`PLAYSTORE_READINESS.md`. The working tree that produced this bundle is **still uncommitted**.

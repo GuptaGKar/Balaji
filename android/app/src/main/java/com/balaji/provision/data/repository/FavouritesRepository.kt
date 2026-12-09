@@ -102,10 +102,11 @@ class FavouritesRepositoryImpl @Inject constructor(
                     body = FavouriteRequest(customer_id = userId, product_id = productId)
                 )
             } else {
+                // PostgREST needs an explicit operator: a bare value is rejected with PGRST100.
                 api.removeFavourite(
                     apiKey = BuildConfig.SUPABASE_ANON_KEY,
                     auth = "Bearer $token",
-                    productId = productId
+                    productId = "eq.$productId"
                 )
             }
             if (response.isSuccessful) RequestOutcome.Success(Unit)

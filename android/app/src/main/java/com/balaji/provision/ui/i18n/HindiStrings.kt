@@ -15,6 +15,22 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Categories" to "श्रेणियाँ",
     "Orders" to "ऑर्डर",
     "Basket" to "बास्केट",
+    "Next" to "आगे",
+    "Skip" to "छोड़ें",
+    "Start shopping" to "खरीदारी शुरू करें",
+    "How to use" to "उपयोग कैसे करें",
+    "Shopping list" to "खरीदारी सूची",
+    "Clear list" to "सूची साफ़ करें",
+    "Add an item" to "सामान जोड़ें",
+    "Add another item" to "और सामान जोड़ें",
+    "Add to basket" to "बास्केट में जोड़ें",
+    "Item" to "सामान",
+    "Request" to "अनुरोध करें",
+    "Write it, we add it" to "लिखें, हम जोड़ देंगे",
+    "Ask us to stock it" to "हमसे स्टॉक करने को कहें",
+    "Your list is empty" to "आपकी सूची खाली है",
+    "The catalogue is still loading. Your list is safe." to
+        "सामान की सूची अभी लोड हो रही है। आपकी सूची सुरक्षित है।",
     "Back" to "वापस",
     "Go back" to "वापस जाएँ",
     "Close" to "बंद करें",
@@ -67,6 +83,15 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "In stock only" to "केवल स्टॉक में",
     "In stock" to "स्टॉक में",
     "Out of stock" to "स्टॉक ख़त्म",
+    "Notify me when back in stock" to "स्टॉक आने पर मुझे सूचित करें",
+    "You'll be notified · tap to cancel" to "आपको सूचित किया जाएगा · रद्द करने के लिए दबाएँ",
+    "Sign in to get restock alerts." to "स्टॉक अलर्ट पाने के लिए साइन इन करें।",
+    "Could not check your restock alert." to "आपका स्टॉक अलर्ट जाँचा नहीं जा सका।",
+    "Could not check your restock alert. Check your connection." to
+        "आपका स्टॉक अलर्ट जाँचा नहीं जा सका। कनेक्शन जाँचें।",
+    "Could not update your restock alert. Check your connection." to
+        "आपका स्टॉक अलर्ट बदला नहीं जा सका। कनेक्शन जाँचें।",
+    "Could not update your restock alert." to "आपका स्टॉक अलर्ट बदला नहीं जा सका।",
     "Only a few left" to "कुछ ही बचे हैं",
     "Currently unavailable" to "अभी उपलब्ध नहीं",
     "Not available" to "उपलब्ध नहीं",
@@ -250,10 +275,18 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Use my current location" to "मेरी वर्तमान लोकेशन इस्तेमाल करें",
     "Use my current location to fill the delivery address" to
         "डिलीवरी का पता भरने के लिए मेरी वर्तमान लोकेशन इस्तेमाल करें",
-    "Choose the exact delivery spot on a map" to "मैप पर डिलीवरी की सही जगह चुनें",
-    "Choose the exact spot on a map" to "मैप पर सही जगह चुनें",
-    "Drag the map so the pin sits on your door." to "मैप को खींचें ताकि पिन आपके दरवाज़े पर हो।",
-    "Drag the map to your door" to "मैप को अपने दरवाज़े तक खींचें",
+    "Show the delivery area around my live location" to
+        "मेरी लाइव लोकेशन के आसपास का डिलीवरी क्षेत्र दिखाएँ",
+    "Live location is required to save this address. Turn on GPS and tap \"Use my current location\"." to
+        "यह पता सहेजने के लिए लाइव लोकेशन ज़रूरी है। GPS चालू करें और \"मेरी वर्तमान लोकेशन इस्तेमाल करें\" दबाएँ।",
+    "Live location is required. Turn on GPS and tap \"Use my current location\"." to
+        "लाइव लोकेशन ज़रूरी है। GPS चालू करें और \"मेरी वर्तमान लोकेशन इस्तेमाल करें\" दबाएँ।",
+    "Live location is required to save an address. Allow location access and try again." to
+        "पता सहेजने के लिए लाइव लोकेशन ज़रूरी है। लोकेशन की अनुमति दें और फिर कोशिश करें।",
+    "Tap the locate button to get a fresh live location." to
+        "नई लाइव लोकेशन पाने के लिए लोकेट बटन दबाएँ।",
+    "Delivery area around your live location" to
+        "आपकी लाइव लोकेशन के आसपास का डिलीवरी क्षेत्र",
     "Hide the map" to "मैप छिपाएँ",
     "Hide the delivery area map" to "डिलीवरी क्षेत्र का मैप छिपाएँ",
     "Centre the map on my current location" to "मैप को मेरी वर्तमान लोकेशन पर केंद्रित करें",
@@ -263,8 +296,6 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Could not get your location. Check GPS and try again." to
         "आपकी लोकेशन नहीं मिल सकी। GPS जाँचें और फिर कोशिश करें।",
     "Location permission is required." to "लोकेशन की अनुमति ज़रूरी है।",
-    "Location permission denied. You can still enter the address manually." to
-        "लोकेशन की अनुमति नहीं मिली। आप पता खुद भी भर सकते हैं।",
     "We deliver here" to "हम यहाँ डिलीवरी करते हैं",
     "We do not deliver to this PIN yet" to "हम अभी इस पिन पर डिलीवरी नहीं करते",
     "Enter the PIN code to check delivery for this spot." to
@@ -276,8 +307,8 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "No delivery areas are published yet, so the map shows no shading." to
         "अभी कोई डिलीवरी क्षेत्र प्रकाशित नहीं है, इसलिए मैप पर कोई छाया नहीं है।",
     "Delivery areas could not be loaded." to "डिलीवरी क्षेत्र लोड नहीं हो सके।",
-    "Delivery location map. Drag to move the pin to your doorstep." to
-        "डिलीवरी लोकेशन मैप। पिन को दरवाज़े तक ले जाने के लिए खींचें।",
+    "Delivery location map. Shows the area around your live location." to
+        "डिलीवरी लोकेशन मैप। आपकी लाइव लोकेशन के आसपास का क्षेत्र दिखाता है।",
     "Completes the areas and PIN codes we serve - not street addresses." to
         "हमारे सेवा क्षेत्र और पिन कोड पूरे करता है - गली का पता नहीं।",
 

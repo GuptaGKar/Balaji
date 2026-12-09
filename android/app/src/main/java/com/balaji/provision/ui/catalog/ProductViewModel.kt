@@ -9,7 +9,9 @@ import com.balaji.provision.data.network.toDomain
 import com.balaji.provision.data.repository.CatalogRepository
 import com.balaji.provision.domain.model.Category
 import com.balaji.provision.domain.model.Product
+import com.balaji.provision.domain.model.ProductSearch
 import com.balaji.provision.domain.model.ProductVariantGroup
+import com.balaji.provision.domain.model.isInCategory
 import com.balaji.provision.domain.model.toVariantGroups
 import com.balaji.provision.domain.model.variantsMatch
 import com.balaji.provision.data.network.ProductResponse
@@ -131,10 +133,19 @@ class ProductViewModel @Inject constructor(
     }
 
     private suspend fun fetchProducts(anonKey: String): Response<List<ProductResponse>> {
-        // Three tiers, newest first. A database that has not run 20261105000001 rejects the
-        // membership embed with 400; an older one also rejects the variant columns. Each retry
-        // drops only what the server actually refused, so an un-migrated store still loads its
-        // catalogue instead of showing an empty shelf.
+        // Four tiers, newest first. A database that has not run 20261203000001 rejects the
+        // gallery embed with 400; one that has not run 20261105000001 also rejects the category
+        // membership embed, and an older one rejects the variant columns. Each retry drops only
+        // what the server actually refused, so an un-migrated store still loads its catalogue
+        // instead of showing an empty shelf.
+        val withGallery = api.getProducts(
+            apiKey = anonKey,
+            auth = "Bearer $anonKey",
+            select = PRODUCT_SELECT_WITH_GALLERY,
+            limit = CATALOGUE_LIMIT
+        )
+        if (withGallery.isSuccessful || withGallery.code() != 400) return withGallery
+
         val withMembership = api.getProducts(
             apiKey = anonKey,
             auth = "Bearer $anonKey",
@@ -170,7 +181,7 @@ class ProductViewModel @Inject constructor(
 
     private fun filterProducts() {
         val catId = _selectedCategory.value
-        val query = _searchQuery.value.trim().lowercase()
+        val query = _searchQuery.value
 
         var filtered = _allProducts.value
 
@@ -181,86 +192,12 @@ class ProductViewModel @Inject constructor(
             filtered = filtered.filter { isInCategory(it, catId) }
         }
 
-        if (query.isNotEmpty()) {
-            // A query may name a category rather than a product, e.g. "Dairy", or use
-            // a common Hindi/Punjabi word ("doodh", "atta"). Expand it to a few related
-            // terms, then rank: a name match beats a category match, which beats a
-            // match buried in the description ("milk" must not lead with a chocolate
-            // bar whose blurb says "milky caramel").
-            val terms = searchTerms(query)
-            val matchingCategoryIds = _categories.value
-                .filter { category ->
-                    terms.any { term ->
-                        category.name.lowercase().contains(term) ||
-                            category.slug.lowercase().contains(term)
-                    }
-                }
-                .mapTo(mutableSetOf()) { it.id }
-
-            val scored = filtered.mapNotNull { product ->
-                val score = relevance(product, terms, matchingCategoryIds)
-                if (score > 0) product to score else null
-            }
-            val best = scored.maxOfOrNull { it.second } ?: 0
-            // When real name matches exist, drop weak description-only hits entirely.
-            filtered = scored
-                .filter { best < NAME_MATCH_SCORE || it.second >= CATEGORY_MATCH_SCORE }
-                .sortedByDescending { it.second } // stable: catalogue order within a tie
-                .map { it.first }
-        }
+        // Multi-word search: every word must match, so "amul milk" and "milk amul" both find
+        // the same packs and "amul atta" finds nothing instead of every Amul product.
+        filtered = ProductSearch.search(filtered, _categories.value, query)
 
         _products.value = filtered
         _variantGroups.value = filtered.toVariantGroups()
-    }
-
-    /**
-     * True when [catId] is any of the product's categories.
-     *
-     * Falls back to the primary when the membership set is empty. That is the state on a
-     * database that has not run migration 20261105000001, and without the fallback every
-     * product would vanish from every category listing the moment this build shipped.
-     */
-    private fun isInCategory(product: Product, catId: String): Boolean =
-        if (product.categoryIds.isEmpty()) {
-            product.categoryId == catId
-        } else {
-            product.categoryIds.contains(catId)
-        }
-
-    private fun searchTerms(query: String): Set<String> =
-        buildSet {
-            add(query)
-            SEARCH_ALIASES[query]?.let { addAll(it) }
-        }
-
-    private fun relevance(product: Product, terms: Set<String>, categoryIds: Set<String>): Int {
-        val name = product.name.lowercase()
-        val nameWords = name.split(' ', '-', '|', '(', ')', ',', '/')
-        var best = 0
-        for (term in terms) {
-            val nameScore = when {
-                name.startsWith(term) -> 100
-                nameWords.any { it.startsWith(term) } -> 80
-                name.contains(term) -> NAME_MATCH_SCORE
-                else -> 0
-            }
-            best = maxOf(best, nameScore)
-            if (nameScore == 0) {
-                if (product.packLabel.lowercase().contains(term) ||
-                    product.sku.lowercase().contains(term) ||
-                    product.variantsMatch(term)
-                ) {
-                    best = maxOf(best, 20)
-                }
-                if (product.description?.lowercase()?.contains(term) == true) {
-                    best = maxOf(best, 10)
-                }
-            }
-        }
-        // A query that names a category should reach every product listed under it, whichever
-        // category is the primary one.
-        if (categoryIds.any { isInCategory(product, it) }) best = maxOf(best, CATEGORY_MATCH_SCORE)
-        return best
     }
 
     /** Finds a variant group by the id of any product in the group. */
@@ -276,38 +213,6 @@ class ProductViewModel @Inject constructor(
     }
 
     private companion object {
-        const val NAME_MATCH_SCORE = 60
-        const val CATEGORY_MATCH_SCORE = 40
-
-        /**
-         * Starter list of everyday words customers type that are not in product
-         * names. Values are matched against product names and category names, so
-         * keep them to words that appear there. Extend it from real "no items
-         * found" searches and product requests.
-         */
-        val SEARCH_ALIASES: Map<String, Set<String>> = mapOf(
-            "milk" to setOf("dairy"), "doodh" to setOf("milk", "dairy"),
-            "dahi" to setOf("curd", "dairy"), "curd" to setOf("dahi", "dairy"),
-            "paneer" to setOf("dairy"), "butter" to setOf("dairy"), "cheese" to setOf("dairy"),
-            "lassi" to setOf("dairy"),
-            "atta" to setOf("flour"), "aata" to setOf("atta", "flour"),
-            "maida" to setOf("flour"), "suji" to setOf("flour"), "besan" to setOf("flour"),
-            "dal" to setOf("pulses"), "daal" to setOf("dal", "pulses"),
-            "chana" to setOf("pulses"), "rajma" to setOf("pulses"),
-            "tel" to setOf("oil"), "oil" to setOf("ghee"),
-            "masala" to setOf("spices"), "mirch" to setOf("spices", "chilli"),
-            "haldi" to setOf("spices", "turmeric"),
-            "chai" to setOf("tea", "drinks"), "juice" to setOf("drinks"),
-            "cola" to setOf("drinks"), "coffee" to setOf("drinks"),
-            "chips" to setOf("snacks"), "namkeen" to setOf("snacks"),
-            "bhujia" to setOf("namkeen", "snacks"),
-            "achar" to setOf("pickle"), "pickle" to setOf("achar"),
-            "sabun" to setOf("soap", "personal care"), "soap" to setOf("personal care"),
-            "shampoo" to setOf("personal care"), "toothpaste" to setOf("personal care"),
-            "surf" to setOf("detergent", "household"), "detergent" to setOf("household"),
-            "ketchup" to setOf("sauce", "sauces")
-        )
-
         /** Column list used before the category-images migration is applied. */
         const val LEGACY_CATEGORY_SELECT = "id,name,slug,sort_order,active"
 
@@ -339,5 +244,12 @@ class ProductViewModel @Inject constructor(
                 "price_basis_qty,unit_label,pack_size_label,step_qty,min_qty,max_qty,stock_qty," +
                 "low_stock_threshold,active,available,variant_group_id,variant_label," +
                 "product_categories(category_id)"
+
+        /** Membership plus the ordered product gallery added by 20261203000001. */
+        const val PRODUCT_SELECT_WITH_GALLERY =
+            "id,sku,name,description,category_id,image_path,quantity_type,price_paise,mrp_paise," +
+                "price_basis_qty,unit_label,pack_size_label,step_qty,min_qty,max_qty,stock_qty," +
+                "low_stock_threshold,active,available,variant_group_id,variant_label," +
+                "product_categories(category_id),product_images(image_path,sort_order)"
     }
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase";
-import { productSchema, type Product } from "@/lib/schemas";
+import { productSchema, type Product, type ProductInput } from "@/lib/schemas";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "@/lib/utils";
@@ -21,15 +21,27 @@ import {
   Package,
   Weight,
   Layers,
+  Images,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useDropzone, type DropzoneInputProps, type DropzoneRootProps } from "react-dropzone";
 import { Toaster, toast } from "sonner";
 
+type ProductGalleryRow = {
+  id?: string;
+  image_path: string;
+  sort_order: number;
+};
+
 type ProductWithCategory = Product & {
   product_categories?: { category_id: string }[];
+  product_images?: ProductGalleryRow[];
   category_ids?: string[];
   id: string;
 };
+
+const PRODUCT_GALLERY_MAX_IMAGES = 8;
 
 const PRODUCT_IMAGE_BUCKET = "product-images";
 const PRODUCT_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -76,8 +88,11 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
   const [mrpRupees, setMrpRupees] = useState<string>("");
   const [stockInput, setStockInput] = useState<number>(50);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [galleryPaths, setGalleryPaths] = useState<string[]>([]);
+  const [originalGalleryPaths, setOriginalGalleryPaths] = useState<string[]>([]);
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
 
-  const form = useForm<Product>({
+  const form = useForm<ProductInput, unknown, Product>({
     resolver: zodResolver(productSchema),
     defaultValues: {
       sku: "",
@@ -105,25 +120,6 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
 
   const watchedQuantityType = form.watch("quantity_type");
 
-  // Keep form fields synced when Quantity Type changes
-  useEffect(() => {
-    const isWeighted = watchedQuantityType?.toLowerCase() === "weighted";
-    if (isWeighted) {
-      form.setValue("price_basis_qty", 1000);
-      form.setValue("unit_label", "kg");
-      form.setValue("step_qty", 10);
-      form.setValue("min_qty", 100);
-      form.setValue("pack_size_label", null);
-      form.setValue("low_stock_threshold", 5000);
-    } else {
-      form.setValue("price_basis_qty", 1);
-      form.setValue("unit_label", "pack");
-      form.setValue("step_qty", 1);
-      form.setValue("min_qty", 1);
-      form.setValue("low_stock_threshold", 5);
-    }
-  }, [watchedQuantityType, form]);
-
   const fetchData = useCallback(async () => {
     setLoadError(null);
     const supabase = createClient();
@@ -139,8 +135,16 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
     let membershipKnown = true;
     let productsRes = await supabase
       .from("products")
-      .select("*, product_categories(category_id)")
+      .select("*, product_categories(category_id), product_images(id, image_path, sort_order)")
       .order("name");
+    if (productsRes.error) {
+      // A store that has not run 20261203000001 has no product_images relation. Drop only
+      // the gallery embed and keep membership so an unmigrated catalogue still loads.
+      productsRes = await supabase
+        .from("products")
+        .select("*, product_categories(category_id)")
+        .order("name");
+    }
     if (productsRes.error) {
       membershipKnown = false;
       productsRes = await supabase.from("products").select("*").order("name");
@@ -185,6 +189,46 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     void fetchData();
   }, [fetchData]);
+
+  /**
+   * Replaces a product's gallery rows and removes uploads that are no longer referenced.
+   * The cover stays in products.image_path; this table holds the extra photos only.
+   */
+  const syncProductGallery = async (
+    productId: string,
+    paths: string[],
+    previousPaths: string[],
+  ): Promise<string | null> => {
+    const supabase = createClient();
+    const { error: deleteError } = await supabase
+      .from("product_images")
+      .delete()
+      .eq("product_id", productId);
+    if (deleteError) {
+      if (/does not exist|Could not find the table|PGRST205|42P01/i.test(deleteError.message)) {
+        return "the photo gallery needs migration 20261203000001";
+      }
+      return deleteError.message;
+    }
+    if (paths.length > 0) {
+      const { error: insertError } = await supabase.from("product_images").insert(
+        paths.map((path, index) => ({
+          product_id: productId,
+          image_path: path,
+          sort_order: index,
+        })),
+      );
+      if (insertError) return insertError.message;
+    }
+    const removed = previousPaths
+      .filter((path) => !paths.includes(path))
+      .map(managedImagePath)
+      .filter((path): path is string => Boolean(path));
+    if (removed.length > 0) {
+      await supabase.storage.from(PRODUCT_IMAGE_BUCKET).remove(removed);
+    }
+    return null;
+  };
 
   const onSubmit = async (data: Product) => {
     if (!canManage) {
@@ -250,12 +294,12 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
         quantity_type: isWeighted ? "WEIGHTED" : "PACKED",
         price_paise: calculatedPricePaise,
         mrp_paise: calculatedMrpPaise,
-        price_basis_qty: isWeighted ? 1000 : 1,
-        unit_label: isWeighted ? "kg" : "pack",
+        // price_basis_qty, unit_label, step_qty, min_qty and low_stock_threshold are
+        // NOT forced here: they come from the form, so editing a product keeps the
+        // values it was saved with (a per-100 g coriander listing stays per 100 g, a
+        // 250 g minimum stays 250 g) instead of silently rewriting them to the
+        // defaults for its quantity type.
         pack_size_label: isWeighted ? null : data.pack_size_label || "1 pc",
-        step_qty: isWeighted ? 10 : 1,
-        min_qty: isWeighted ? 100 : 1,
-        low_stock_threshold: isWeighted ? 5000 : 5,
         max_qty: data.max_qty || null,
         ...groupingFields,
       };
@@ -348,8 +392,29 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
         }
       }
 
+      if (savedProductId) {
+        try {
+          const galleryError = await syncProductGallery(
+            savedProductId,
+            galleryPaths,
+            originalGalleryPaths,
+          );
+          if (galleryError) {
+            toast.error(`Product saved, but the gallery was not updated: ${galleryError}`);
+          }
+        } catch (galleryErr) {
+          toast.error(
+            `Product saved, but the gallery was not updated: ${
+              galleryErr instanceof Error ? galleryErr.message : "unknown error"
+            }`,
+          );
+        }
+      }
+
       setEditingId(null);
       setCreating(false);
+      setGalleryPaths([]);
+      setOriginalGalleryPaths([]);
       form.reset();
       await fetchData();
     } catch (err) {
@@ -389,6 +454,14 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
     setPriceRupees(prod.price_paise / 100);
     setMrpRupees(prod.mrp_paise ? (prod.mrp_paise / 100).toString() : "");
     setStockInput(isWeighted ? prod.stock_qty / 1000 : prod.stock_qty);
+    const cover = prod.image_path?.trim();
+    const gallery = (prod.product_images ?? [])
+      .slice()
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((image) => image.image_path?.trim())
+      .filter((path): path is string => Boolean(path) && path !== cover);
+    setGalleryPaths(gallery);
+    setOriginalGalleryPaths(gallery);
     setEditingId(prod.id);
   };
 
@@ -396,6 +469,8 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
     setEditingId(null);
     setCreating(false);
     setMrpRupees("");
+    setGalleryPaths([]);
+    setOriginalGalleryPaths([]);
     form.reset();
   };
 
@@ -441,6 +516,98 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
     multiple: false,
     disabled: isUploadingImage,
   });
+
+  const onDropGallery = async (acceptedFiles: File[]) => {
+    if (acceptedFiles.length === 0) return;
+    const remaining = PRODUCT_GALLERY_MAX_IMAGES - galleryPaths.length;
+    if (remaining <= 0) {
+      toast.error(`A product can have up to ${PRODUCT_GALLERY_MAX_IMAGES} extra photos.`);
+      return;
+    }
+    const files = acceptedFiles.slice(0, remaining);
+    if (files.length < acceptedFiles.length) {
+      toast.error(`Only ${remaining} more photo${remaining === 1 ? "" : "s"} fit in the gallery.`);
+    }
+    const invalid = files.find(
+      (file) =>
+        !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size > PRODUCT_IMAGE_MAX_BYTES,
+    );
+    if (invalid) {
+      toast.error("Each photo must be a JPEG, PNG or WebP under 2 MB.");
+      return;
+    }
+
+    setIsUploadingGallery(true);
+    const supabase = createClient();
+    const uploaded: string[] = [];
+    try {
+      for (const file of files) {
+        const extension =
+          file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+        const objectPath = `products/${createUuid()}.${extension}`;
+        const { error } = await supabase.storage
+          .from(PRODUCT_IMAGE_BUCKET)
+          .upload(objectPath, file, {
+            contentType: file.type,
+            cacheControl: "31536000",
+            upsert: false,
+          });
+        if (error) throw error;
+        const { data } = supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(objectPath);
+        uploaded.push(data.publicUrl);
+      }
+      // With no cover yet, the first uploaded photo becomes the cover so product cards
+      // are never blank while the product page has photos. The rest fill the gallery.
+      let galleryUploads = uploaded;
+      if (!form.getValues("image_path")?.trim() && uploaded.length > 0) {
+        form.setValue("image_path", uploaded[0], { shouldValidate: true, shouldDirty: true });
+        galleryUploads = uploaded.slice(1);
+      }
+      setGalleryPaths((current) =>
+        [...current, ...galleryUploads].slice(0, PRODUCT_GALLERY_MAX_IMAGES),
+      );
+      toast.success(
+        uploaded.length === 1 ? "Photo uploaded" : `${uploaded.length} photos uploaded`,
+      );
+    } catch (err) {
+      if (uploaded.length > 0) {
+        setGalleryPaths((current) =>
+          [...current, ...uploaded].slice(0, PRODUCT_GALLERY_MAX_IMAGES),
+        );
+      }
+      toast.error(
+        uploaded.length > 0
+          ? `${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} uploaded, then the upload stopped: ${
+              err instanceof Error ? err.message : "unknown error"
+            }`
+          : err instanceof Error
+            ? err.message
+            : "Photo upload failed",
+      );
+    } finally {
+      setIsUploadingGallery(false);
+    }
+  };
+
+  const galleryDropzone = useDropzone({
+    onDrop: onDropGallery,
+    accept: { "image/jpeg": [], "image/png": [], "image/webp": [] },
+    maxFiles: PRODUCT_GALLERY_MAX_IMAGES,
+    maxSize: PRODUCT_IMAGE_MAX_BYTES,
+    multiple: true,
+    disabled: isUploadingGallery,
+  });
+
+  const moveGalleryPhoto = (index: number, direction: -1 | 1) => {
+    setGalleryPaths((current) => {
+      const next = [...current];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return current;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
 
   const filteredProducts = products.filter(
     (p) =>
@@ -534,6 +701,8 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
               });
               setPriceRupees(100);
               setStockInput(50);
+              setGalleryPaths([]);
+              setOriginalGalleryPaths([]);
             }}
             disabled={categories.length === 0}
             title={categories.length === 0 ? "Create a category first" : "Add a new product"}
@@ -565,6 +734,15 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
           getInputProps={getInputProps}
           isDragActive={isDragActive}
           isUploadingImage={isUploadingImage}
+          galleryPaths={galleryPaths}
+          getGalleryRootProps={galleryDropzone.getRootProps}
+          getGalleryInputProps={galleryDropzone.getInputProps}
+          isGalleryDragActive={galleryDropzone.isDragActive}
+          isUploadingGallery={isUploadingGallery}
+          onRemoveGalleryPhoto={(index) =>
+            setGalleryPaths((current) => current.filter((_, i) => i !== index))
+          }
+          onMoveGalleryPhoto={moveGalleryPhoto}
           priceRupees={priceRupees}
           setPriceRupees={setPriceRupees}
           mrpRupees={mrpRupees}
@@ -617,6 +795,15 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                           getInputProps={getInputProps}
                           isDragActive={isDragActive}
                           isUploadingImage={isUploadingImage}
+                          galleryPaths={galleryPaths}
+                          getGalleryRootProps={galleryDropzone.getRootProps}
+                          getGalleryInputProps={galleryDropzone.getInputProps}
+                          isGalleryDragActive={galleryDropzone.isDragActive}
+                          isUploadingGallery={isUploadingGallery}
+                          onRemoveGalleryPhoto={(index) =>
+                            setGalleryPaths((current) => current.filter((_, i) => i !== index))
+                          }
+                          onMoveGalleryPhoto={moveGalleryPhoto}
                           priceRupees={priceRupees}
                           setPriceRupees={setPriceRupees}
                           mrpRupees={mrpRupees}
@@ -801,6 +988,13 @@ function ProductFormCard({
   getInputProps,
   isDragActive,
   isUploadingImage,
+  galleryPaths,
+  getGalleryRootProps,
+  getGalleryInputProps,
+  isGalleryDragActive,
+  isUploadingGallery,
+  onRemoveGalleryPhoto,
+  onMoveGalleryPhoto,
   priceRupees,
   setPriceRupees,
   mrpRupees,
@@ -811,7 +1005,7 @@ function ProductFormCard({
   groupOptions,
   isEditing,
 }: {
-  form: ReturnType<typeof useForm<Product>>;
+  form: ReturnType<typeof useForm<ProductInput, unknown, Product>>;
   categories: { id: string; name: string }[];
   onSubmit: (data: Product) => void;
   onCancel: () => void;
@@ -820,6 +1014,13 @@ function ProductFormCard({
   getInputProps: () => DropzoneInputProps;
   isDragActive: boolean;
   isUploadingImage: boolean;
+  galleryPaths: string[];
+  getGalleryRootProps: () => DropzoneRootProps;
+  getGalleryInputProps: () => DropzoneInputProps;
+  isGalleryDragActive: boolean;
+  isUploadingGallery: boolean;
+  onRemoveGalleryPhoto: (index: number) => void;
+  onMoveGalleryPhoto: (index: number, direction: -1 | 1) => void;
   priceRupees: number;
   setPriceRupees: (val: number) => void;
   mrpRupees: string;
@@ -835,6 +1036,24 @@ function ProductFormCard({
   const errors = form.formState.errors;
   const primaryCategoryId = form.watch("category_id");
   const selectedCategoryIds = form.watch("category_ids") ?? [];
+  const quantityTypeRegister = form.register("quantity_type");
+  const stepQty = form.watch("step_qty");
+
+  /**
+   * Unit defaults for a quantity type, applied only when the manager actually picks a
+   * type - never on `form.reset()`. That distinction is what lets editing keep a
+   * product's saved price basis, unit label, step and minimum instead of overwriting
+   * them with the defaults for its type.
+   */
+  const applyQuantityTypeDefaults = (value: string) => {
+    const weighted = value?.toLowerCase() === "weighted";
+    form.setValue("price_basis_qty", weighted ? 1000 : 1);
+    form.setValue("unit_label", weighted ? "kg" : "pack");
+    form.setValue("step_qty", weighted ? 10 : 1);
+    form.setValue("min_qty", weighted ? 100 : 1);
+    form.setValue("pack_size_label", weighted ? null : "1 pc");
+    form.setValue("low_stock_threshold", weighted ? 5000 : 5);
+  };
 
   /**
    * Membership and primary are one set: the primary is always a member, and at least one
@@ -862,7 +1081,7 @@ function ProductFormCard({
     }
   };
 
-  const onInvalid = (formErrors: FieldErrors<Product>) => {
+  const onInvalid = (formErrors: FieldErrors<ProductInput>) => {
     const first = Object.values(formErrors).find((error) => Boolean(error?.message));
     toast.error(first?.message ? String(first.message) : "Please fix the highlighted fields.");
   };
@@ -902,7 +1121,11 @@ function ProductFormCard({
               <input
                 type="radio"
                 value="PACKED"
-                {...form.register("quantity_type")}
+                {...quantityTypeRegister}
+                onChange={(event) => {
+                  quantityTypeRegister.onChange(event);
+                  applyQuantityTypeDefaults(event.target.value);
+                }}
                 className="h-4 w-4 text-emerald-600 focus:ring-emerald-500"
               />
               <div className="flex flex-col">
@@ -926,7 +1149,11 @@ function ProductFormCard({
               <input
                 type="radio"
                 value="WEIGHTED"
-                {...form.register("quantity_type")}
+                {...quantityTypeRegister}
+                onChange={(event) => {
+                  quantityTypeRegister.onChange(event);
+                  applyQuantityTypeDefaults(event.target.value);
+                }}
                 className="h-4 w-4 text-emerald-600 focus:ring-emerald-500"
               />
               <div className="flex flex-col">
@@ -944,7 +1171,9 @@ function ProductFormCard({
 
         {/* Product image */}
         <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-700">Product Image</label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Cover image (product cards)
+          </label>
           <div
             {...getRootProps()}
             className={cn(
@@ -1015,6 +1244,93 @@ function ProductFormCard({
               Upload it again to publish it.
             </p>
           )}
+        </div>
+
+        {/* Extra gallery photos */}
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              More photos (optional)
+            </label>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Shown after the cover on the product page. The first cover image above is what
+              customers see on product cards.
+            </p>
+          </div>
+          {galleryPaths.length > 0 && (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {galleryPaths.map((path, index) => (
+                <li
+                  key={`${path}-${index}`}
+                  className="relative rounded-xl border border-slate-200 bg-white p-2"
+                >
+                  <SafeImage
+                    src={path}
+                    alt={`Gallery photo ${index + 1}`}
+                    className="h-24 w-full rounded-lg object-contain"
+                    fallback={
+                      <div className="flex h-24 w-full items-center justify-center rounded-lg bg-slate-100">
+                        <Images className="h-6 w-6 text-slate-400" aria-hidden="true" />
+                      </div>
+                    }
+                  />
+                  <div className="mt-2 flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onMoveGalleryPhoto(index, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move photo ${index + 1} earlier`}
+                        className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMoveGalleryPhoto(index, 1)}
+                        disabled={index === galleryPaths.length - 1}
+                        aria-label={`Move photo ${index + 1} later`}
+                        className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveGalleryPhoto(index)}
+                      aria-label={`Remove photo ${index + 1}`}
+                      className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div
+            {...getGalleryRootProps()}
+            className={cn(
+              "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
+              isGalleryDragActive
+                ? "border-emerald-500 bg-emerald-50"
+                : "border-slate-300 bg-slate-50 hover:bg-white",
+              isUploadingGallery && "cursor-wait opacity-70",
+            )}
+          >
+            <input {...getGalleryInputProps()} />
+            <Images className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+            <p className="text-sm font-semibold text-slate-700" aria-live="polite">
+              {isUploadingGallery
+                ? "Uploading photos..."
+                : galleryPaths.length >= PRODUCT_GALLERY_MAX_IMAGES
+                  ? "Gallery is full"
+                  : "Drop or click to add photos"}
+            </p>
+            <p className="text-xs text-slate-500">
+              Up to {PRODUCT_GALLERY_MAX_IMAGES} photos · JPEG, PNG or WebP · max 2 MB each
+            </p>
+          </div>
         </div>
 
         {/* Step 2: Product Name, Category & Dynamic Pricing */}
@@ -1207,6 +1523,36 @@ function ProductFormCard({
 
           <div>
             <label
+              htmlFor="product-min-qty"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              {isWeighted ? "Minimum quantity (grams) *" : "Minimum quantity (packs / pcs) *"}
+            </label>
+            <input
+              id="product-min-qty"
+              type="number"
+              min={isWeighted ? stepQty : 1}
+              step={isWeighted ? stepQty : 1}
+              aria-required="true"
+              aria-invalid={Boolean(errors.min_qty)}
+              aria-describedby={errors.min_qty ? "product-min-qty-error" : "product-min-qty-hint"}
+              {...form.register("min_qty", { valueAsNumber: true })}
+              className={cn(
+                "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-emerald-500",
+                errors.min_qty ? "border-red-400" : "border-slate-300",
+              )}
+              placeholder={isWeighted ? "e.g. 100 (100 g)" : "e.g. 1 (1 pack)"}
+            />
+            <span id="product-min-qty-hint" className="text-[11px] text-slate-500 mt-1 block">
+              {isWeighted
+                ? `Customers cannot order less than this. In grams, in steps of ${stepQty} g (e.g. 100, 250, 500).`
+                : "Customers cannot order fewer packs than this. Leave at 1 to sell singles."}
+            </span>
+            <FieldError id="product-min-qty-error" message={errors.min_qty?.message} />
+          </div>
+
+          <div>
+            <label
               htmlFor="product-stock"
               className="block text-xs font-semibold text-slate-700 mb-1"
             >
@@ -1335,15 +1681,15 @@ function ProductFormCard({
           </button>
           <button
             type="submit"
-            disabled={isUploadingImage}
+            disabled={isUploadingImage || isUploadingGallery}
             className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20"
           >
-            {isUploadingImage ? (
+            {isUploadingImage || isUploadingGallery ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Save className="h-4 w-4" />
             )}
-            {isUploadingImage ? "Uploading..." : "Save Product"}
+            {isUploadingImage || isUploadingGallery ? "Uploading..." : "Save Product"}
           </button>
         </div>
       </form>

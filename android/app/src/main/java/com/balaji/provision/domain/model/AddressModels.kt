@@ -100,3 +100,17 @@ data class AddressDraft(
         return local.takeIf { it.firstOrNull()?.let { first -> first in '6'..'9' } == true }
     }
 }
+
+/**
+ * Coordinates to save when a fresh device fix is compulsory (owner decision 2026-12-08).
+ *
+ * Returns null when the editor never obtained a live fix, so a dragged map pin, an area
+ * suggestion or an address prefilled from an old save can never stand in for one. When a fix
+ * exists it always wins over anything currently in the form.
+ */
+fun AddressDraft.withLiveLocation(liveLat: Double?, liveLng: Double?): AddressDraft? =
+    if (liveLat == null || liveLng == null) {
+        null
+    } else {
+        copy(lat = liveLat, lng = liveLng)
+    }

@@ -90,6 +90,12 @@ data class Product(
      */
     val categoryIds: Set<String> = emptySet(),
     val imagePath: String?,
+    /**
+     * Ordered gallery images from `product_images`, cover first when the backfill ran.
+     * Empty on a database that has not run migration 20261203000001; [galleryImages]
+     * then falls back to [imagePath] so an older store still shows its one image.
+     */
+    val imagePaths: List<String> = emptyList(),
     val quantityType: QuantityType,
     val pricePaise: Long,
     val mrpPaise: Long? = null,
@@ -108,6 +114,19 @@ data class Product(
 ) {
     val displayPrice: String
         get() = formatPrice(pricePaise, priceBasisQty, quantityType)
+
+    /**
+     * Every image the product page should page through, cover first and without duplicates.
+     *
+     * `image_path` stays the cover on a database that predates the gallery, and the backfill
+     * put it in `image_paths` too, so the cover is prepended rather than blindly concatenated.
+     */
+    val galleryImages: List<String>
+        get() {
+            val cover = imagePath?.trim()?.takeIf { it.isNotEmpty() }
+            val ordered = imagePaths.map { it.trim() }.filter { it.isNotEmpty() }
+            return (listOfNotNull(cover) + ordered).distinct()
+        }
 
     val hasDiscount: Boolean
         get() = mrpPaise != null && mrpPaise > pricePaise

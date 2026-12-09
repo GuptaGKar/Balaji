@@ -35,6 +35,11 @@ object AppModule {
     @Singleton
     @Named("cartItemsKey")
     fun provideCartItemsKey(): Preferences.Key<String> = stringPreferencesKey("cart_items")
+
+    @Provides
+    @Singleton
+    @Named("shoppingListKey")
+    fun provideShoppingListKey(): Preferences.Key<String> = stringPreferencesKey("shopping_list")
     
     @Provides
     @Singleton

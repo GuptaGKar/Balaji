@@ -16,13 +16,15 @@ import com.balaji.provision.BuildConfig
  * Notification channels and the code that actually posts a push message.
  *
  * Staff get the "orders" channel (new order), customers get "order_status"
- * (their own order moving). The server sends the channel name in the data
- * payload; anything unknown falls back to the audience's channel so a message is
- * never dropped because of a typo on the server.
+ * (their own order moving) and "stock_alerts" (a product they asked about is
+ * back). The server sends the channel name in the data payload; anything unknown
+ * falls back to the audience's channel so a message is never dropped because of a
+ * typo on the server.
  */
 object PushChannels {
     const val ORDERS = "orders"
     const val ORDER_STATUS = "order_status"
+    const val STOCK_ALERTS = "stock_alerts"
 
     fun ensure(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -40,8 +42,15 @@ object PushChannels {
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply { description = "Your order status changes" }
 
+        val restock = NotificationChannel(
+            STOCK_ALERTS,
+            "Restock alerts",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "Products you asked to be told about are back" }
+
         manager.createNotificationChannel(orders)
         manager.createNotificationChannel(status)
+        manager.createNotificationChannel(restock)
     }
 
     fun audienceChannel(): String = if (BuildConfig.IS_STAFF) ORDERS else ORDER_STATUS
@@ -52,8 +61,9 @@ object PushChannels {
             PackageManager.PERMISSION_GRANTED
         ) return
 
-        val channel = data["channel"]?.takeIf { it == ORDERS || it == ORDER_STATUS }
-            ?: audienceChannel()
+        val channel = data["channel"]?.takeIf {
+            it == ORDERS || it == ORDER_STATUS || it == STOCK_ALERTS
+        } ?: audienceChannel()
 
         // One notification per order, not one per message: a later status replaces the
         // earlier one instead of stacking, and different orders stay separate. Without

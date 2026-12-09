@@ -30,7 +30,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.balaji.provision.data.location.GeoPoint
 import com.balaji.provision.data.location.ZoneGeometry
 import com.balaji.provision.domain.model.formatPaise
 import org.maplibre.android.camera.CameraPosition
@@ -63,31 +61,27 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import java.util.Locale
 
 /**
- * A draggable delivery map for the address form.
+ * A delivery-area map for the address form.
  *
- * The pin is whatever sits under the crosshair when the camera stops. The banner below
- * is the server's own answer about that spot, and an unanswered or failed check still
- * lets the customer save the address, because `place_order` is what decides delivery.
+ * Owner decision 2026-12-08: the saved coordinates must come from a live device fix, so this
+ * map is deliberately read-only. It draws the zones around the customer and lets the store
+ * answer "do we deliver here and at what fee", but panning is disabled: moving the pin would
+ * imply the customer could choose a point, and that point would not be a live location.
+ * The recenter button asks for a fresh fix, which is the only way the point can change.
  */
 @Composable
 fun DeliveryMapPicker(
     viewModel: AddressMapPickerViewModel,
-    pin: String,
-    onPointChanged: (GeoPoint) -> Unit,
     onRecenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // The listener is installed once, so it has to read the PIN as it is now rather than
-    // the one that was typed when the map first appeared.
-    val currentPin by rememberUpdatedState(pin)
     val mapScrollGuard = rememberMapScrollGuard()
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
-    var gestureDriven by remember { mutableStateOf(false) }
     var zoneSource by remember { mutableStateOf<GeoJsonSource?>(null) }
     var selectedSource by remember { mutableStateOf<GeoJsonSource?>(null) }
 
@@ -174,22 +168,12 @@ fun DeliveryMapPicker(
                 )
                 styleReady = true
             }
-            readyMap.addOnCameraMoveStartedListener { reason ->
-                // Only a finger counts as the customer choosing a spot. Our own camera
-                // moves (opening on a saved address, recentering, the initial overview)
-                // must not be mistaken for a pick, or the form would adopt a coordinate
-                // nobody aimed at - including MapLibre's default (0,0) in the sea.
-                gestureDriven = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
-            }
-            readyMap.addOnCameraIdleListener {
-                if (!gestureDriven) return@addOnCameraIdleListener
-                gestureDriven = false
-                val target = readyMap.cameraPosition?.target ?: return@addOnCameraIdleListener
-                val point = GeoPoint(
-                    latitude = round6(target.latitude),
-                    longitude = round6(target.longitude)
-                )
-                viewModel.onCameraIdle(point = point, pin = currentPin)
+            readyMap.uiSettings.apply {
+                // Read-only point: zoom is allowed because it keeps the same centre, but a pan
+                // would put the crosshair over a place the customer did not stand in.
+                isScrollGesturesEnabled = false
+                isRotateGesturesEnabled = false
+                isTiltGesturesEnabled = false
             }
         }
     }
@@ -236,7 +220,7 @@ fun DeliveryMapPicker(
         ) {
             // Resolved before the semantics lambda: tr() is composable, the lambda is not.
             val mapDescription = tr(
-                "Delivery location map. Drag to move the pin to your doorstep."
+                "Delivery location map. Shows the area around your live location."
             )
             AndroidView(
                 factory = { mapView },
@@ -247,8 +231,8 @@ fun DeliveryMapPicker(
                     }
             )
 
-            // The pin is a fixed crosshair: the map moves under it, which is what makes
-            // "drag to the exact door" understandable without any instructions.
+            // The pin is a fixed crosshair over the live fix. Panning is disabled, so the
+            // crosshair can never end up over a place the customer did not stand in.
             Icon(
                 imageVector = Icons.Filled.LocationOn,
                 contentDescription = null,
@@ -277,15 +261,11 @@ fun DeliveryMapPicker(
                     .padding(8.dp)
                     .semantics { contentDescription = recenterLabel }
             ) {
-                if (state.isLocating) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.MyLocation,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.MyLocation,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
 
@@ -300,9 +280,9 @@ fun DeliveryMapPicker(
         val point = state.point
         Text(
             text = if (point == null) {
-                "Drag the map so the pin sits on your door."
+                "Tap the locate button to get a fresh live location."
             } else {
-                "Pin at " + String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude)
+                "Live location: " + String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -311,13 +291,6 @@ fun DeliveryMapPicker(
                 .fillMaxWidth()
                 .padding(top = 4.dp)
         )
-    }
-
-    // Publish the chosen spot to the form as soon as the server has answered, and even
-    // when it has not: coordinates are the customer's, the verdict is the store's.
-    LaunchedEffect(state.point) {
-        val chosen = state.point ?: return@LaunchedEffect
-        onPointChanged(chosen)
     }
 }
 
@@ -382,7 +355,7 @@ private fun SpotCheckBanner(
         else -> {
             container = MaterialTheme.colorScheme.surfaceVariant
             onContainer = MaterialTheme.colorScheme.onSurfaceVariant
-            headline = "Drag the map to your door"
+            headline = "Delivery area around your live location"
             detail = state.notice ?: if (zonesPublished) null else ZONES_MISSING_HINT
         }
     }
@@ -429,8 +402,6 @@ private fun SpotCheckBanner(
         )
     }
 }
-
-private fun round6(value: Double): Double = kotlin.math.round(value * 1e6) / 1e6
 
 /**
  * Swallows a drag that starts on the map so the enclosing scrolling dialog stays put.

@@ -108,6 +108,31 @@ class AddressDraftTest {
     }
 
     @Test
+    fun `live location replaces the point already in the form`() {
+        // Owner decision 2026-12-08: saving an address requires a fresh device fix. A point
+        // already in the form (an old saved address, a dragged pin or an area suggestion)
+        // must never be mistaken for one.
+        val draft = validDraft().copy(lat = 1.0, lng = 2.0)
+
+        assertNull(draft.withLiveLocation(null, 77.5946))
+        assertNull(draft.withLiveLocation(12.9716, null))
+
+        val saved = draft.withLiveLocation(12.9716, 77.5946)
+        assertNotNull(saved)
+        assertEquals(12.9716, saved!!.lat!!, 0.0)
+        assertEquals(77.5946, saved.lng!!, 0.0)
+    }
+
+    @Test
+    fun `live location keeps every other field untouched`() {
+        val draft = validDraft()
+
+        val saved = draft.withLiveLocation(12.9716, 77.5946)!!
+
+        assertEquals(draft.copy(lat = 12.9716, lng = 77.5946), saved)
+    }
+
+    @Test
     fun `saved address builds a complete display address`() {
         val address = SavedAddress(
             id = "address-1",

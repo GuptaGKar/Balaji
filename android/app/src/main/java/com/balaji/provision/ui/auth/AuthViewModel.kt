@@ -29,7 +29,13 @@ data class AuthUiState(
     val notice: String? = null,
     val step: PhoneAuthStep = PhoneAuthStep.PHONE,
     val phone: String = "",
-    val resendSeconds: Int = 0
+    val resendSeconds: Int = 0,
+    /**
+     * Set once per successful sign-in. The customer app arms the on-page coach
+     * marks when it sees this and then clears it, so a restored session on a
+     * cold start does not replay the tour every time the app opens.
+     */
+    val loginEvent: Long? = null
 )
 
 @HiltViewModel
@@ -106,7 +112,8 @@ class AuthViewModel @Inject constructor(
                         session = result.session,
                         error = null,
                         notice = null,
-                        resendSeconds = 0
+                        resendSeconds = 0,
+                        loginEvent = System.currentTimeMillis()
                     )
                 }
                 is AuthResult.Failure -> {
@@ -135,7 +142,8 @@ class AuthViewModel @Inject constructor(
                         isLoading = false,
                         session = result.session,
                         error = null,
-                        notice = null
+                        notice = null,
+                        loginEvent = System.currentTimeMillis()
                     )
                 }
                 is AuthResult.Failure -> {
@@ -170,6 +178,11 @@ class AuthViewModel @Inject constructor(
 
     fun clearMessages() {
         _state.value = _state.value.copy(error = null, notice = null)
+    }
+
+    /** Marks the post-login walkthrough as shown so it does not replay on rotation. */
+    fun consumeLoginEvent() {
+        _state.value = _state.value.copy(loginEvent = null)
     }
 
     private fun startResendTimer() {

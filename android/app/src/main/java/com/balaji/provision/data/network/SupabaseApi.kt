@@ -467,6 +467,32 @@ interface SupabaseApi {
         @Query("product_id") productId: String,
         @Header("Prefer") prefer: String = "return=minimal"
     ): Response<Unit>
+
+    // Restock alerts (owner decision 2026-12-08)
+    @GET("rest/v1/stock_alerts")
+    suspend fun getStockAlerts(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("product_id") productId: String,
+        @Query("select") select: String = "product_id"
+    ): Response<List<StockAlertResponse>>
+
+    @POST("rest/v1/stock_alerts")
+    suspend fun addStockAlert(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Header("Prefer") prefer: String = "resolution=ignore-duplicates,return=minimal",
+        @Body body: StockAlertRequest
+    ): Response<Unit>
+
+    @DELETE("rest/v1/stock_alerts")
+    suspend fun removeStockAlert(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("product_id") productId: String,
+        @Header("Prefer") prefer: String = "return=minimal"
+    ): Response<Unit>
 }
 
 @Serializable
@@ -489,6 +515,17 @@ data class FavouriteResponse(
 @Serializable
 data class FavouriteRequest(
     val customer_id: String,
+    val product_id: String
+)
+
+@Serializable
+data class StockAlertRequest(
+    val user_id: String,
+    val product_id: String
+)
+
+@Serializable
+data class StockAlertResponse(
     val product_id: String
 )
 
@@ -601,6 +638,8 @@ data class ProductResponse(
     val description: String? = null,
     val category_id: String? = null,
     val image_path: String? = null,
+    /** Ordered gallery rows, embedded from `product_images` (migration 20261203000001). */
+    val product_images: List<ProductImageResponse>? = null,
     val quantity_type: String,
     val price_paise: Long,
     val mrp_paise: Long? = null,
@@ -767,6 +806,12 @@ data class StorefrontSectionResponse(
 @Serializable
 data class CategoryRefResponse(
     val category_id: String? = null
+)
+
+@Serializable
+data class ProductImageResponse(
+    val image_path: String? = null,
+    val sort_order: Int = 0
 )
 
 @Serializable
@@ -1168,6 +1213,10 @@ fun ProductResponse.toDomain(): Product = Product(
         product_categories?.forEach { ref -> ref.category_id?.let { add(it) } }
     },
     imagePath = image_path,
+    imagePaths = product_images
+        ?.sortedWith(compareBy({ it.sort_order }, { it.image_path.orEmpty() }))
+        ?.mapNotNull { it.image_path?.trim()?.takeIf(String::isNotEmpty) }
+        .orEmpty(),
     quantityType = try { QuantityType.valueOf(quantity_type.uppercase()) } catch (e: Exception) { QuantityType.PACKED },
     pricePaise = price_paise,
     mrpPaise = mrp_paise,
