@@ -88,6 +88,7 @@ import com.balaji.provision.ui.navigation.shouldConfirmExitBeforeClosing
 import com.balaji.provision.ui.onboarding.CustomerDetailsScreen
 import com.balaji.provision.ui.orders.OrderTrackingScreen
 import com.balaji.provision.ui.orders.OrdersScreen
+import com.balaji.provision.ui.swipe.SwipeShopScreen
 import com.balaji.provision.ui.profile.LegalPage
 import com.balaji.provision.ui.profile.LegalScreen
 import com.balaji.provision.ui.profile.ProfileScreen
@@ -449,7 +450,8 @@ private fun CustomerShell(
         onBrandStatusBarChange(currentRoute == "home")
     }
     // The pill is drawn over the page rather than reserving a strip, so it only appears on the
-    // screens that were built to clear it: the four tabs and the product listing they lead to.
+    // screens that were built to clear it: the five tabs (including Swipe to Shop, which is a tab
+    // now rather than a card on Home) and the product listing they lead to.
     // Full-screen flows (product details, account, order tracking, requests, favourites, legal)
     // show no pill, which also means nothing there can end up hidden behind one. The old strip
     // reserved space on every route; an overlay cannot, so the set is deliberately narrower.
@@ -457,6 +459,7 @@ private fun CustomerShell(
     // reserves the pill itself rather than relying on the shell.
     val showBottomBar = currentRoute == "home" || currentRoute == "categories" ||
         currentRoute == "orders" || currentRoute == "cart" ||
+        currentRoute == "swipe-shop" ||
         currentRoute.startsWith("listing/")
 
     Scaffold(
@@ -580,6 +583,13 @@ fun AppNavHost(
                 onNavigateToCategories = { navigateToTab(navController, "categories") },
                 onNavigateToShoppingList = { navController.navigate("shopping-list") },
                 onRequestItem = { navController.navigate("requests") }
+            )
+        }
+        composable("swipe-shop") {
+            SwipeShopScreen(
+                onBack = { navController.popBackStack() },
+                onOpenProduct = { productId -> navController.navigate("product/$productId") },
+                onOpenBasket = { navigateToTab(navController, "cart") }
             )
         }
         composable("categories") {

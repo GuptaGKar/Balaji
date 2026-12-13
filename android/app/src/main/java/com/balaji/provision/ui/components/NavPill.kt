@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -110,15 +111,19 @@ data class NavItem(
  * Tabs the customer shell exposes, in draw order. The pill and the shell navigate from this one
  * list, so a tab cannot appear in the bar without a route that works.
  *
- * The reference board shows five tabs including Offers and Account. Those are not routes in this
- * app, and a pill item that goes nowhere is worse than a missing item, so the four real
- * destinations stay.
+ * The reference board shows five tabs including Offers and Account; Offers and Account are still
+ * not routes, and a pill item that goes nowhere is worse than a missing item. The fifth slot here
+ * is Swipe to Shop, which is a real route, so the list is five destinations rather than four.
+ *
+ * Swipe is appended last rather than slotted beside Home: every pre-existing tab keeps the index
+ * it had, so muscle memory for Home / Categories / Orders / Basket is untouched.
  */
 fun customerNavItems(): List<NavItem> = listOf(
     NavItem("home", "Home", Icons.Outlined.Home),
     NavItem("categories", "Categories", Icons.Filled.GridView),
     NavItem("orders", "Orders", Icons.Outlined.ReceiptLong),
-    NavItem("cart", "Basket", Icons.Outlined.ShoppingBag)
+    NavItem("cart", "Basket", Icons.Outlined.ShoppingBag),
+    NavItem("swipe-shop", "Swipe", Icons.Outlined.Swipe)
 )
 
 /**
@@ -191,8 +196,9 @@ private fun TabIcon(item: NavItem, tint: Color, cartCount: Int) {
  * Pure, because this is the arithmetic that decides whether the indicator lands on the right tab.
  * The capsule is sized to the *slot* - row width divided by the number of destinations, inset by
  * 4 dp on each side - and that is deliberate: an earlier attempt sized it to the selected item's
- * content so it could hold the icon and label side by side, and on this app's four destinations a
- * slot is 78 dp while "Categories" beside its icon needs about 100 dp. The label truncated.
+ * content so it could hold the icon and label side by side, and on this app's five destinations a
+ * slot is 70 dp on a 384dp-wide phone (65dp on a 360dp one) while "Categories" at the tab label
+ * size needs about 65 dp. The label truncated.
  *
  * A negative or unmeasured row returns a zero-width capsule rather than a negative one, because
  * `Modifier.width` rejects negative dp and the first frame has not measured yet.
@@ -265,7 +271,10 @@ fun NavPill(
         color = Color.Transparent,
         shadowElevation = 8.dp,
         modifier = modifier
-            .padding(horizontal = 16.dp)
+            // 10dp rather than 16: with five destinations the pill has to give the slots back to
+            // the labels. The total distance from the screen edge to a tab (10 + 6) is still what
+            // the old 16 + 8 was, so the pill only reads as a little wider, not as crowded.
+            .padding(horizontal = 10.dp)
             .widthIn(max = 480.dp)
             .liquidGlass(
                 shape = pillShape,
@@ -276,7 +285,7 @@ fun NavPill(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(NAV_PILL_HEIGHT_DP.dp)
-                .padding(horizontal = 8.dp)
+                .padding(horizontal = 6.dp)
                 .onSizeChanged { rowWidthPx = it.width.toFloat() }
         ) {
             // The indicator is drawn in a layer that cannot influence the pill's size and cannot

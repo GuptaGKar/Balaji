@@ -152,12 +152,19 @@ object BalajiText {
         lineHeight = 16.sp
     )
 
-    /** Bottom-navigation labels. */
+    /**
+     * Bottom-navigation labels.
+     *
+     * 11sp rather than the scale's starting 12sp, because the pill now carries five destinations.
+     * At 12sp the "Categories" label measures about 70dp while a five-way slot on a 360dp phone is
+     * 65dp - the one word that tells you where you are would ellipsise. Sizes still follow the
+     * system font scale.
+     */
     val Nav = TextStyle(
         fontFamily = BalajiFont.Body,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 15.sp
+        fontSize = 11.sp,
+        lineHeight = 14.sp
     )
 }
 
