@@ -15,22 +15,29 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
-## Current upload copy — customer 1.16 (18), 2026-12-09
+## Current upload copy — customer 1.17 (19), 2026-12-10
 
-The bundle prepared for the next Play upload (supersedes `balaji-customer-play-1.15-v17.aab`):
+The bundle prepared for the next Play upload. It supersedes `balaji-customer-play-1.16-v18.aab`
+(2026-12-09), which was **never uploaded**, and `balaji-customer-play-1.15-v17.aab`. 1.17 carries
+everything in 1.16 plus the address-location fixes of 2026-12-10.
 
 | Item | Value |
 |---|---|
-| Upload copy | `play asset/balaji-customer-play-1.16-v18.aab` |
-| SHA-256 | `88cd8941b6efa2de3c0ae8dfc005c2c5d786aaada3c517b12c5c51459fc32eda` (sidecar written) |
-| Package / version | `com.balaji.provision`, 1.16 (18), min 24 / target 36 |
-| R8 mapping | `releases/mapping-customer-1.16.txt.gz`, SHA-256 `c1befa3a98331208d6f7b778e1d317da2b40b8bacf9c433c56b8f0b9d226de00` |
+| Upload copy | `play asset/balaji-customer-play-1.17-v19.aab` |
+| SHA-256 | `77752c8e05df91643b1169a6cb5fecf5252faac01eec804e7b5205eb886cd2b2` (sidecar written) |
+| Package / version | `com.balaji.provision`, 1.17 (19), min 24 / target 36 / compileSdk 36 |
+| Release notes | `docs/RELEASE_NOTES_1.17.md` (Play "What's new" is 470 of 500 characters) |
+| R8 mapping | `releases/mapping-customer-1.17.txt.gz`, SHA-256 `f9b8ebae6cc0b1fcbbf79e9cf34644b94e2edf1e38262b4da9fada094dcf1042` |
 | Updater isolation | decoded AAB manifest: `REQUEST_INSTALL_PACKAGES` count 0, no debuggable flag |
-| Signatures | `apksigner verify` v2/v3 with upload cert SHA-256 `8a6bc82d…f7d64d`; `jarsigner -verify` → `jar verified` |
+| Signatures | `apksigner verify` with upload cert SHA-256 `8a6bc82d…f7d64d`; `jarsigner -verify` → `jar verified` |
 
-Not run: Play upload/review, device run of this bundle, Play App Signing/enrolment
-checks. The working tree that produced it is still uncommitted. Verification detail and
-the pre-existing DB-suite failures are recorded in `docs/DECISIONS.md` (2026-12-09).
+Built with `bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease`
+(BUILD SUCCESSFUL, 9m 4s). `versionCode` 18 → 19 and `versionName` 1.16 → 1.17, because Play
+Console rejects a re-used version code and has done so twice in this project.
+
+Not run: Play upload/review, device run of this bundle, Play App Signing/enrolment checks. The
+working tree that produced it is still uncommitted. Verification detail is recorded in
+`docs/DECISIONS.md` (2026-12-10).
 
 These outputs go under `app/build/play/outputs/`. The Play customer source set
 excludes the direct updater and removes `REQUEST_INSTALL_PACKAGES`; Google Play
