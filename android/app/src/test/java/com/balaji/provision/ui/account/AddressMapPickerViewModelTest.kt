@@ -137,6 +137,44 @@ class AddressMapPickerViewModelTest {
     }
 
     @Test
+    fun `dragging the map re-asks about the new spot without moving the camera back`() = runTest {
+        viewModel.openAt(point = GeoPoint(12.9, 77.6), pin = "247232")
+        advanceTimeBy(600)
+        runCurrent()
+
+        val dragged = GeoPoint(13.0, 77.7)
+        viewModel.pointSelected(dragged)
+        advanceTimeBy(600)
+        runCurrent()
+
+        val state = viewModel.state.value
+        // The answer follows the crosshair to where the customer left it.
+        assertEquals(dragged, state.point)
+        assertEquals(
+            listOf("247232" to GeoPoint(12.9, 77.6), "247232" to dragged),
+            areas.asked
+        )
+        // The camera is left where the drag put it: animating back would undo the gesture.
+        assertEquals(1L, state.cameraRequestId)
+        assertEquals(GeoPoint(12.9, 77.6), state.cameraTarget)
+    }
+
+    @Test
+    fun `reporting the point the map is already on does nothing`() = runTest {
+        viewModel.openAt(point = GeoPoint(12.9, 77.6), pin = "247232")
+        advanceTimeBy(600)
+        runCurrent()
+
+        viewModel.pointSelected(GeoPoint(12.9, 77.6))
+        advanceTimeBy(600)
+        runCurrent()
+
+        // The camera-idle listener fires on programmatic moves too, so reporting the point
+        // twice must not turn into a second request about a spot that never changed.
+        assertEquals(1, areas.asked.size)
+    }
+
+    @Test
     fun `reset forgets the spot but keeps the published map`() = runTest {
         areas.zones = DeliveryAreas.Loaded(listOf(zone("z-1", "Inner belt")))
         viewModel.openAt(point = GeoPoint(12.9, 77.6), pin = "247232")

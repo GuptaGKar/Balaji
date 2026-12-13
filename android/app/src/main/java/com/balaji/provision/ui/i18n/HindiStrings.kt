@@ -285,6 +285,8 @@ internal val HindiStrings: Map<String, String> = mapOf(
         "पता सहेजने के लिए लाइव लोकेशन ज़रूरी है। लोकेशन की अनुमति दें और फिर कोशिश करें।",
     "Tap the locate button to get a fresh live location." to
         "नई लाइव लोकेशन पाने के लिए लोकेट बटन दबाएँ।",
+    "Live location" to "लाइव लोकेशन",
+    "Adjusted on the map" to "मैप पर बदला गया",
     "Delivery area around your live location" to
         "आपकी लाइव लोकेशन के आसपास का डिलीवरी क्षेत्र",
     "Hide the map" to "मैप छिपाएँ",

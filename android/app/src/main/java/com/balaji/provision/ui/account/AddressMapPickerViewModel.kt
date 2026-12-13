@@ -45,9 +45,10 @@ data class AddressMapUiState(
 /**
  * Holds the state for the delivery-area map.
  *
- * Owner decision 2026-12-08: the map is read-only because the saved coordinates must come
- * from a live device fix. It still exists to show the zones around that fix and to carry the
- * server's answer in [SpotCheck.Answered]; the answer, never the picture, decides delivery.
+ * Owner decisions 2026-12-08 and 2026-12-10: a saved address still needs a live device fix,
+ * but the customer may drag the map to refine it. [pointSelected] records that refinement and
+ * re-asks the server about the new spot without moving the camera back, so the answer always
+ * describes where the crosshair is now. The editor, not this class, decides what is saved.
  */
 @HiltViewModel
 class AddressMapPickerViewModel @Inject constructor(
@@ -60,6 +61,9 @@ class AddressMapPickerViewModel @Inject constructor(
     private var checkJob: Job? = null
     private var checkSequence: Long = 0L
     private var cameraSequence: Long = 0L
+    // Remembers the last query so a drag can re-ask without the editor having to repeat it.
+    private var lastPin: String = ""
+    private var lastSubtotal: Long = 0L
 
     fun openAt(point: GeoPoint?, pin: String, subtotalPaise: Long = 0L) {
         if (!_state.value.zonesLoaded) loadZones()
@@ -90,6 +94,19 @@ class AddressMapPickerViewModel @Inject constructor(
     fun recheck(pin: String, subtotalPaise: Long = 0L) {
         val point = _state.value.point ?: return
         requestCheck(pin, point, subtotalPaise)
+    }
+
+    /**
+     * The customer dragged the map, so the crosshair now sits somewhere new.
+     *
+     * The camera is deliberately left alone: animating it back would undo the drag the
+     * customer just made. Only the point and the answer about it are updated, so the fee and
+     * the zone shown always describe where the crosshair is now.
+     */
+    fun pointSelected(point: GeoPoint) {
+        if (_state.value.point == point) return
+        _state.update { it.copy(point = point) }
+        requestCheck(lastPin, point, lastSubtotal)
     }
 
     /** Clears the notice without disturbing the answer the customer already has. */
@@ -123,6 +140,8 @@ class AddressMapPickerViewModel @Inject constructor(
      * keystroke. [checkSequence] rejects a slow reply for a spot the customer has left.
      */
     private fun requestCheck(pin: String, point: GeoPoint, subtotalPaise: Long) {
+        lastPin = pin
+        lastSubtotal = subtotalPaise
         checkJob?.cancel()
         checkSequence += 1L
         val sequence = checkSequence

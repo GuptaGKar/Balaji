@@ -108,28 +108,58 @@ class AddressDraftTest {
     }
 
     @Test
-    fun `live location replaces the point already in the form`() {
-        // Owner decision 2026-12-08: saving an address requires a fresh device fix. A point
-        // already in the form (an old saved address, a dragged pin or an area suggestion)
-        // must never be mistaken for one.
+    fun `saving without a live fix is refused whatever the form carries`() {
+        // Owner decision 2026-12-08: a fresh device fix is compulsory. A point already in the
+        // form (an old saved address, an area suggestion) must never be mistaken for one.
         val draft = validDraft().copy(lat = 1.0, lng = 2.0)
 
-        assertNull(draft.withLiveLocation(null, 77.5946))
-        assertNull(draft.withLiveLocation(12.9716, null))
+        assertNull(draft.withSavedLocation(null, 77.5946))
+        assertNull(draft.withSavedLocation(12.9716, null))
+    }
 
-        val saved = draft.withLiveLocation(12.9716, 77.5946)
+    @Test
+    fun `a dragged point refines the live fix but cannot replace it`() {
+        // Owner decision 2026-12-10: dragging is optional. With no fix there is nothing to
+        // refine, so an adjustment on its own must not satisfy the compulsory step.
+        val draft = validDraft()
+
+        assertNull(draft.withSavedLocation(null, null, 12.9716, 77.5946))
+
+        val adjusted = draft.withSavedLocation(18.5204, 73.8567, 12.9716, 77.5946)
+        assertNotNull(adjusted)
+        assertEquals(12.9716, adjusted!!.lat!!, 0.0)
+        assertEquals(77.5946, adjusted.lng!!, 0.0)
+    }
+
+    @Test
+    fun `with no drag the live fix itself is saved`() {
+        val draft = validDraft()
+
+        val saved = draft.withSavedLocation(12.9716, 77.5946)
+
         assertNotNull(saved)
         assertEquals(12.9716, saved!!.lat!!, 0.0)
         assertEquals(77.5946, saved.lng!!, 0.0)
     }
 
     @Test
-    fun `live location keeps every other field untouched`() {
+    fun `saving keeps every other field untouched`() {
         val draft = validDraft()
 
-        val saved = draft.withLiveLocation(12.9716, 77.5946)!!
+        val saved = draft.withSavedLocation(12.9716, 77.5946)!!
 
         assertEquals(draft.copy(lat = 12.9716, lng = 77.5946), saved)
+    }
+
+    @Test
+    fun `text rules are reported without needing a location`() {
+        // The editor validates text before it asks for a location, so a half-filled form is
+        // told what is missing instead of being sent off to fetch GPS first.
+        assertEquals(
+            "Enter the recipient name.",
+            validDraft().copy(recipientName = "").validateText()
+        )
+        assertNull(validDraft().validateText())
     }
 
     @Test

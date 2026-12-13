@@ -53,7 +53,7 @@ import com.balaji.provision.data.location.chipLabel
 import com.balaji.provision.data.location.patchOnto
 import com.balaji.provision.domain.model.AddressDraft
 import com.balaji.provision.domain.model.SavedAddress
-import com.balaji.provision.domain.model.withLiveLocation
+import com.balaji.provision.domain.model.withSavedLocation
 import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
@@ -100,11 +100,12 @@ fun AddressEditorDialog(
     var state by remember(startingDraft) { mutableStateOf(startingDraft.state) }
     var postalCode by remember(startingDraft) { mutableStateOf(startingDraft.postalCode) }
     var isDefault by remember(startingDraft) { mutableStateOf(startingDraft.isDefault) }
-    // Owner decision 2026-12-08: live location is compulsory when saving an address. This is
-    // the only value the save may use for the point; it is set exclusively by a device fix in
-    // this session, never by an area suggestion, a map gesture or an existing saved pin. The
-    // first-run flow is the one exception: its prefill was captured from the device moments
-    // before the dialog opened, so the caller marks it live.
+    // Owner decisions 2026-12-08 and 2026-12-10: a live device fix is compulsory when saving
+    // an address, and it is set only by a device fix in this session - never by an area
+    // suggestion or an existing saved pin. The first-run flow is the one exception: its
+    // prefill was captured from the device moments before the dialog opened, so the caller
+    // marks it live. A map drag may refine the point (see adjustedPoint), but it can only
+    // refine a fix that already exists.
     var liveFix by remember(startingDraft, prefillIsLive) {
         mutableStateOf(
             if (prefillIsLive) {
@@ -117,6 +118,12 @@ fun AddressEditorDialog(
         )
     }
     var localError by remember { mutableStateOf<String?>(null) }
+    // Owner decision 2026-12-10: dragging the map is an optional refinement of the live fix,
+    // not a replacement for it. Null until the customer actually moves the map, so saving
+    // without ever touching the map stores the fix itself.
+    var adjustedPoint by remember(startingDraft, prefillIsLive) {
+        mutableStateOf<GeoPoint?>(null)
+    }
     // First-run flow opens straight onto the map: the fix is already known and showing the pin
     // is the quickest way to confirm "this is my building" before saving.
     var showMapPicker by remember { mutableStateOf(startWithMap && liveFix != null) }
@@ -152,17 +159,17 @@ fun AddressEditorDialog(
         city = patched.city
         state = patched.state
         postalCode = patched.postalCode
-        // The point is deliberately not taken from a completion: only a live device fix may
-        // become the saved coordinates. A chip fills text, and the delivery check follows the
-        // customer's actual location instead of an area centre.
+        // The point is deliberately not taken from a completion: saved coordinates have to
+        // start from a live device fix, which an area chip cannot provide. A map drag may
+        // refine that fix later, but a suggestion never sets coordinates.
     }
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants.values.any { it }) {
-            // One fix feeds the form, the save gate and (when open) the map; the map is
-            // never its own source of coordinates.
+            // One fix feeds the form, the save gate and (when open) the map. The map starts
+            // from this fix and may only refine it; it never invents a starting point.
             locationViewModel.useCurrentLocation()
         } else {
             locationViewModel.onPermissionDenied()
@@ -184,6 +191,9 @@ fun AddressEditorDialog(
         if (locationState.requestId == 0) return@LaunchedEffect
         val fix = locationState.fix ?: return@LaunchedEffect
         liveFix = fix
+        // A fresh fix supersedes any point the customer had dragged to; the map is about to
+        // move onto the new fix anyway, which will re-report it as the current point.
+        adjustedPoint = null
         localError = null
         val place = locationState.place
         if (place != null) {
@@ -218,8 +228,8 @@ fun AddressEditorDialog(
     fun currentPoint(): GeoPoint? = liveFix
 
     // Opening the map centres it on the live fix and asks the server about that spot
-    // straight away. The map is a picture of the zone around the customer, not a way to
-    // choose a different point.
+    // straight away. Dragging afterwards is optional and re-asks about wherever the crosshair
+    // is left, so the answer always describes the point that would be saved.
     LaunchedEffect(showMapPicker) {
         if (!showMapPicker) return@LaunchedEffect
         mapPickerViewModel.openAt(point = currentPoint(), pin = postalCode)
@@ -245,15 +255,27 @@ fun AddressEditorDialog(
             postalCode = postalCode,
             isDefault = isDefault
         )
-        val textError = base.validate()
+        val textError = base.validateText()
         if (textError != null) {
             localError = textError
             return
         }
-        // The coordinates are taken only from the in-session fix; the form carries none.
-        val draft = base.withLiveLocation(liveFix?.latitude, liveFix?.longitude)
+        // The live fix is compulsory, so this returns null until "Use my current location"
+        // has produced one. A map drag refines the point when the customer made one, but can
+        // never stand in for the fix: opening the map alone does not satisfy the gate.
+        val draft = base.withSavedLocation(
+            liveLat = liveFix?.latitude,
+            liveLng = liveFix?.longitude,
+            adjustedLat = adjustedPoint?.latitude,
+            adjustedLng = adjustedPoint?.longitude
+        )
         if (draft == null) {
             localError = "Live location is required. Turn on GPS and tap \"Use my current location\"."
+            return
+        }
+        val pointError = draft.validate()
+        if (pointError != null) {
+            localError = pointError
             return
         }
         localError = null
@@ -382,6 +404,14 @@ fun AddressEditorDialog(
                                     )
                                 )
                             }
+                        },
+                        livePoint = liveFix,
+                        // Optional refinement: dragging records where the crosshair now sits
+                        // and re-asks the server about that spot. It never clears the live
+                        // fix, so the compulsory "Use my current location" step still holds.
+                        onPointSelected = { point ->
+                            adjustedPoint = point
+                            mapPickerViewModel.pointSelected(point)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )

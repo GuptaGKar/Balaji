@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.balaji.provision.data.location.GeoPoint
 import com.balaji.provision.data.location.ZoneGeometry
 import com.balaji.provision.domain.model.formatPaise
 import org.maplibre.android.camera.CameraPosition
@@ -63,22 +65,27 @@ import java.util.Locale
 /**
  * A delivery-area map for the address form.
  *
- * Owner decision 2026-12-08: the saved coordinates must come from a live device fix, so this
- * map is deliberately read-only. It draws the zones around the customer and lets the store
- * answer "do we deliver here and at what fee", but panning is disabled: moving the pin would
- * imply the customer could choose a point, and that point would not be a live location.
- * The recenter button asks for a fresh fix, which is the only way the point can change.
+ * Owner decisions 2026-12-08 and 2026-12-10: saving an address still requires a live device
+ * fix, but dragging is an *optional* refinement of it rather than a replacement. Panning is
+ * therefore enabled, and the crosshair reports where the customer dragged to through
+ * [onPointSelected]; the editor keeps the live fix as the compulsory gate and only lets an
+ * adjustment refine the point that gets saved. The recenter button asks for a fresh fix.
  */
 @Composable
 fun DeliveryMapPicker(
     viewModel: AddressMapPickerViewModel,
     onRecenter: () -> Unit,
+    livePoint: GeoPoint?,
+    onPointSelected: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapScrollGuard = rememberMapScrollGuard()
+    // The listener is registered once when the MapView is created, so it must not capture
+    // the lambda from that first composition.
+    val currentOnPointSelected by rememberUpdatedState(onPointSelected)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
@@ -169,11 +176,19 @@ fun DeliveryMapPicker(
                 styleReady = true
             }
             readyMap.uiSettings.apply {
-                // Read-only point: zoom is allowed because it keeps the same centre, but a pan
-                // would put the crosshair over a place the customer did not stand in.
-                isScrollGesturesEnabled = false
+                // Panning is how the customer refines the point (owner decision 2026-12-10),
+                // so scroll has to be on. Rotate and tilt would only make the fixed centre
+                // crosshair harder to read, so they stay off; zoom keeps the same centre.
+                isScrollGesturesEnabled = true
                 isRotateGesturesEnabled = false
                 isTiltGesturesEnabled = false
+            }
+            // The crosshair is pinned to the centre, so wherever the customer leaves the map
+            // is the point. Reported on idle rather than on every frame: the server check is
+            // debounced anyway and a moving camera should not queue one request per pixel.
+            readyMap.addOnCameraIdleListener {
+                val target = readyMap.cameraPosition.target ?: return@addOnCameraIdleListener
+                currentOnPointSelected(GeoPoint(target.latitude, target.longitude))
             }
         }
     }
@@ -231,8 +246,9 @@ fun DeliveryMapPicker(
                     }
             )
 
-            // The pin is a fixed crosshair over the live fix. Panning is disabled, so the
-            // crosshair can never end up over a place the customer did not stand in.
+            // The pin is a fixed crosshair at the centre: dragging the map moves the world
+            // under it, which is how the customer refines the point. It starts on the live
+            // fix and only leaves it because the customer chose to move it.
             Icon(
                 imageVector = Icons.Filled.LocationOn,
                 contentDescription = null,
@@ -278,12 +294,21 @@ fun DeliveryMapPicker(
         )
 
         val point = state.point
+        // Calling a dragged point "Live location" would be untrue, so the caption names
+        // which of the two the numbers came from. The label is translated on its own because
+        // the coordinates are appended and cannot be part of a lookup key.
+        val adjusted = point != null && livePoint != null && point != livePoint
+        val label = tr(if (adjusted) "Adjusted on the map" else "Live location")
+        val coordinates = point?.let {
+            String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude)
+        }
+        val caption = if (point == null || coordinates == null) {
+            "Tap the locate button to get a fresh live location."
+        } else {
+            "$label: $coordinates"
+        }
         Text(
-            text = if (point == null) {
-                "Tap the locate button to get a fresh live location."
-            } else {
-                "Live location: " + String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude)
-            },
+            text = caption,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Start,

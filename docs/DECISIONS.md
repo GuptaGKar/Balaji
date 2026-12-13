@@ -2697,9 +2697,9 @@ rather than kept as a fallback.
   `AddressEditorDialog` refuses to submit without an in-session fix; the Save button stays
   disabled and the form explains why (English + Hindi).
 - The fix must come from `AddressLocationViewModel.useCurrentLocation()` during this visit. A
-  saved pin, an area suggestion, a map gesture or a typed PIN never counts. The map is read-only
-  (pan/rotate/tilt disabled); it shows the delivery zones around the fix and the server's
-  spot-check answer.
+  saved pin, an area suggestion or a typed PIN never counts as the fix itself. The map shows the
+  delivery zones around the fix and the server's spot-check answer. *(Superseded in part by
+  2026-12-10 below: panning is now enabled as an optional refinement.)*
 - The one exception is the first-run onboarding prefill: it was captured from the device moments
   before the dialog opened, so `CustomerDetailsScreen` marks it `prefillIsLive = true`. "Add
   another address" clears the stale prefill and its live flag, so an old fix cannot be reused.
@@ -2707,6 +2707,61 @@ rather than kept as a fallback.
   required rather than suggesting manual entry.
 - The server remains the authority: coordinates are still validated and the delivery zone is
   decided by `place_order`. This change does not alter fees, zones or any server rule.
+
+## 2026-12-10 — Map drag is an optional refinement; the live fix stays compulsory
+
+**Owner decision.** "Map is required to adjust location but not compulsory, use my current
+location button is compulsory" and "dragging is not compulsory". So: "Use my current location"
+remains the compulsory step, and dragging the map is an optional way to refine the point it
+produces. This supersedes only the *read-only map* part of 2026-12-08; the compulsory fix and
+the first-run prefill rule stand unchanged.
+
+**The defect that prompted this.** The owner reported *"error showing on adding location:
+set the exact location on the map to continue"*. `AddressEditorDialog.save()` built its
+validation draft **without** coordinates, so `AddressDraft.validate()` always hit
+`lat == null && lng == null` and returned early. The two lines after it — `withLiveLocation(...)`
+and the *"Live location is required. Turn on GPS and tap \"Use my current location\""* message —
+were **unreachable dead code**, and no address could be saved from the editor at all. The
+message was also misleading, because the map was read-only and the customer could not drop a pin.
+
+**Fix**
+
+- `AddressDraft.validateText()` now holds the text rules alone, and `validate()` is
+  `validateText() ?: <coordinate rules>`. The editor runs the text rules first, so a
+  half-filled form is still told what is missing rather than being sent to fetch GPS.
+- `AddressDraft.withSavedLocation(liveLat, liveLng, adjustedLat, adjustedLng)` replaces
+  `withLiveLocation`. It returns **null unless a live fix exists** (the compulsory step), and
+  prefers the adjusted point when the customer dragged. An adjustment without a fix is ignored,
+  so opening the map alone cannot satisfy the gate.
+- `save()` now applies the fix before validating coordinates, so the compulsory-button message
+  is reachable and saving works.
+- `DeliveryMapPicker` sets `isScrollGesturesEnabled = true` (rotate/tilt stay off) and reports
+  the centre crosshair through `onPointSelected` on camera idle. The editor records it as
+  `adjustedPoint`; a fresh fix clears it.
+- `AddressMapPickerViewModel.pointSelected(point)` updates the point and re-asks the server
+  about it **without** moving the camera back, so the fee and zone always describe where the
+  crosshair is. It no-ops when the reported point is unchanged, because the camera-idle
+  listener also fires on programmatic moves.
+- The caption distinguishes the two sources ("Live location:" vs "Adjusted on the map:"), and
+  both labels are translated (English + Hindi) instead of concatenating an untranslated prefix.
+
+**Verification.** `./gradlew :app:testCustomerDebugUnitTest :app:testStaffDebugUnitTest
+:app:lintCustomerDebug :app:assembleCustomerRelease` → **BUILD SUCCESSFUL** in 10m 56s. Parsed
+from the XML rather than from the build banner: **389 tests, 0 failures, 0 errors, 0 skipped**
+for each variant (384 before + 5 new — `AddressDraftTest` 17, `AddressMapPickerViewModelTest` 9),
+lint **0 errors** (70 warnings, 4 hints — unchanged, and **0 issues in the changed files**).
+
+Installed on the device (SM-A346E, `192.168.1.33:34829`; the wireless port had moved from
+33327, rediscovered via `adb mdns services`). The customer app was no longer on the device, so
+this was a fresh install of versionCode 18 / 1.16. Observed on hardware in the address editor:
+the live fix attached ("GPS location attached (30.00269, 77.44420)"), the new caption rendered
+**"Adjusted on the map: 29.99298, 77.47911"** — correctly naming the dragged point instead of
+calling it the live location — and the server re-checked that spot ("Checking this spot…"). The
+owner then confirmed the flow end to end.
+
+**Not run by the agent:** driving a full save-to-database round trip unaided, and the exact
+no-fix error copy on screen. The no-fix path is proven by construction (the code that produced
+the wrong message was dead and is now reachable), not by an on-screen capture in this session.
 
 ## 2026-12-08 — "Notify me" and automatic restock alerts
 
@@ -2927,3 +2982,53 @@ Firebase/production backend checks; actual restock push *delivery* — the three
 (see that entry) and verified there, but `send-push` remains undeployed (no Deno), so restock
 alerts queue without being delivered; the known Data Safety/legal/Console evidence blockers in
 `PLAYSTORE_READINESS.md`. The working tree that produced this bundle is **still uncommitted**.
+
+## 2026-12-10 — Play bundle version 19 (customer 1.17)
+
+**Owner decisions.** Bump rather than reuse: `versionCode` 18 → 19, `versionName` 1.16 → 1.17,
+because Play Console rejects a re-used version code and has done so twice in this project.
+Customer flavour only. And 1.16 (18) was **never uploaded**, so 1.17 is the first upload since
+1.15 (17, uploaded 2026-11-21) and its user-facing notes must carry all of 1.16's features as
+well as the 2026-12-10 address fixes.
+
+**Build.** `bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease`
+→ **BUILD SUCCESSFUL** in 9m 4s (includes `signCustomerReleaseBundle`, `lintVitalCustomerRelease`).
+
+**Verified on the produced artifacts:**
+
+- Decoded AAB manifest (bundletool 1.18.1, classpath assembled from the Gradle cache because the
+  cached jar ships without `Main-Class`): `com.balaji.provision`, **versionCode 19**,
+  **versionName 1.17**, compileSdk 36, **`REQUEST_INSTALL_PACKAGES` count 0**, **debuggable
+  count 0**.
+- `jarsigner -verify` → `jar verified`.
+- `apksigner verify --print-certs` on the release APK → exit 0, upload certificate SHA-256
+  `8a6bc82d4a3c64007870fbd640498fcfb809dd50b9d2ab64f6c0fe1985f7d64d` (the registered upload key).
+- `aapt2 dump badging` → `versionCode='19' versionName='1.17'`, targetSdk 36.
+- `scripts/check_android_update_distribution.py --mode play` on a freshly built unminified Play
+  debug APK (3m 47s build, not the stale 2026-12-09 one): **PASS — permission=False,
+  updater=False, install_actions=False**.
+- Unit tests against the **Play source set** (`-Pbalaji.play=true`, which is what this bundle is
+  built from, not the standard source set used earlier the same day): `testCustomerDebugUnitTest`
+  and `testCustomerReleaseUnitTest` → **389 tests, 0 failures, 0 errors, 0 skipped** each,
+  BUILD SUCCESSFUL in 56s. Parsed from `android/app/build/play/test-results/`.
+- The bundle really contains the 2026-12-10 fixes, not just the tree: `base/dex/classes.dex`
+  inside the shipped AAB holds the string literals `Adjusted on the map`,
+  `Live location is required` and `Could not check your restock alert`, and the Hindi resource
+  `मैप पर बदला गया` is present.
+
+**Artifacts:**
+
+- Upload copy: `play asset/balaji-customer-play-1.17-v19.aab`, SHA-256
+  `77752c8e05df91643b1169a6cb5fecf5252faac01eec804e7b5205eb886cd2b2` (sidecar written).
+- R8 mapping: `releases/mapping-customer-1.17.txt.gz`, SHA-256
+  `f9b8ebae6cc0b1fcbbf79e9cf34644b94e2edf1e38262b4da9fada094dcf1042` (sidecar written).
+- Release notes: `docs/RELEASE_NOTES_1.17.md`; the Play "What's new" block is **470 of 500**
+  characters. It corrects the 1.16 draft, which still claimed the delivery map was read-only —
+  that stopped being true on 2026-12-10.
+
+**Not run / open risks:** Play upload, review, pre-launch report and a device run of this
+bundle; Play App Signing enrolment and the highest Console version code (owner must confirm 19
+is above whatever is published). `send-push` is still undeployed, so restock alerts queue
+without being delivered. The banner artwork still contains "Minimum Order ₹250". Two catalogue
+products share the name "Cadbury 5 Star Softer Bar". The working tree that produced this bundle
+is **still uncommitted** — 15 files, including the version bump itself.
