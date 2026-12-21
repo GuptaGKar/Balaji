@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase";
 import { productSchema, type Product, type ProductInput } from "@/lib/schemas";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "@/lib/utils";
+import { namesFor, splitNames, type NameRule } from "@/lib/search-words";
 import { SafeImage } from "@/components/SafeImage";
 import { createUuid } from "@/lib/uuid";
 import {
@@ -76,6 +77,85 @@ function FieldError({ id, message }: { id?: string; message?: string }) {
   );
 }
 
+type NameSources = { lists: string[][]; rules: NameRule[] };
+
+/**
+ * Typed as plain text and kept as a list, so a half-typed name is never lost to tidying. A new
+ * product fills itself from the automatic rules as its name is typed, until someone edits the box.
+ */
+function OtherNamesField({
+  productName,
+  initial,
+  autoFill,
+  sources,
+  error,
+  onChange,
+}: {
+  productName: string;
+  initial: string[];
+  autoFill: boolean;
+  sources: NameSources;
+  error?: string;
+  onChange: (names: string[]) => void;
+}) {
+  const [text, setText] = useState(() => initial.join(", "));
+  const [edited, setEdited] = useState(!autoFill || initial.length > 0);
+  const { covered, suggested } = useMemo(
+    () => namesFor(productName, sources.lists, sources.rules),
+    [productName, sources],
+  );
+  const save = useRef(onChange);
+  save.current = onChange;
+  const automatic = suggested.join(", ");
+  useEffect(() => {
+    if (edited) return;
+    setText(automatic);
+    save.current(splitNames(automatic));
+  }, [edited, automatic]);
+
+  const change = (value: string) => {
+    setEdited(true);
+    setText(value);
+    onChange(splitNames(value));
+  };
+  const missing = suggested.filter((name) => !splitNames(text).includes(name));
+  return (
+    <div>
+      <label
+        htmlFor="product-other-names"
+        className="block text-xs font-semibold text-slate-700 mb-1"
+      >
+        Other names customers search (Optional)
+      </label>
+      <input
+        id="product-other-names"
+        type="text"
+        value={text}
+        onChange={(event) => change(event.target.value)}
+        placeholder="gehu ka atta, wheat flour, गेहूं का आटा"
+        aria-describedby="product-other-names-help"
+        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
+      />
+      <p id="product-other-names-help" className="mt-1 text-xs text-slate-500">
+        {!edited && text
+          ? "Filled automatically. Change or remove anything that does not fit."
+          : "Put a comma between names."}
+        {covered.length > 0 && ` Already found by: ${covered.join(", ")}.`}
+      </p>
+      {edited && missing.length > 0 && (
+        <button
+          type="button"
+          onClick={() => change([...splitNames(text), ...missing].join(", "))}
+          className="mt-1 text-left text-xs font-semibold text-primary-700 underline underline-offset-4"
+        >
+          Add suggested: {missing.join(", ")}
+        </button>
+      )}
+      <FieldError message={error} />
+    </div>
+  );
+}
+
 export default function ProductsTab({ canManage }: { canManage: boolean }) {
   const [products, setProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
@@ -84,6 +164,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
+  const [nameSources, setNameSources] = useState<NameSources>({ lists: [], rules: [] });
   const [priceRupees, setPriceRupees] = useState<number>(100);
   const [mrpRupees, setMrpRupees] = useState<string>("");
   const [stockInput, setStockInput] = useState<number>(50);
@@ -98,6 +179,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
       sku: "",
       name: "",
       description: "",
+      other_names: [],
       category_id: "",
       category_ids: [],
       image_path: "",
@@ -190,6 +272,25 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
     void fetchData();
   }, [fetchData]);
 
+  // Suggestions only: a database without these tables simply suggests nothing.
+  useEffect(() => {
+    let current = true;
+    const supabase = createClient();
+    void Promise.all([
+      supabase.from("search_synonyms").select("words"),
+      supabase.from("auto_name_rules").select("id, match, names"),
+    ]).then(([lists, rules]) => {
+      if (!current) return;
+      setNameSources({
+        lists: (lists.data ?? []).map((row) => row.words as string[]),
+        rules: (rules.data ?? []) as NameRule[],
+      });
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
   /**
    * Replaces a product's gallery rows and removes uploads that are no longer referenced.
    * The cover stays in products.image_path; this table holds the extra photos only.
@@ -270,6 +371,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
         variant_group_id: _variantGroupId,
         variant_label: _variantLabel,
         category_ids: _categoryIds,
+        other_names: otherNames,
         product_categories: _productCategories,
         image_path: rawImagePath,
         ...productFields
@@ -285,8 +387,13 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
       const groupingFields = supportsGrouping
         ? { variant_group_id: selectedGroupId, variant_label: variantLabel }
         : {};
+      // Same rule for other names, added by 20261222000001.
+      const supportsOtherNames = products.some((product) =>
+        Object.prototype.hasOwnProperty.call(product, "other_names"),
+      );
       const payload: Record<string, unknown> = {
         ...productFields,
+        ...(supportsOtherNames ? { other_names: otherNames ?? [] } : {}),
         sku: generatedSku,
         description: data.description?.trim() || null,
         image_path: rawImagePath?.trim() || null,
@@ -612,7 +719,8 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
   const filteredProducts = products.filter(
     (p) =>
       (p.name || "").toLowerCase().includes(search.toLowerCase()) ||
-      (p.sku || "").toLowerCase().includes(search.toLowerCase()),
+      (p.sku || "").toLowerCase().includes(search.toLowerCase()) ||
+      (p.other_names ?? []).some((name) => name.includes(search.toLowerCase())),
   );
 
   const groupOptions = (() => {
@@ -683,6 +791,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                 sku: "",
                 name: "",
                 description: "",
+                other_names: [],
                 category_id: categories.length > 0 ? categories[0].id : "",
                 category_ids: categories.length > 0 ? [categories[0].id] : [],
                 image_path: "",
@@ -751,6 +860,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
           setStockInput={setStockInput}
           watchedQuantityType={watchedQuantityType}
           groupOptions={groupOptions}
+          nameSources={nameSources}
           isEditing={false}
         />
       )}
@@ -812,6 +922,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                           setStockInput={setStockInput}
                           watchedQuantityType={watchedQuantityType}
                           groupOptions={groupOptions}
+                          nameSources={nameSources}
                           isEditing
                         />
                       </td>
@@ -1003,6 +1114,7 @@ function ProductFormCard({
   setStockInput,
   watchedQuantityType,
   groupOptions,
+  nameSources,
   isEditing,
 }: {
   form: ReturnType<typeof useForm<ProductInput, unknown, Product>>;
@@ -1029,6 +1141,7 @@ function ProductFormCard({
   setStockInput: (val: number) => void;
   watchedQuantityType: string;
   groupOptions: { id: string; name: string; count: number }[];
+  nameSources: NameSources;
   isEditing: boolean;
 }) {
   const isWeighted = watchedQuantityType?.toLowerCase() === "weighted";
@@ -1636,6 +1749,15 @@ function ProductFormCard({
             placeholder="Product details or highlights..."
           />
         </div>
+
+        <OtherNamesField
+          productName={form.watch("name") ?? ""}
+          initial={form.getValues("other_names") ?? []}
+          autoFill={!isEditing}
+          sources={nameSources}
+          error={form.formState.errors.other_names?.message}
+          onChange={(names) => form.setValue("other_names", names, { shouldDirty: true })}
+        />
 
         <fieldset className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-600">

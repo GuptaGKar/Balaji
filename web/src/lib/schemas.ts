@@ -113,6 +113,8 @@ export const productSchema = z
     sku: z.string().optional(),
     name: z.string().min(1, "Name is required").max(200),
     description: z.string().optional().nullable(),
+    /** Extra names customers search this product by. Never shown on bills. */
+    other_names: z.array(z.string().max(60)).max(20, "Use up to 20 other names").default([]),
     category_id: z.string().min(1, "Category is required"),
     /**
      * Additional category membership. Not a products column: it is written through the

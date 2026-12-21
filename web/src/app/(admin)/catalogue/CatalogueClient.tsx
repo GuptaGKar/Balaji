@@ -3,11 +3,12 @@
 import { useState } from "react";
 import CategoriesTab from "./CategoriesTab";
 import ProductsTab from "./ProductsTab";
-import { FolderTree, Lock, Package } from "lucide-react";
+import SearchNamesTab from "./SearchNamesTab";
+import { FolderTree, Languages, Lock, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function CatalogueClient({ canManage }: { canManage: boolean }) {
-  const [activeTab, setActiveTab] = useState<"products" | "categories">("products");
+  const [activeTab, setActiveTab] = useState<"products" | "categories" | "words">("products");
 
   return (
     <div className="w-full space-y-6 pb-12">
@@ -18,12 +19,12 @@ export default function CatalogueClient({ canManage }: { canManage: boolean }) {
             Catalogue Management
           </h1>
           <p className="text-xs font-medium text-slate-500 mt-0.5">
-            Manage products, pricing, stock levels, and store categories
+            Manage products, prices, stock, categories and search names
           </p>
         </div>
 
         {/* Tab Switcher */}
-        <div className="inline-flex p-1 bg-slate-100 rounded-2xl border border-slate-200">
+        <div className="flex flex-wrap p-1 bg-slate-100 rounded-2xl border border-slate-200">
           <button
             onClick={() => setActiveTab("products")}
             className={cn(
@@ -48,6 +49,18 @@ export default function CatalogueClient({ canManage }: { canManage: boolean }) {
             <FolderTree className="h-4 w-4" />
             Categories
           </button>
+          <button
+            onClick={() => setActiveTab("words")}
+            className={cn(
+              "flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-150",
+              activeTab === "words"
+                ? "bg-primary-600 text-white shadow-md"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60",
+            )}
+          >
+            <Languages className="h-4 w-4" />
+            Search names
+          </button>
         </div>
       </div>
 
@@ -71,8 +84,10 @@ export default function CatalogueClient({ canManage }: { canManage: boolean }) {
       <div className="w-full">
         {activeTab === "products" ? (
           <ProductsTab canManage={canManage} />
-        ) : (
+        ) : activeTab === "categories" ? (
           <CategoriesTab canManage={canManage} />
+        ) : (
+          <SearchNamesTab canManage={canManage} />
         )}
       </div>
     </div>
