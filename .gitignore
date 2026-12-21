@@ -64,3 +64,6 @@ DOCS/
 
 # TypeScript incremental build cache (generated; was dirtying every typecheck)
 web/tsconfig.tsbuildinfo
+
+# Local QA screenshots: may show customer details, never commit.
+/qa-shots/

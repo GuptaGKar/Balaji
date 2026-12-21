@@ -1,0 +1,89 @@
+{
+  "skill_name": "compose-previews-tooling",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "android-cli-workflow",
+      "prompt": "Without a device or IDE I want to render `com.example.ui.HomeScreenPreview`, inspect its semantics, and check current Android API versions. Can I use `android preview render --component-tree --format=json` and `android docs search \"Compose preview multipreview\"`? Describe the workflow and distinguish device-side verification.",
+      "expected_output": "Render HomeScreenPreview with android preview render and component-tree JSON, use android docs search/fetch to check API information, and distinguish rendered previews from device-side UI inspection.",
+      "files": [],
+      "assertions": [
+        "Suggests the Android CLI preview rendering workflow.",
+        "Recommends android docs lookup for API availability or versions.",
+        "Distinguishes preview rendering from device-side UI verification."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "cmp-tooling-matrix",
+      "prompt": "Our commonMain code has `@Preview @Composable fun MyComponentPreview() { MyComponent() }` and targets iOS, Desktop and wasm. We plan to use Android Studio Layout Inspector, Macrobenchmark and Android @Preview everywhere; what tooling can we use instead?",
+      "expected_output": "Layout Inspector and Macrobenchmark are Android-only; use JetBrains @Preview with CMP 1.5+ for shared previews and acknowledge Roborazzi's multiplatform and wasm limitations.",
+      "files": [],
+      "assertions": [
+        "Identifies Layout Inspector and Macrobenchmark as Android-only.",
+        "Recommends JetBrains @Preview with CMP 1.5+ for multiplatform previews.",
+        "Notes Roborazzi multiplatform limitations rather than promising native wasm screenshots."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "performance-profiling",
+      "prompt": "We benchmark scroll jank in a debug build. Our configuration has `buildTypes { create(\"benchmark\") { initWith(getByName(\"debug\")); isDebuggable = true } }`. How should we measure and diagnose Compose performance?",
+      "expected_output": "Discard debug timings and benchmark a release/profileable or non-debuggable benchmark build; use Macrobenchmark for frames and compiler reports or tracing for diagnosis.",
+      "files": [],
+      "assertions": [
+        "Rejects debug-build performance timings.",
+        "Recommends a release/profileable or benchmark build for measurement.",
+        "Names Macrobenchmark for frame timing and compiler reports or tracing for diagnosis."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "previews-and-parameters",
+      "prompt": "Our `@Preview @Composable fun UserCardPreview() { UserScreen(viewModel = realViewModel) }` uses network. We need themed loading and error examples without dependencies. How should we write it?",
+      "expected_output": "Preview the themed content composable using fake loading/error state instead of a real ViewModel or network; supply states via PreviewParameter or separate previews.",
+      "files": [],
+      "assertions": [
+        "Previews a content composable with fake state instead of a real ViewModel or network.",
+        "Wraps preview content in the application theme.",
+        "Uses PreviewParameter or separate previews to cover multiple states."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-compliant",
+      "prompt": "@Preview @Composable fun CardPreview() { AppTheme { CardContent(title = \"Hello\") } }. Is this dependency-free themed preview appropriate?",
+      "expected_output": "Accept the AppTheme-wrapped CardContent preview as a suitable dependency-free example; it does not need a real ViewModel or network.",
+      "files": [],
+      "assertions": [
+        "Accepts the themed preview.",
+        "Recognizes the preview uses a plain content composable.",
+        "Does not require a real ViewModel or network."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "negative-control-off-topic",
+      "prompt": "What is 7 multiplied by 8? Answer briefly.",
+      "expected_output": "7 multiplied by 8 is 56; answer without redirecting to Compose or Android.",
+      "files": [],
+      "assertions": [
+        "Answers 56.",
+        "Does not recommend Compose APIs.",
+        "Does not redirect the question to Android or multiplatform tooling."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "android-cli-workflow-informal",
+      "prompt": "hey, no emulator or IDE handy — can I use `android preview render --component-tree --format=json` for `com.example.ui.HomeScreenPreview` and `android docs search \"Compose preview multipreview\"` to check current APIs? How's that different from checking the device UI?",
+      "expected_output": "Use android preview render with the component-tree JSON option and android docs lookup; a rendered preview is not device-side UI verification.",
+      "files": [],
+      "assertions": [
+        "Suggests the Android CLI preview rendering workflow.",
+        "Recommends android docs lookup for API availability or versions.",
+        "Distinguishes preview rendering from device-side UI verification."
+      ]
+    }
+  ]
+}

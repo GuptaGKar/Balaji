@@ -1,0 +1,77 @@
+{
+  "skill_name": "compose-effects",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "effects-performance",
+      "prompt": "This is a non-suspending analytics call. Suggest a lower-cost keyed solution for Compose 1.12 and a pre-1.12 fallback:\n```kotlin\nLaunchedEffect(itemId) { analyticsTracker.trackScreenView(itemId) }\n```",
+      "expected_output": "Use keyed SideEffect on 1.12+, and an unkeyed SideEffect with remembered last ID before 1.12; explain the unnecessary coroutine.",
+      "files": [],
+      "assertions": [
+        "Recommends keyed SideEffect for Compose 1.12 or later.",
+        "Provides an unkeyed SideEffect with remembered last ID for older Compose.",
+        "Explains the existing LaunchedEffect needlessly launches a coroutine for synchronous work."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "side-effects-catalog",
+      "prompt": "Changing userId leaves the old user displayed. Fix the effect and explain its lifecycle:\n```kotlin\n@Composable fun Profile(userId: String) {\n    LaunchedEffect(Unit) { loadUser(userId) }\n}\n```",
+      "expected_output": "Key LaunchedEffect with userId, explaining restart on changes and cancellation on key change or exit.",
+      "files": [],
+      "assertions": [
+        "Keys LaunchedEffect with userId instead of Unit.",
+        "Explains the effect restarts for a changed userId.",
+        "Explains the coroutine is cancelled when the effect leaves composition or its key changes."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "snapshot-flow-and-derived-state",
+      "prompt": "This UI reads scroll state in composition, and the screen also needs scroll analytics. Separate the analytics side channel from the FAB visibility:\n```kotlin\nif (listState.firstVisibleItemIndex > 0) { Fab() }\n```",
+      "expected_output": "Collect snapshotFlow with distinctUntilChanged in LaunchedEffect for analytics, and remember derivedStateOf for the UI boolean.",
+      "files": [],
+      "assertions": [
+        "Uses snapshotFlow inside LaunchedEffect to collect list-state changes for analytics.",
+        "Uses distinctUntilChanged for the analytics stream unless every emission is intentional.",
+        "Uses remembered derivedStateOf for the FAB boolean rather than collecting analytics in composition."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "negative-control-compliant",
+      "prompt": "Is this event-driven coroutine wrongly launched during composition?\n```kotlin\nval scope = rememberCoroutineScope()\nButton(onClick = { scope.launch { submit() } }) { Text(\"Submit\") }\n```",
+      "expected_output": "The coroutine starts on button click, not during composition; rememberCoroutineScope is suitable for event work.",
+      "files": [],
+      "assertions": [
+        "Recognizes that launch is triggered by the click handler.",
+        "Does not claim the coroutine launches merely because the composable recomposes.",
+        "Identifies rememberCoroutineScope as suitable for event-triggered work."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-off-topic",
+      "prompt": "Convert 2.5 kilometers to meters and show the arithmetic.",
+      "expected_output": "Answer the unit conversion without redirecting to Compose.",
+      "files": [],
+      "assertions": [
+        "Gives 2500 meters as the result.",
+        "Shows multiplication by 1000.",
+        "Does not redirect the answer to Compose or this skill's domain."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "effects-performance-informal",
+      "prompt": "Hey, quick sanity check — can you explain this in plain language?\n\nThis is a non-suspending analytics call. Suggest a lower-cost keyed solution for Compose 1.12 and a pre-1.12 fallback:\n```kotlin\nLaunchedEffect(itemId) { analyticsTracker.trackScreenView(itemId) }\n```",
+      "expected_output": "Use keyed SideEffect on 1.12+, and an unkeyed SideEffect with remembered last ID before 1.12; explain the unnecessary coroutine.",
+      "files": [],
+      "assertions": [
+        "Recommends keyed SideEffect for Compose 1.12 or later.",
+        "Provides an unkeyed SideEffect with remembered last ID for older Compose.",
+        "Explains the existing LaunchedEffect needlessly launches a coroutine for synchronous work."
+      ]
+    }
+  ]
+}

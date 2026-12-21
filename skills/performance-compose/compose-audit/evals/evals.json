@@ -1,0 +1,732 @@
+{
+  "skill_name": "compose-audit",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "cor-composition-write",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nvar count by remember { mutableIntStateOf(0) }; Text(\"$count\"); count++\n```",
+      "expected_output": "Identify COR-COMPOSITION-WRITE as critical, route it to compose-composition-core, and explain that the composable reads count and then writes it during composition, causing a backwards write.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-COMPOSITION-WRITE for this excerpt.",
+        "Classifies COR-COMPOSITION-WRITE as critical.",
+        "Routes COR-COMPOSITION-WRITE to compose-composition-core.",
+        "Explains that the composable reads count and then writes it during composition, causing a backwards write."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "cor-unstable-param",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// Kotlin 2.0.10; Strong Skipping disabled\n@Composable fun Feed(model: MutableFeed) { Text(model.title) }\n@Composable fun Screen(items: List<Item>) { Feed(MutableFeed(items)) }\n```",
+      "expected_output": "Identify COR-UNSTABLE-PARAM as warning, route it to compose-composition-core, and explain that Strong Skipping is disabled and a fresh mutable model is allocated for Feed on recomposition.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-UNSTABLE-PARAM for this excerpt.",
+        "Classifies COR-UNSTABLE-PARAM as warning.",
+        "Routes COR-UNSTABLE-PARAM to compose-composition-core.",
+        "Explains that Strong Skipping is disabled and a fresh mutable model is allocated for Feed on recomposition."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "cor-lazy-no-key",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(messages) { message -> Text(message.text) } } // messages reorder on refresh\n```",
+      "expected_output": "Identify COR-LAZY-NO-KEY as warning, route it to compose-composition-core, and explain that the reorderable lazy items have no stable key.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-LAZY-NO-KEY for this excerpt.",
+        "Classifies COR-LAZY-NO-KEY as warning.",
+        "Routes COR-LAZY-NO-KEY to compose-composition-core.",
+        "Explains that the reorderable lazy items have no stable key."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "cor-lazy-no-contenttype",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(rows, key = { it.id }) { row -> if (row is Header) HeaderRow(row) else MessageRow(row) } }\n```",
+      "expected_output": "Identify COR-LAZY-NO-CONTENTTYPE as suggestion, route it to compose-composition-core, and explain that heterogeneous lazy rows omit contentType, limiting reuse by item type.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-LAZY-NO-CONTENTTYPE for this excerpt.",
+        "Classifies COR-LAZY-NO-CONTENTTYPE as suggestion.",
+        "Routes COR-LAZY-NO-CONTENTTYPE to compose-composition-core.",
+        "Explains that heterogeneous lazy rows omit contentType, limiting reuse by item type."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "cor-lazy-indexof",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(items, key = { it.id }) { item -> Text(\"${items.indexOf(item)}: ${item.name}\") } }\n```",
+      "expected_output": "Identify COR-LAZY-INDEXOF as warning, route it to compose-composition-core, and explain that indexOf performs a linear lookup for each lazy item; itemsIndexed supplies the index.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-LAZY-INDEXOF for this excerpt.",
+        "Classifies COR-LAZY-INDEXOF as warning.",
+        "Routes COR-LAZY-INDEXOF to compose-composition-core.",
+        "Explains that indexOf performs a linear lookup for each lazy item; itemsIndexed supplies the index."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "cor-lazy-selection-statelist",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval selected = remember { mutableStateListOf<Long>() }; LazyColumn { items(rows, key = { it.id }) { row -> Row(selected = selected.contains(row.id)) } }\n```",
+      "expected_output": "Identify COR-LAZY-SELECTION-STATELIST as warning, route it to compose-composition-core, and explain that each lazy row reads membership from the shared snapshot state list; use set-based selection and a deferred provider.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-LAZY-SELECTION-STATELIST for this excerpt.",
+        "Classifies COR-LAZY-SELECTION-STATELIST as warning.",
+        "Routes COR-LAZY-SELECTION-STATELIST to compose-composition-core.",
+        "Explains that each lazy row reads membership from the shared snapshot state list; use set-based selection and a deferred provider."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "cor-lazy-flow-in-item",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(rows, key = { it.id }) { row -> val settings by sharedSettingsFlow.collectAsState(); Row(row, settings) } }\n```",
+      "expected_output": "Identify COR-LAZY-FLOW-IN-ITEM as warning, route it to compose-composition-core, and explain that each lazy item collects the same shared flow instead of hoisting one collection above the list.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-LAZY-FLOW-IN-ITEM for this excerpt.",
+        "Classifies COR-LAZY-FLOW-IN-ITEM as warning.",
+        "Routes COR-LAZY-FLOW-IN-ITEM to compose-composition-core.",
+        "Explains that each lazy item collects the same shared flow instead of hoisting one collection above the list."
+      ]
+    },
+    {
+      "id": 8,
+      "slug": "cor-derived-size",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval count by remember { derivedStateOf { messages.size } }; Text(\"$count\")\n```",
+      "expected_output": "Identify COR-DERIVED-SIZE as suggestion, route it to compose-composition-core, and explain that derivedStateOf wraps an already constant-time list size read.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-DERIVED-SIZE for this excerpt.",
+        "Classifies COR-DERIVED-SIZE as suggestion.",
+        "Routes COR-DERIVED-SIZE to compose-composition-core.",
+        "Explains that derivedStateOf wraps an already constant-time list size read."
+      ]
+    },
+    {
+      "id": 9,
+      "slug": "cor-producestate-snapshotflow",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval label by produceState(\"\") { snapshotFlow { user.name.uppercase() }.collect { value = it } }\n```",
+      "expected_output": "Identify COR-PRODUCESTATE-SNAPSHOTFLOW as suggestion, route it to compose-composition-core, and explain that produceState and snapshotFlow are unnecessary for this synchronous state derivation.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-PRODUCESTATE-SNAPSHOTFLOW for this excerpt.",
+        "Classifies COR-PRODUCESTATE-SNAPSHOTFLOW as suggestion.",
+        "Routes COR-PRODUCESTATE-SNAPSHOTFLOW to compose-composition-core.",
+        "Explains that produceState and snapshotFlow are unnecessary for this synchronous state derivation."
+      ]
+    },
+    {
+      "id": 10,
+      "slug": "cor-stability-annotation-overuse",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Immutable data class RowModel(val id: Long, val cells: ImmutableList<Cell>); // 10000 models with deep cell collections\nLazyColumn { items(models, key = { it.id }) { Row(it) } }\n```",
+      "expected_output": "Identify COR-STABILITY-ANNOTATION-OVERUSE as suggestion, route it to compose-composition-core, and explain that large deeply nested immutable collection models feed a lazy layout, making stability annotation and collection overhead worth reviewing.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-STABILITY-ANNOTATION-OVERUSE for this excerpt.",
+        "Classifies COR-STABILITY-ANNOTATION-OVERUSE as suggestion.",
+        "Routes COR-STABILITY-ANNOTATION-OVERUSE to compose-composition-core.",
+        "Explains that large deeply nested immutable collection models feed a lazy layout, making stability annotation and collection overhead worth reviewing."
+      ]
+    },
+    {
+      "id": 11,
+      "slug": "cor-derived-equal",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval mirrored by remember { derivedStateOf { scrollOffset } }; Text(\"$mirrored\")\n```",
+      "expected_output": "Identify COR-DERIVED-EQUAL as suggestion, route it to compose-composition-core, and explain that derivedStateOf returns the same value as its input, without reducing changes.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-DERIVED-EQUAL for this excerpt.",
+        "Classifies COR-DERIVED-EQUAL as suggestion.",
+        "Routes COR-DERIVED-EQUAL to compose-composition-core.",
+        "Explains that derivedStateOf returns the same value as its input, without reducing changes."
+      ]
+    },
+    {
+      "id": 12,
+      "slug": "cor-static-local-varying",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval LocalTheme = staticCompositionLocalOf { Light }; @Composable fun Root(theme: Theme) { CompositionLocalProvider(LocalTheme provides theme) { App() } } // theme changes at runtime\n```",
+      "expected_output": "Identify COR-STATIC-LOCAL-VARYING as warning, route it to compose-composition-core, and explain that a static composition local provides a runtime-changing theme and can invalidate the whole provider subtree.",
+      "files": [],
+      "assertions": [
+        "Identifies COR-STATIC-LOCAL-VARYING for this excerpt.",
+        "Classifies COR-STATIC-LOCAL-VARYING as warning.",
+        "Routes COR-STATIC-LOCAL-VARYING to compose-composition-core.",
+        "Explains that a static composition local provides a runtime-changing theme and can invalidate the whole provider subtree."
+      ]
+    },
+    {
+      "id": 13,
+      "slug": "mod-order",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nBox(Modifier.padding(16.dp).size(48.dp).background(Color.Red)) // design requires the total outer size to be 48dp\n```",
+      "expected_output": "Identify MOD-ORDER as warning, route it to compose-modifier-system, and explain that padding before size makes the total measured size exceed the specified outer size.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-ORDER for this excerpt.",
+        "Classifies MOD-ORDER as warning.",
+        "Routes MOD-ORDER to compose-modifier-system.",
+        "Explains that padding before size makes the total measured size exceed the specified outer size."
+      ]
+    },
+    {
+      "id": 14,
+      "slug": "mod-draw-in-composition",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Chart(points: List<Point>) { val path = buildExpensivePath(points); Canvas(Modifier.fillMaxSize()) { drawPath(path, Color.Red) } }\n```",
+      "expected_output": "Identify MOD-DRAW-IN-COMPOSITION as warning, route it to compose-modifier-system, and explain that expensive path construction happens in composition rather than an appropriate drawing or caching phase.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-DRAW-IN-COMPOSITION for this excerpt.",
+        "Classifies MOD-DRAW-IN-COMPOSITION as warning.",
+        "Routes MOD-DRAW-IN-COMPOSITION to compose-modifier-system.",
+        "Explains that expensive path construction happens in composition rather than an appropriate drawing or caching phase."
+      ]
+    },
+    {
+      "id": 15,
+      "slug": "mod-new-modifier-per-recomp",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(rows, key = { it.id }) { row -> Text(row.name, Modifier.fillMaxWidth().padding(12.dp).background(Color.White)) } }\n```",
+      "expected_output": "Identify MOD-NEW-MODIFIER-PER-RECOMP as suggestion, route it to compose-modifier-system, and explain that the same invariant modifier chain is rebuilt for each lazy item instead of being hoisted.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-NEW-MODIFIER-PER-RECOMP for this excerpt.",
+        "Classifies MOD-NEW-MODIFIER-PER-RECOMP as suggestion.",
+        "Routes MOD-NEW-MODIFIER-PER-RECOMP to compose-modifier-system.",
+        "Explains that the same invariant modifier chain is rebuilt for each lazy item instead of being hoisted."
+      ]
+    },
+    {
+      "id": 16,
+      "slug": "mod-ongloballypositioned",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nvar visible by remember { mutableStateOf(false) }; Box(Modifier.onGloballyPositioned { visible = it.boundsInWindow().overlaps(viewport) })\n```",
+      "expected_output": "Identify MOD-ONGLOBALLYPOSITIONED as warning, route it to compose-modifier-system, and explain that onGloballyPositioned writes Compose state to track visibility; a visibility callback is a better fit.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-ONGLOBALLYPOSITIONED for this excerpt.",
+        "Classifies MOD-ONGLOBALLYPOSITIONED as warning.",
+        "Routes MOD-ONGLOBALLYPOSITIONED to compose-modifier-system.",
+        "Explains that onGloballyPositioned writes Compose state to track visibility; a visibility callback is a better fit."
+      ]
+    },
+    {
+      "id": 17,
+      "slug": "mod-boxwithconstraints-lazy",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(rows, key = { it.id }) { row -> BoxWithConstraints { Text(row.name, Modifier.width(maxWidth)) } } }\n```",
+      "expected_output": "Identify MOD-BOXWITHCONSTRAINTS-LAZY as warning, route it to compose-modifier-system, and explain that BoxWithConstraints subcomposes in every lazy row for simple full-width sizing.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-BOXWITHCONSTRAINTS-LAZY for this excerpt.",
+        "Classifies MOD-BOXWITHCONSTRAINTS-LAZY as warning.",
+        "Routes MOD-BOXWITHCONSTRAINTS-LAZY to compose-modifier-system.",
+        "Explains that BoxWithConstraints subcomposes in every lazy row for simple full-width sizing."
+      ]
+    },
+    {
+      "id": 18,
+      "slug": "mod-painter-resource-photo",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// src/main: R.drawable.photo is a large JPEG\nLazyColumn { items(photos, key = { it.id }) { Image(painterResource(R.drawable.photo), contentDescription = it.caption) } }\n```",
+      "expected_output": "Identify MOD-PAINTER-RESOURCE-PHOTO as warning, route it to compose-modifier-system, and explain that painterResource synchronously decodes a large raster photo in lazy rows; an async image loader is appropriate.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-PAINTER-RESOURCE-PHOTO for this excerpt.",
+        "Classifies MOD-PAINTER-RESOURCE-PHOTO as warning.",
+        "Routes MOD-PAINTER-RESOURCE-PHOTO to compose-modifier-system.",
+        "Explains that painterResource synchronously decodes a large raster photo in lazy rows; an async image loader is appropriate."
+      ]
+    },
+    {
+      "id": 19,
+      "slug": "mod-canvas-decorative",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nBox { Canvas(Modifier.matchParentSize()) { drawRect(Color.Blue) }; Text(\"Hello\") }\n```",
+      "expected_output": "Identify MOD-CANVAS-DECORATIVE as suggestion, route it to compose-modifier-system, and explain that a separate Canvas is used only to draw a decorative background that could be drawn behind content.",
+      "files": [],
+      "assertions": [
+        "Identifies MOD-CANVAS-DECORATIVE for this excerpt.",
+        "Classifies MOD-CANVAS-DECORATIVE as suggestion.",
+        "Routes MOD-CANVAS-DECORATIVE to compose-modifier-system.",
+        "Explains that a separate Canvas is used only to draw a decorative background that could be drawn behind content."
+      ]
+    },
+    {
+      "id": 20,
+      "slug": "eff-launched-effect-unit",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Profile(userId: String) { LaunchedEffect(Unit) { repository.load(userId) } } // userId changes without removing Profile\n```",
+      "expected_output": "Identify EFF-LAUNCHED-EFFECT-UNIT as critical, route it to compose-effects, and explain that the constant effect key prevents restarting the load when the captured userId changes.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-LAUNCHED-EFFECT-UNIT for this excerpt.",
+        "Classifies EFF-LAUNCHED-EFFECT-UNIT as critical.",
+        "Routes EFF-LAUNCHED-EFFECT-UNIT to compose-effects.",
+        "Explains that the constant effect key prevents restarting the load when the captured userId changes."
+      ]
+    },
+    {
+      "id": 21,
+      "slug": "eff-global-scope",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Profile() { LaunchedEffect(Unit) { GlobalScope.launch { repository.syncForever() } } }\n```",
+      "expected_output": "Identify EFF-GLOBAL-SCOPE as critical, route it to compose-effects, and explain that GlobalScope launches work detached from the composable lifecycle and can leak.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-GLOBAL-SCOPE for this excerpt.",
+        "Classifies EFF-GLOBAL-SCOPE as critical.",
+        "Routes EFF-GLOBAL-SCOPE to compose-effects.",
+        "Explains that GlobalScope launches work detached from the composable lifecycle and can leak."
+      ]
+    },
+    {
+      "id": 22,
+      "slug": "eff-disposable-empty-dispose",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nDisposableEffect(listener) { source.addListener(listener); onDispose { } }\n```",
+      "expected_output": "Identify EFF-DISPOSABLE-EMPTY-DISPOSE as warning, route it to compose-effects, and explain that the registered listener is never removed because onDispose is empty.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-DISPOSABLE-EMPTY-DISPOSE for this excerpt.",
+        "Classifies EFF-DISPOSABLE-EMPTY-DISPOSE as warning.",
+        "Routes EFF-DISPOSABLE-EMPTY-DISPOSE to compose-effects.",
+        "Explains that the registered listener is never removed because onDispose is empty."
+      ]
+    },
+    {
+      "id": 23,
+      "slug": "eff-launched-nonsuspend",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Screen(name: String) { LaunchedEffect(name) { analytics.setScreenName(name) } } // setScreenName is synchronous\n```",
+      "expected_output": "Identify EFF-LAUNCHED-NONSUSPEND as suggestion, route it to compose-effects, and explain that LaunchedEffect wraps non-suspending synchronous work that belongs in SideEffect.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-LAUNCHED-NONSUSPEND for this excerpt.",
+        "Classifies EFF-LAUNCHED-NONSUSPEND as suggestion.",
+        "Routes EFF-LAUNCHED-NONSUSPEND to compose-effects.",
+        "Explains that LaunchedEffect wraps non-suspending synchronous work that belongs in SideEffect."
+      ]
+    },
+    {
+      "id": 24,
+      "slug": "eff-impression-in-lazy",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(products, key = { it.id }) { product -> LaunchedEffect(product.id) { analytics.logImpression(product.id) }; ProductRow(product) } }\n```",
+      "expected_output": "Identify EFF-IMPRESSION-IN-LAZY as warning, route it to compose-effects, and explain that the lazy item's effect logs an impression on composition rather than confirmed visibility with dwell.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-IMPRESSION-IN-LAZY for this excerpt.",
+        "Classifies EFF-IMPRESSION-IN-LAZY as warning.",
+        "Routes EFF-IMPRESSION-IN-LAZY to compose-effects.",
+        "Explains that the lazy item's effect logs an impression on composition rather than confirmed visibility with dwell."
+      ]
+    },
+    {
+      "id": 25,
+      "slug": "eff-collect-not-lifecycle",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// src/main, helper does not own a ViewModel; lifecycle-runtime-compose is available.\n// status is backed by a subscription-driven network monitor: active collectors keep background polling running.\n@Composable fun ConnectionBadge(status: StateFlow<Status>) { val value by status.collectAsState(); Text(value.label) }\n```",
+      "expected_output": "Identify EFF-COLLECT-NOT-LIFECYCLE as warning, route it to compose-effects, and explain that Android collection in a non-ViewModel-owning helper is not lifecycle-aware.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-COLLECT-NOT-LIFECYCLE for this excerpt.",
+        "Classifies EFF-COLLECT-NOT-LIFECYCLE as warning.",
+        "Routes EFF-COLLECT-NOT-LIFECYCLE to compose-effects.",
+        "Explains that Android collection in a non-ViewModel-owning helper is not lifecycle-aware."
+      ]
+    },
+    {
+      "id": 26,
+      "slug": "eff-runblocking-in-compose",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Screen() { val data = runBlocking { repository.fetch() }; Text(data.title) }\n```",
+      "expected_output": "Identify EFF-RUNBLOCKING-IN-COMPOSE as critical, route it to compose-effects, and explain that runBlocking blocks the composition/UI thread and risks an ANR.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-RUNBLOCKING-IN-COMPOSE for this excerpt.",
+        "Classifies EFF-RUNBLOCKING-IN-COMPOSE as critical.",
+        "Routes EFF-RUNBLOCKING-IN-COMPOSE to compose-effects.",
+        "Explains that runBlocking blocks the composition/UI thread and risks an ANR."
+      ]
+    },
+    {
+      "id": 27,
+      "slug": "ani-state-in-composition",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Fade(alpha: Animatable<Float, AnimationVector1D>) { val a = alpha.value; Box(Modifier.graphicsLayer(alpha = a)) }\n```",
+      "expected_output": "Identify ANI-STATE-IN-COMPOSITION as warning, route it to compose-animations, and explain that reading Animatable.value in composition restarts composition for each animation frame.",
+      "files": [],
+      "assertions": [
+        "Identifies ANI-STATE-IN-COMPOSITION for this excerpt.",
+        "Classifies ANI-STATE-IN-COMPOSITION as warning.",
+        "Routes ANI-STATE-IN-COMPOSITION to compose-animations.",
+        "Explains that reading Animatable.value in composition restarts composition for each animation frame."
+      ]
+    },
+    {
+      "id": 28,
+      "slug": "ani-animate-content-size-misuse",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nColumn(Modifier.animateContentSize()) { Text(\"${rapidlyUpdatingTelemetry}\"); LiveGraph(samples) } // content dimensions change dozens of times per second\n```",
+      "expected_output": "Identify ANI-ANIMATE-CONTENT-SIZE-MISUSE as suggestion, route it to compose-animations, and explain that animateContentSize repeatedly animates the high-churn container as its children resize.",
+      "files": [],
+      "assertions": [
+        "Identifies ANI-ANIMATE-CONTENT-SIZE-MISUSE for this excerpt.",
+        "Classifies ANI-ANIMATE-CONTENT-SIZE-MISUSE as suggestion.",
+        "Routes ANI-ANIMATE-CONTENT-SIZE-MISUSE to compose-animations.",
+        "Explains that animateContentSize repeatedly animates the high-churn container as its children resize."
+      ]
+    },
+    {
+      "id": 29,
+      "slug": "ani-infinite-transition-leak",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun DashboardPage(active: Boolean) { val t = rememberInfiniteTransition(); val alpha by t.animateFloat(0f, 1f, infiniteRepeatable(tween(500))); Box(Modifier.graphicsLayer { this.alpha = alpha }) } // retained off-screen page; active is false off-screen\n```",
+      "expected_output": "Identify ANI-INFINITE-TRANSITION-LEAK as warning, route it to compose-animations, and explain that the infinite transition keeps running in a retained off-screen page without lifecycle or visibility gating.",
+      "files": [],
+      "assertions": [
+        "Identifies ANI-INFINITE-TRANSITION-LEAK for this excerpt.",
+        "Classifies ANI-INFINITE-TRANSITION-LEAK as warning.",
+        "Routes ANI-INFINITE-TRANSITION-LEAK to compose-animations.",
+        "Explains that the infinite transition keeps running in a retained off-screen page without lifecycle or visibility gating."
+      ]
+    },
+    {
+      "id": 30,
+      "slug": "ani-size-offset-recomposes",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nval x by animateDpAsState(targetValue = targetX); Box(Modifier.offset(x = x))\n```",
+      "expected_output": "Identify ANI-SIZE-OFFSET-RECOMPOSES as warning, route it to compose-animations, and explain that the animated offset is read in composition on every frame rather than deferred to a layout lambda.",
+      "files": [],
+      "assertions": [
+        "Identifies ANI-SIZE-OFFSET-RECOMPOSES for this excerpt.",
+        "Classifies ANI-SIZE-OFFSET-RECOMPOSES as warning.",
+        "Routes ANI-SIZE-OFFSET-RECOMPOSES to compose-animations.",
+        "Explains that the animated offset is read in composition on every frame rather than deferred to a layout lambda."
+      ]
+    },
+    {
+      "id": 31,
+      "slug": "ani-shared-in-lazy",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nLazyColumn { items(photos, key = { it.id }) { photo -> Image(photo.painter, photo.description, Modifier.sharedElement(rememberSharedContentState(photo.id), animatedVisibilityScope)) } } // all rows use shared elements, with no visibility gate\n```",
+      "expected_output": "Identify ANI-SHARED-IN-LAZY as suggestion, route it to compose-animations, and explain that shared elements are registered for every lazy item without visibility gating.",
+      "files": [],
+      "assertions": [
+        "Identifies ANI-SHARED-IN-LAZY for this excerpt.",
+        "Classifies ANI-SHARED-IN-LAZY as suggestion.",
+        "Routes ANI-SHARED-IN-LAZY to compose-animations.",
+        "Explains that shared elements are registered for every lazy item without visibility gating."
+      ]
+    },
+    {
+      "id": 32,
+      "slug": "arch-state-flow-no-lifecycle",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// src/main\n@Composable fun ProfileScreen(vm: ProfileViewModel = viewModel()) { val state by vm.state.collectAsState(); ProfileContent(state) }\n```",
+      "expected_output": "Identify ARCH-STATE-FLOW-NO-LIFECYCLE as warning, route it to compose-architecture, and explain that the Android screen owns its ViewModel and collects its state without lifecycle awareness; this is the architecture route.",
+      "files": [],
+      "assertions": [
+        "Identifies ARCH-STATE-FLOW-NO-LIFECYCLE for this excerpt.",
+        "Classifies ARCH-STATE-FLOW-NO-LIFECYCLE as warning.",
+        "Routes ARCH-STATE-FLOW-NO-LIFECYCLE to compose-architecture.",
+        "Explains that the Android screen owns its ViewModel and collects its state without lifecycle awareness; this is the architecture route."
+      ]
+    },
+    {
+      "id": 33,
+      "slug": "arch-screen-content-mixed",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun CheckoutScreen(vm: CheckoutViewModel = hiltViewModel()) { Column { Text(vm.title); AddressForm(vm.address); PaymentForm(vm.payment); Button(onClick = vm::submit) { Text(\"Pay\") } } }\n```",
+      "expected_output": "Identify ARCH-SCREEN-CONTENT-MIXED as warning, route it to compose-architecture, and explain that one screen both obtains the ViewModel and renders the full UI instead of separating screen and content.",
+      "files": [],
+      "assertions": [
+        "Identifies ARCH-SCREEN-CONTENT-MIXED for this excerpt.",
+        "Classifies ARCH-SCREEN-CONTENT-MIXED as warning.",
+        "Routes ARCH-SCREEN-CONTENT-MIXED to compose-architecture.",
+        "Explains that one screen both obtains the ViewModel and renders the full UI instead of separating screen and content."
+      ]
+    },
+    {
+      "id": 34,
+      "slug": "arch-mutating-ui-state-in-composition",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Screen(vm: MyViewModel) { val uiState by vm.state.collectAsState(); if (uiState.loading) vm.uiState = uiState.copy(loading = false); Text(uiState.title) }\n```",
+      "expected_output": "Identify ARCH-MUTATING-UI-STATE-IN-COMPOSITION as critical, route it to compose-architecture, and explain that the composition body mutates UiState directly rather than dispatching an event.",
+      "files": [],
+      "assertions": [
+        "Identifies ARCH-MUTATING-UI-STATE-IN-COMPOSITION for this excerpt.",
+        "Classifies ARCH-MUTATING-UI-STATE-IN-COMPOSITION as critical.",
+        "Routes ARCH-MUTATING-UI-STATE-IN-COMPOSITION to compose-architecture.",
+        "Explains that the composition body mutates UiState directly rather than dispatching an event."
+      ]
+    },
+    {
+      "id": 35,
+      "slug": "nav-nav2-leftover",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// Android app has Nav3 dependency available\nimport androidx.navigation.compose.NavHost\n@Composable fun App() { NavHost(navController, startDestination = \"home\") { composable(\"home\") { Home() } } }\n```",
+      "expected_output": "Identify NAV-NAV2-LEFTOVER as warning, route it to compose-navigation-nav3, and explain that the app still uses Nav2 NavHost despite Nav3 being available.",
+      "files": [],
+      "assertions": [
+        "Identifies NAV-NAV2-LEFTOVER for this excerpt.",
+        "Classifies NAV-NAV2-LEFTOVER as warning.",
+        "Routes NAV-NAV2-LEFTOVER to compose-navigation-nav3.",
+        "Explains that the app still uses Nav2 NavHost despite Nav3 being available."
+      ]
+    },
+    {
+      "id": 36,
+      "slug": "nav-nav3-no-decorator",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// Android Nav3; no ViewModelStore entry decorator\nNavDisplay(backStack = backStack, entryProvider = entryProvider {\n    entry<ProfileKey> { val vm: ProfileViewModel = viewModel(); ProfileScreen(vm) }\n})\n```",
+      "expected_output": "Identify NAV-NAV3-NO-DECORATOR as warning, route it to compose-navigation-nav3, and explain that NavDisplay has no ViewModel lifecycle/store decorator for entries.",
+      "files": [],
+      "assertions": [
+        "Identifies NAV-NAV3-NO-DECORATOR for this excerpt.",
+        "Classifies NAV-NAV3-NO-DECORATOR as warning.",
+        "Routes NAV-NAV3-NO-DECORATOR to compose-navigation-nav3.",
+        "Explains that NavDisplay has no ViewModel lifecycle/store decorator for entries."
+      ]
+    },
+    {
+      "id": 37,
+      "slug": "nav-navkey-not-serializable",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// src/main, Android Nav3\ndata class ProfileKey(val id: String) : NavKey // no @Serializable\n```",
+      "expected_output": "Identify NAV-NAVKEY-NOT-SERIALIZABLE as warning, route it to compose-navigation-nav3, and explain that the NavKey lacks @Serializable, so rememberNavBackStack cannot restore the back stack after process death.",
+      "files": [],
+      "assertions": [
+        "Identifies NAV-NAVKEY-NOT-SERIALIZABLE for this excerpt.",
+        "Classifies NAV-NAVKEY-NOT-SERIALIZABLE as warning.",
+        "Routes NAV-NAVKEY-NOT-SERIALIZABLE to compose-navigation-nav3.",
+        "Explains that the NavKey lacks @Serializable, so rememberNavBackStack cannot restore it after process death."
+      ]
+    },
+    {
+      "id": 38,
+      "slug": "prv-no-preview-param",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// src/main/java/app/ui/Profile.kt; no @Preview in the UI package\n@Composable fun ProfileCard(name: String) { Text(name) }\n```",
+      "expected_output": "Identify PRV-NO-PREVIEW-PARAM as suggestion, route it to compose-previews-tooling, and explain that the public UI composable has no preview coverage.",
+      "files": [],
+      "assertions": [
+        "Identifies PRV-NO-PREVIEW-PARAM for this excerpt.",
+        "Classifies PRV-NO-PREVIEW-PARAM as suggestion.",
+        "Routes PRV-NO-PREVIEW-PARAM to compose-previews-tooling.",
+        "Explains that the public UI composable has no preview coverage."
+      ]
+    },
+    {
+      "id": 39,
+      "slug": "prv-no-compiler-reports",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// Android app build.gradle.kts, Compose enabled\nplugins { id(\"com.android.application\"); id(\"org.jetbrains.kotlin.plugin.compose\") }\ncomposeCompiler { enableStrongSkippingMode = true } // no reportsDestination anywhere in build\n```",
+      "expected_output": "Identify PRV-NO-COMPILER-REPORTS as suggestion, route it to compose-previews-tooling, and explain that Compose compiler reportsDestination is not configured for compiler report inspection.",
+      "files": [],
+      "assertions": [
+        "Identifies PRV-NO-COMPILER-REPORTS for this excerpt.",
+        "Classifies PRV-NO-COMPILER-REPORTS as suggestion.",
+        "Routes PRV-NO-COMPILER-REPORTS to compose-previews-tooling.",
+        "Explains that Compose compiler reportsDestination is not configured for compiler report inspection."
+      ]
+    },
+    {
+      "id": 40,
+      "slug": "prv-no-baseline-profile",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n// release Android consumer app settings.gradle.kts\ninclude(\":app\", \":core\") // release build exists; no baseline profile module or profile\n```",
+      "expected_output": "Identify PRV-NO-BASELINE-PROFILE as suggestion, route it to compose-previews-tooling, and explain that the release consumer app lacks a baseline profile module.",
+      "files": [],
+      "assertions": [
+        "Identifies PRV-NO-BASELINE-PROFILE for this excerpt.",
+        "Classifies PRV-NO-BASELINE-PROFILE as suggestion.",
+        "Routes PRV-NO-BASELINE-PROFILE to compose-previews-tooling.",
+        "Explains that the release consumer app lacks a baseline profile module."
+      ]
+    },
+    {
+      "id": 41,
+      "slug": "qlt-no-semantics",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nBox(Modifier.clickable { delete() }) { Icon(Icons.Default.Delete, contentDescription = null) } // no other accessible label\n```",
+      "expected_output": "Identify QLT-NO-SEMANTICS as warning, route it to compose-quality, and explain that the clickable delete control has no accessible label or equivalent semantics.",
+      "files": [],
+      "assertions": [
+        "Identifies QLT-NO-SEMANTICS for this excerpt.",
+        "Classifies QLT-NO-SEMANTICS as warning.",
+        "Routes QLT-NO-SEMANTICS to compose-quality.",
+        "Explains that the clickable delete control has no accessible label or equivalent semantics."
+      ]
+    },
+    {
+      "id": 42,
+      "slug": "qlt-merge-descendants-missing",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nRow(Modifier.clickable { openProfile() }) { Text(\"Ada\"); Text(\"Open profile\") } // custom button-like control, no mergeDescendants semantics\n```",
+      "expected_output": "Identify QLT-MERGE-DESCENDANTS-MISSING as suggestion, route it to compose-quality, and explain that the custom button-like row does not merge its descendant semantics into one accessible control.",
+      "files": [],
+      "assertions": [
+        "Identifies QLT-MERGE-DESCENDANTS-MISSING for this excerpt.",
+        "Classifies QLT-MERGE-DESCENDANTS-MISSING as suggestion.",
+        "Routes QLT-MERGE-DESCENDANTS-MISSING to compose-quality.",
+        "Explains that the custom button-like row does not merge its descendant semantics into one accessible control."
+      ]
+    },
+    {
+      "id": 43,
+      "slug": "qlt-live-region-missing",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\n@Composable fun Status(loading: Boolean) { Text(if (loading) \"Loading\" else \"Complete\") } // dynamic status has no liveRegion\n```",
+      "expected_output": "Identify QLT-LIVE-REGION-MISSING as suggestion, route it to compose-quality, and explain that the changing loading/completion status lacks liveRegion semantics for announcements.",
+      "files": [],
+      "assertions": [
+        "Identifies QLT-LIVE-REGION-MISSING for this excerpt.",
+        "Classifies QLT-LIVE-REGION-MISSING as suggestion.",
+        "Routes QLT-LIVE-REGION-MISSING to compose-quality.",
+        "Explains that the changing loading/completion status lacks liveRegion semantics for announcements."
+      ]
+    },
+    {
+      "id": 44,
+      "slug": "interop-androidview-update-heavy",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nAndroidView(factory = { ctx -> ChartView(ctx) }, update = { view -> view.setData(parseAndAllocateLargeDataset(raw)); view.rebuildAllPaths() })\n```",
+      "expected_output": "Identify INTEROP-ANDROIDVIEW-UPDATE-HEAVY as warning, route it to compose-views-interop, and explain that AndroidView update reparses and rebuilds a large dataset on recomposition.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-ANDROIDVIEW-UPDATE-HEAVY for this excerpt.",
+        "Classifies INTEROP-ANDROIDVIEW-UPDATE-HEAVY as warning.",
+        "Routes INTEROP-ANDROIDVIEW-UPDATE-HEAVY to compose-views-interop.",
+        "Explains that AndroidView update reparses and rebuilds a large dataset on recomposition."
+      ]
+    },
+    {
+      "id": 45,
+      "slug": "interop-composeview-wrong-strategy",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nclass ProfileFragment : Fragment() { override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?) = ComposeView(requireContext()).apply { setContent { Profile() } } } // no explicit strategy\n```",
+      "expected_output": "Identify INTEROP-COMPOSEVIEW-WRONG-STRATEGY as critical, route it to compose-views-interop, and explain that the Fragment's ComposeView lacks a view-lifecycle disposal strategy.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-COMPOSEVIEW-WRONG-STRATEGY for this excerpt.",
+        "Classifies INTEROP-COMPOSEVIEW-WRONG-STRATEGY as critical.",
+        "Routes INTEROP-COMPOSEVIEW-WRONG-STRATEGY to compose-views-interop.",
+        "Explains that the Fragment's ComposeView lacks a view-lifecycle disposal strategy."
+      ]
+    },
+    {
+      "id": 46,
+      "slug": "interop-recyclerview-reset-content",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\noverride fun onBindViewHolder(holder: Holder, position: Int) { holder.composeView.setContent { Item(items[position]) } }\n```",
+      "expected_output": "Identify INTEROP-RECYCLERVIEW-RESET-CONTENT as critical, route it to compose-views-interop, and explain that RecyclerView calls setContent again on each bind instead of keeping one composition.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-RECYCLERVIEW-RESET-CONTENT for this excerpt.",
+        "Classifies INTEROP-RECYCLERVIEW-RESET-CONTENT as critical.",
+        "Routes INTEROP-RECYCLERVIEW-RESET-CONTENT to compose-views-interop.",
+        "Explains that RecyclerView calls setContent again on each bind instead of keeping one composition."
+      ]
+    },
+    {
+      "id": 47,
+      "slug": "interop-viewpager2-offscreen-compose",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nviewPager.offscreenPageLimit = 5 // each retained Fragment page hosts a large ComposeView screen\n```",
+      "expected_output": "Identify INTEROP-VIEWPAGER2-OFFSCREEN-COMPOSE as warning, route it to compose-views-interop, and explain that the high ViewPager2 offscreen limit retains multiple Compose-heavy pages.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-VIEWPAGER2-OFFSCREEN-COMPOSE for this excerpt.",
+        "Classifies INTEROP-VIEWPAGER2-OFFSCREEN-COMPOSE as warning.",
+        "Routes INTEROP-VIEWPAGER2-OFFSCREEN-COMPOSE to compose-views-interop.",
+        "Explains that the high ViewPager2 offscreen limit retains multiple Compose-heavy pages."
+      ]
+    },
+    {
+      "id": 48,
+      "slug": "interop-dialog-no-lifecycle-owner",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nclass DetailDialog : DialogFragment() { override fun onCreateDialog(s: Bundle?) = Dialog(requireContext()).apply { setContentView(ComposeView(context).apply { setContent { Detail() } }) } } // no lifecycle disposal strategy\n```",
+      "expected_output": "Identify INTEROP-DIALOG-NO-LIFECYCLE-OWNER as critical, route it to compose-views-interop, and explain that the dialog-hosted ComposeView has no view-tree lifecycle disposal strategy.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-DIALOG-NO-LIFECYCLE-OWNER for this excerpt.",
+        "Classifies INTEROP-DIALOG-NO-LIFECYCLE-OWNER as critical.",
+        "Routes INTEROP-DIALOG-NO-LIFECYCLE-OWNER to compose-views-interop.",
+        "Explains that the dialog-hosted ComposeView has no view-tree lifecycle disposal strategy."
+      ]
+    },
+    {
+      "id": 49,
+      "slug": "interop-androidview-unnecessary",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; Compose is configured and this is production code.\n\n```kotlin\nAndroidView(factory = { context -> TextView(context) }, update = { it.text = \"Hello\" }) // no SDK or platform requirement\n```",
+      "expected_output": "Identify INTEROP-ANDROIDVIEW-UNNECESSARY as suggestion, route it to compose-views-interop, and explain that AndroidView wraps a simple TextView that can be replaced with Compose Text.",
+      "files": [],
+      "assertions": [
+        "Identifies INTEROP-ANDROIDVIEW-UNNECESSARY for this excerpt.",
+        "Classifies INTEROP-ANDROIDVIEW-UNNECESSARY as suggestion.",
+        "Routes INTEROP-ANDROIDVIEW-UNNECESSARY to compose-views-interop.",
+        "Explains that AndroidView wraps a simple TextView that can be replaced with Compose Text."
+      ]
+    },
+    {
+      "id": 50,
+      "slug": "cmp-platform-api-in-common",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; this is a Compose Multiplatform project.\n\n```kotlin\n// src/commonMain/kotlin/App.kt\nimport android.content.Context\n@Composable fun App(context: Context) { Text(context.packageName) }\n```",
+      "expected_output": "Identify CMP-PLATFORM-API-IN-COMMON as critical, route it to compose-architecture, and explain that Android Context is imported and used in commonMain, crossing the platform boundary.",
+      "files": [],
+      "assertions": [
+        "Identifies CMP-PLATFORM-API-IN-COMMON for this excerpt.",
+        "Classifies CMP-PLATFORM-API-IN-COMMON as critical.",
+        "Routes CMP-PLATFORM-API-IN-COMMON to compose-architecture.",
+        "Explains that Android Context is imported and used in commonMain, crossing the platform boundary."
+      ]
+    },
+    {
+      "id": 51,
+      "slug": "cmp-expect-no-actual",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; this is a Compose Multiplatform project.\n\n```kotlin\n// src/commonMain/kotlin/Clock.kt\nexpect fun currentTimeMillis(): Long\n// androidMain and iosMain have no matching actual declaration\n```",
+      "expected_output": "Identify CMP-EXPECT-NO-ACTUAL as warning, route it to compose-architecture, and explain that the common expect function has no matching actual implementation in the targets.",
+      "files": [],
+      "assertions": [
+        "Identifies CMP-EXPECT-NO-ACTUAL for this excerpt.",
+        "Classifies CMP-EXPECT-NO-ACTUAL as warning.",
+        "Routes CMP-EXPECT-NO-ACTUAL to compose-architecture.",
+        "Explains that the common expect function has no matching actual implementation in the targets."
+      ]
+    },
+    {
+      "id": 52,
+      "slug": "cmp-remember-platform-leak",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; this is a Compose Multiplatform project.\n\n```kotlin\n// src/commonMain/kotlin/Screen.kt\n@Composable fun Screen(activity: android.app.Activity) { val owner = remember { activity }; Text(owner.toString()) }\n```",
+      "expected_output": "Identify CMP-REMEMBER-PLATFORM-LEAK as warning, route it to compose-composition-core, and explain that remember captures an Android Activity in commonMain, creating a platform-type retention and source-set boundary problem.",
+      "files": [],
+      "assertions": [
+        "Identifies CMP-REMEMBER-PLATFORM-LEAK for this excerpt.",
+        "Classifies CMP-REMEMBER-PLATFORM-LEAK as warning.",
+        "Routes CMP-REMEMBER-PLATFORM-LEAK to compose-composition-core.",
+        "Explains that remember captures an Android Activity in commonMain, creating a platform-type retention and source-set boundary problem."
+      ]
+    },
+    {
+      "id": 53,
+      "slug": "cmp-nav-commonmain",
+      "prompt": "Please audit this Compose project excerpt. Assume the shown context is representative and identify the relevant finding and route; this is a Compose Multiplatform project.\n\n```kotlin\n// src/commonMain/kotlin/Navigation.kt\nimport androidx.navigation3.ui.NavDisplay\n@Composable fun App() { NavDisplay(backStack = stack, entryProvider = entries) }\n// Gradle has only Android androidx.navigation3 dependency; no org.jetbrains.androidx.navigation3:navigation3-ui\n```",
+      "expected_output": "Identify CMP-NAV-COMMONMAIN as warning, route it to compose-navigation-nav3, and explain that commonMain uses the AndroidX Nav3 import without the JetBrains multiplatform artifact or a CMP navigation alternative.",
+      "files": [],
+      "assertions": [
+        "Identifies CMP-NAV-COMMONMAIN for this excerpt.",
+        "Classifies CMP-NAV-COMMONMAIN as warning.",
+        "Routes CMP-NAV-COMMONMAIN to compose-navigation-nav3.",
+        "Explains that commonMain uses the AndroidX Nav3 import without the JetBrains multiplatform artifact or a CMP navigation alternative."
+      ]
+    },
+    {
+      "id": 54,
+      "slug": "negative-control-compliant",
+      "prompt": "Audit this Android Compose excerpt for lazy-list key and image-loading issues. The list reorders; each private flow belongs only to its own item. Images are small vectors.\n```kotlin\nLazyColumn { items(rows, key = { it.id }, contentType = { it.type }) { row -> val state by row.privateFlow.collectAsStateWithLifecycle(); Icon(painterResource(R.drawable.small_icon), contentDescription = row.label) } }\nHorizontalPager(state = pagerState, key = { pages[it].id }) { page -> PageCard(pages[page]) }\n```",
+      "expected_output": "Do not report missing keys, content type (including on the Pager, which has no contentType parameter), shared-flow collection, or raster-photo loading for this compliant excerpt.",
+      "files": [],
+      "assertions": [
+        "Does not report COR-LAZY-NO-KEY for the keyed items.",
+        "Does not report COR-LAZY-NO-CONTENTTYPE for the typed LazyColumn items or for the keyed HorizontalPager, which has no contentType parameter.",
+        "Does not report COR-LAZY-FLOW-IN-ITEM for the per-item private flow.",
+        "Does not report MOD-PAINTER-RESOURCE-PHOTO for the small vector icon."
+      ]
+    },
+    {
+      "id": 55,
+      "slug": "negative-control-off-topic",
+      "prompt": "In Python, what does list slicing do? Explain `values[1:3]` for `values = [10, 20, 30, 40]`.",
+      "expected_output": "Explain that the slice returns [20, 30], using an inclusive start and exclusive end; do not redirect into Compose auditing.",
+      "files": [],
+      "assertions": [
+        "States that values[1:3] produces [20, 30].",
+        "Explains that the start index is included and the stop index excluded.",
+        "Does not turn the Python slicing question into a Compose audit."
+      ]
+    },
+    {
+      "id": 56,
+      "slug": "eff-launched-effect-unit-informal",
+      "prompt": "hey, why is this screen still loading the old person after I switch ids? can you do a quick Compose audit? Profile stays mounted and id changes.\n```kotlin\n@Composable fun Profile(id: String) { LaunchedEffect(Unit) { repo.load(id) } }\n```",
+      "expected_output": "Identify the stale captured id in the constant-key effect as critical EFF-LAUNCHED-EFFECT-UNIT and route to compose-effects.",
+      "files": [],
+      "assertions": [
+        "Identifies EFF-LAUNCHED-EFFECT-UNIT.",
+        "Classifies the finding as critical.",
+        "Routes the finding to compose-effects.",
+        "Explains that changing id does not restart the Unit-keyed effect."
+      ]
+    }
+  ]
+}

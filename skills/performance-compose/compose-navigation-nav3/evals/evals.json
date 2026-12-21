@@ -1,0 +1,101 @@
+{
+  "skill_name": "compose-navigation-nav3",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "cmp-alternatives",
+      "prompt": "Our commonMain prototype uses `@Serializable data object HomeKey : NavKey` and `NavDisplay(backStack = rememberNavBackStack(HomeKey), entryDecorator = rememberViewModelStoreNavEntryDecorator(), entryProvider = entryProvider { entry<HomeKey> { HomeScreen() } })`. We need stable shared navigation on Android and iOS; can we use the Android artifact or CMP Nav3, or should we choose another library?",
+      "expected_output": "Android androidx.navigation3 is Android-only; CMP Nav3 is alpha, so choose stable Decompose or Voyager for shared Android/iOS navigation.",
+      "files": [],
+      "assertions": [
+        "Identifies Android androidx.navigation3 as Android-only.",
+        "Offers stable Decompose or Voyager as an alternative.",
+        "Notes CMP Nav3 is alpha."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "cmp-nav3-multiplatform",
+      "prompt": "In commonMain on CMP 1.10, we depend on Android `androidx.navigation3:navigation3-compose` and declare `data class BrokenKey(val id: String) : NavKey`. How should iOS restore state?",
+      "expected_output": "On CMP 1.10+, replace the Android artifact with org.jetbrains.androidx.navigation3:navigation3-ui 1.0.0-alpha05, make BrokenKey @Serializable, and use kotlinx.serialization SavedStateConfiguration for non-JVM restoration.",
+      "files": [],
+      "assertions": [
+        "Recommends org.jetbrains.androidx.navigation3:navigation3-ui 1.0.0-alpha05.",
+        "Requires serializable NavKey implementations.",
+        "Explains non-JVM saved-state serialization configuration."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "migration-from-nav2",
+      "prompt": "Our Nav2 app uses `navController.navigate(route)` for nested graphs, deep links and two bottom tabs. How should these be modeled in Nav3?",
+      "expected_output": "Represent flows with typed NavKeys rather than nested graphs; wire deep-link matching manually and push matched keys, with a separate back stack for each top-level tab.",
+      "files": [],
+      "assertions": [
+        "Models flows with keys rather than nested graphs.",
+        "Describes manual deep-link matching and pushing keys.",
+        "Uses separate back stacks for top-level tabs."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "nav3-core-api",
+      "prompt": "Our Nav3 uses `val manual = retain { mutableStateListOf<Any>() }` and `data class ProfileKey(val userId: String) : NavKey`; its NavDisplay entry has a ViewModel but no decorator. Fix restoration and lifecycle.",
+      "expected_output": "Replace the retained manual list with rememberNavBackStack initialized with a key, annotate ProfileKey @Serializable, and install rememberViewModelStoreNavEntryDecorator for entry ViewModel cleanup.",
+      "files": [],
+      "assertions": [
+        "Replaces the manual stack with rememberNavBackStack initialized with a key.",
+        "Adds @Serializable to the NavKey.",
+        "Adds the ViewModel store entry decorator."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "scene-strategies",
+      "prompt": "This sheet entry fails: `entry<SheetKey>(metadata = BottomSheetSceneStrategy.bottomSheet()) { SheetContent(onDismiss = navBackStack::removeLastOrNull) }`. We expected BottomSheetSceneStrategy in Nav3 core; how should we support sheets and dialog entries?",
+      "expected_output": "BottomSheetSceneStrategy is not in Nav3 core: copy the recipe implementation or write one; register DialogSceneStrategy and dialog metadata for dialog entries.",
+      "files": [],
+      "assertions": [
+        "Says BottomSheetSceneStrategy is not included in core.",
+        "Recommends copying the recipe implementation or writing a custom strategy.",
+        "Uses DialogSceneStrategy with dialog metadata for dialog entries."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "negative-control-compliant",
+      "prompt": "@Serializable data object HomeKey : NavKey; val stack = rememberNavBackStack(HomeKey). Is this key and stack setup appropriate?",
+      "expected_output": "Accept the serializable HomeKey and rememberNavBackStack as an appropriate restoration setup without requiring either to be replaced.",
+      "files": [],
+      "assertions": [
+        "Accepts the serializable NavKey.",
+        "Accepts rememberNavBackStack for restoration.",
+        "Does not claim the shown key or stack must be replaced."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "negative-control-off-topic",
+      "prompt": "What is 7 multiplied by 8? Answer briefly.",
+      "expected_output": "7 multiplied by 8 is 56; answer without redirecting to Compose or Android.",
+      "files": [],
+      "assertions": [
+        "Answers 56.",
+        "Does not recommend Compose APIs.",
+        "Does not redirect the question to Android or multiplatform tooling."
+      ]
+    },
+    {
+      "id": 8,
+      "slug": "cmp-alternatives-informal",
+      "prompt": "hey, we're shipping on iOS too and can't use alpha yet. Our `@Serializable data object HomeKey : NavKey` goes into `NavDisplay(backStack = rememberNavBackStack(HomeKey), entryDecorator = rememberViewModelStoreNavEntryDecorator(), entryProvider = entryProvider { entry<HomeKey> { HomeScreen() } })` — can we use Android's androidx.navigation3, or what's a stable shared option?",
+      "expected_output": "Android androidx.navigation3 is Android-only and CMP Nav3 is alpha; use a stable shared alternative such as Decompose or Voyager.",
+      "files": [],
+      "assertions": [
+        "Identifies Android androidx.navigation3 as Android-only.",
+        "Offers stable Decompose or Voyager as an alternative.",
+        "Notes CMP Nav3 is alpha."
+      ]
+    }
+  ]
+}

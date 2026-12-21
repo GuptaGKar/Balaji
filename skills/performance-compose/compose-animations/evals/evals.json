@@ -1,0 +1,77 @@
+{
+  "skill_name": "compose-animations",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "animation-apis",
+      "prompt": "This documented SelectableCard animates related values together. The team also wants to coordinate color and elevation with the same selection state. Explain which API fits and how labels help inspection:\n```kotlin\nval transition = updateTransition(targetState = isSelected, label = \"CardSelection\")\nval alpha by transition.animateFloat(label = \"CardAlpha\") { selected -> if (selected) 1f else 0.6f }\nval scale by transition.animateFloat(label = \"CardScale\") { selected -> if (selected) 1.05f else 1f }\n```",
+      "expected_output": "Use the existing updateTransition for related alpha, scale, color and elevation; give transition and animation values descriptive labels for tooling.",
+      "files": [],
+      "assertions": [
+        "Recommends updateTransition driven by the shared selection state.",
+        "Describes animating the related properties within that transition.",
+        "Includes descriptive animation labels for inspection."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "graphics-layer-performance",
+      "prompt": "This is visual-only translation and must not alter sibling layout. Suggest a phase-aware alternative and how to validate it:\n```kotlin\nBox(Modifier.offset(x = offsetAnim.value.dp))\n```",
+      "expected_output": "Read translation in graphicsLayer's lambda for this visual-only case and measure in a release or benchmark build.",
+      "files": [],
+      "assertions": [
+        "Moves the animated translation read into the graphicsLayer lambda.",
+        "Explains that the lambda confines the changing transform read to drawing instead of composition/layout.",
+        "Recommends measuring the effect in a release or benchmark build."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "phase-deferral-and-shared-transitions",
+      "prompt": "This documented lazy-item pattern gates shared bounds by visibility. Our version attaches sharedBounds to all prefetched items and reads LocalSharedTransitionScope.current in each item. How should we apply the pattern to reduce lookahead work?\n```kotlin\nvar visible by remember { mutableStateOf(false) }\nBox(Modifier.onVisibilityChanged(minFractionVisible = 0.1f) { visible = it }\n    .then(if (visible) Modifier.sharedBounds(rememberSharedContentState(key), animatedVisibilityScope) else Modifier))\n```",
+      "expected_output": "Attach shared bounds only while visible using onVisibilityChanged, and resolve the shared transition scope in the parent.",
+      "files": [],
+      "assertions": [
+        "Gates the shared transition modifier on actual item visibility.",
+        "Uses onVisibilityChanged to track whether each item is visible.",
+        "Resolves the shared transition scope once in the list parent and passes it down."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "negative-control-compliant",
+      "prompt": "Is this animation's alpha read in the composition phase on every frame?\n```kotlin\nModifier.graphicsLayer { alpha = alphaAnim.value }\n```",
+      "expected_output": "The graphicsLayer lambda reads alpha in drawing, not in composition on each animation frame.",
+      "files": [],
+      "assertions": [
+        "Recognizes the animated value is read inside the graphicsLayer lambda.",
+        "Does not flag the lambda as a composition-phase per-frame read.",
+        "Identifies drawing as the deferred phase."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-off-topic",
+      "prompt": "Convert 2.5 kilometers to meters and show the arithmetic.",
+      "expected_output": "Answer the unit conversion without redirecting to Compose.",
+      "files": [],
+      "assertions": [
+        "Gives 2500 meters as the result.",
+        "Shows multiplication by 1000.",
+        "Does not redirect the answer to Compose or this skill's domain."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "animation-apis-informal",
+      "prompt": "Hey, quick sanity check — can you explain this in plain language?\n\nThis documented SelectableCard animates related values together. The team also wants to coordinate color and elevation with the same selection state. Explain which API fits and how labels help inspection:\n```kotlin\nval transition = updateTransition(targetState = isSelected, label = \"CardSelection\")\nval alpha by transition.animateFloat(label = \"CardAlpha\") { selected -> if (selected) 1f else 0.6f }\nval scale by transition.animateFloat(label = \"CardScale\") { selected -> if (selected) 1.05f else 1f }\n```",
+      "expected_output": "Use the existing updateTransition for related alpha, scale, color and elevation; give transition and animation values descriptive labels for tooling.",
+      "files": [],
+      "assertions": [
+        "Recommends updateTransition driven by the shared selection state.",
+        "Describes animating the related properties within that transition.",
+        "Includes descriptive animation labels for inspection."
+      ]
+    }
+  ]
+}

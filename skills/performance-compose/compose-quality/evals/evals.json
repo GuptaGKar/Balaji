@@ -1,0 +1,89 @@
+{
+  "skill_name": "compose-quality",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "accessibility-semantics",
+      "prompt": "Our swipe-only delete row has `Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.clickable { onDelete() }.size(24.dp))` and no TalkBack delete action. What accessibility changes are needed?",
+      "expected_output": "Provide a labeled custom accessibility action for delete and ensure the interactive target is at least 48dp, rather than relying on the small swipe-only icon.",
+      "files": [],
+      "assertions": [
+        "Adds a custom accessibility action for delete.",
+        "Ensures an adequate 48dp touch target.",
+        "Provides an accessible label or description for the action."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "cmp-ios-accessibility",
+      "prompt": "Our commonMain uses `Box(Modifier.testTag(\"submit_button\")) { ... }` and our XCTest calls `try app.performAccessibilityAudit()`. We need VoiceOver identifiers and automated audits on iOS 16 and 17. What is supported?",
+      "expected_output": "Compose testTag maps to the iOS accessibilityIdentifier; full semantics support is documented for iOS 16+, while performAccessibilityAudit requires iOS 17+ and Xcode 15+.",
+      "files": [],
+      "assertions": [
+        "Explains mapping testTag to iOS accessibilityIdentifier.",
+        "States full semantics support requires iOS 16+.",
+        "States performAccessibilityAudit requires iOS 17+ and Xcode 15+."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "cmp-ui-testing",
+      "prompt": "Our commonTest uses `val composeTestRule = createComposeRule()` and `Thread.sleep(3000)` before `onNodeWithTag(\"data_item\").assertIsDisplayed()`. Rewrite the shared CMP testing approach.",
+      "expected_output": "Use runComposeUiTest with the JetBrains Compose ui-test artifact in commonTest on CMP 1.5+, and replace Thread.sleep with a deterministic waitUntil condition.",
+      "files": [],
+      "assertions": [
+        "Uses runComposeUiTest with the JetBrains Compose ui-test artifact.",
+        "Uses a deterministic wait such as waitUntil instead of Thread.sleep.",
+        "Identifies CMP 1.5+ as the documented minimum."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "ui-testing",
+      "prompt": "Our Android test uses `composeTestRule.onNodeWithTag(\"delete_button\").performClick()` before trying the visible Delete label; `onNodeWithTag(\"internal\")` cannot find a merged child. How should we test this screen?",
+      "expected_output": "Prefer a visible text or content-description finder, use useUnmergedTree when inspecting a merged child, and recognize that UI tests alone do not guarantee accessibility.",
+      "files": [],
+      "assertions": [
+        "Prefers a user-facing text or content-description finder over a test tag when available.",
+        "Uses useUnmergedTree when a child is hidden in merged semantics.",
+        "Notes UI tests alone do not guarantee accessibility."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-compliant",
+      "prompt": "A button has visible text 'Save', a click action, and a 48dp touch target. Is this a reasonable accessible baseline?",
+      "expected_output": "Accept the visible Save label, click action, and 48dp target as a reasonable accessibility baseline without inventing an inherent defect.",
+      "files": [],
+      "assertions": [
+        "Accepts the visible button label as an accessible name.",
+        "Accepts the 48dp touch target.",
+        "Does not claim the described baseline is inherently inaccessible."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "negative-control-off-topic",
+      "prompt": "What is 7 multiplied by 8? Answer briefly.",
+      "expected_output": "7 multiplied by 8 is 56; answer without redirecting to Compose or Android.",
+      "files": [],
+      "assertions": [
+        "Answers 56.",
+        "Does not recommend Compose APIs.",
+        "Does not redirect the question to Android or multiplatform tooling."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "accessibility-semantics-informal",
+      "prompt": "hey, this swipe-only row has `Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.clickable { onDelete() }.size(24.dp))` and TalkBack can't delete anything. How do I make it usable?",
+      "expected_output": "Add a labeled custom TalkBack delete action and provide an interactive target of at least 48dp instead of relying on swipe alone.",
+      "files": [],
+      "assertions": [
+        "Adds a custom accessibility action for delete.",
+        "Ensures an adequate 48dp touch target.",
+        "Provides an accessible label or description for the action."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "skill_name": "compose-views-interop",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "android-view-in-compose",
+      "prompt": "Our Compose 1.4+ list uses `LazyColumn { items(items) { item -> AndroidView(factory = { ctx -> MyWidget(ctx) }, update = { it.bind(item.id) }) } }`. We omitted reuse callbacks, and recreate views when data changes. How should we structure it?",
+      "expected_output": "On Compose 1.4+, construct MyWidget in AndroidView factory, bind changing data in update, and add onReset to enable reuse in lazy items.",
+      "files": [],
+      "assertions": [
+        "Creates the View in factory and applies changing state in update.",
+        "Adds onReset to enable reusable AndroidView instances in lazy items.",
+        "Notes the documented Compose 1.4+ reuse boundary."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "compose-view-in-views",
+      "prompt": "Our Fragment has `override fun onCreateView(...): View = ComposeView(requireContext()).apply { setContent { MaterialTheme { FeatureContent() } } }`; its layout also has two ComposeViews without IDs. Fix lifecycle and restoration.",
+      "expected_output": "Set DisposeOnViewTreeLifecycleDestroyed on the Fragment ComposeView and give each ComposeView a unique Android ID for lifecycle disposal and saved-state restoration.",
+      "files": [],
+      "assertions": [
+        "Uses DisposeOnViewTreeLifecycleDestroyed for the Fragment host.",
+        "Assigns a unique Android ID to each ComposeView.",
+        "Explains lifecycle disposal and unique IDs protect lifecycle and saved state."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "custom-view-wrappers",
+      "prompt": "Our temporary chart wrapper has `AndroidView(factory = { context -> LegacyChartView(context) }, update = { chart -> chart.setData(data.points) })`; every recomposition updates it even when data.version is unchanged. Improve it.",
+      "expected_output": "Guard chart.setData by data.version, constrain chart dimensions to reduce measuring churn, and treat the AndroidView wrapper as a temporary step toward Compose.",
+      "files": [],
+      "assertions": [
+        "Guards chart updates by data version.",
+        "Uses a bounded or fixed chart size to reduce measure churn.",
+        "Treats the wrapper as temporary migration toward a Compose implementation."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "dialog-bottomsheet-hybrids",
+      "prompt": "Our `class ComposeBottomSheet : BottomSheetDialogFragment()` returns `ComposeView(requireContext()).apply { setContent { MaterialTheme { SheetContent(onDismiss = { dismiss() }) } } }`, and also launches a Compose ModalBottomSheet for the same tap. Fix it.",
+      "expected_output": "Use DisposeOnViewTreeLifecycleDestroyed for the dialog ComposeView, avoid retaining it after dismissal, and choose a single modal owner for the action.",
+      "files": [],
+      "assertions": [
+        "Uses DisposeOnViewTreeLifecycleDestroyed for the dialog-hosted ComposeView.",
+        "Avoids retaining the ComposeView after dismissal.",
+        "Chooses one modal owner for the same action."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "interop-performance-checklist",
+      "prompt": "On a hybrid Android screen the PR checklist shows `RecyclerView: setContent not called every onBind` unchecked, two inset consumers at the screen root, and debug timing. What must change before merging?",
+      "expected_output": "Install RecyclerView holder content outside repeated binds, consume insets once at the root, and compare release-build frame performance against a comparable baseline.",
+      "files": [],
+      "assertions": [
+        "Moves setContent out of repeated RecyclerView binds.",
+        "Consumes insets once at the screen root.",
+        "Measures frame performance in a release build against a comparable baseline."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "multi-activity-patterns",
+      "prompt": "Our `OldActivity : AppCompatActivity()` calls `setContentView(R.layout.old)`; our `NewFlowActivity : ComponentActivity()` calls `setContent { NewFlowRoot() }` twice independently and receives full UI state via Intent. How should we add a legacy Compose island and fix the new screen?",
+      "expected_output": "Add a ComposeView island to the XML Activity, use one themed setContent root in the new Activity, and pass lightweight IDs or arguments via Intent.",
+      "files": [],
+      "assertions": [
+        "Uses a ComposeView island in the existing XML Activity.",
+        "Uses one themed setContent root in the new Compose Activity.",
+        "Passes IDs or lightweight arguments instead of large UI state."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "recycler-view-interop",
+      "prompt": "Our adapter does `override fun onBindViewHolder(holder: H, position: Int) { (holder.itemView as ComposeView).setContent { ItemRow(items[position]) } }`. Fix scroll churn.",
+      "expected_output": "Install setContent once per ViewHolder, update observable holder state on bind, and use the pool-aware composition disposal strategy.",
+      "files": [],
+      "assertions": [
+        "Calls setContent once per ViewHolder rather than on every bind.",
+        "Updates holder state when binding new items.",
+        "Uses the pool-aware composition disposal strategy."
+      ]
+    },
+    {
+      "id": 8,
+      "slug": "single-activity-fragments",
+      "prompt": "Our `LegacyFragment` inflates `_binding = FragmentBinding.inflate(inflater, container, false)`, calls `binding.composeHost.setContent { LegacyScreenContent(viewModel) }`, and keeps `_binding` after onDestroyView. Fix lifecycle and state.",
+      "expected_output": "Use DisposeOnViewTreeLifecycleDestroyed, clear the Fragment binding in onDestroyView, and pass UI state and callbacks instead of the ViewModel to child composables.",
+      "files": [],
+      "assertions": [
+        "Uses DisposeOnViewTreeLifecycleDestroyed for the hosted composition.",
+        "Clears the binding reference in onDestroyView.",
+        "Passes UI state and callbacks to child composables rather than the ViewModel."
+      ]
+    },
+    {
+      "id": 9,
+      "slug": "view-binding-bridge",
+      "prompt": "Our `HybridFragment` uses `binding.composeRegion.setContent { MigratedRegion(viewModel = viewModel) }` but reinflates ScreenBinding during recomposition and independently mirrors `binding.legacyTitle.text` in mutableStateOf. Fix the bridge.",
+      "expected_output": "Inflate ViewBinding once per onCreateView, share a single state owner such as a ViewModel or StateFlow, and clear the binding in onDestroyView.",
+      "files": [],
+      "assertions": [
+        "Inflates ViewBinding once per onCreateView rather than in composition.",
+        "Uses a single state owner such as a ViewModel or StateFlow.",
+        "Clears the Fragment binding in onDestroyView."
+      ]
+    },
+    {
+      "id": 10,
+      "slug": "viewpager2-interop",
+      "prompt": "Our ViewPager2 holds many Compose Fragment pages offscreen; each page calls `ComposeView(requireContext()).apply { setContent { MaterialTheme { PageContent(pageIndex) } } }` again on each selection and lacks a lifecycle strategy. Reduce lifecycle and memory risks.",
+      "expected_output": "Install page content once and update its state, use DisposeOnViewTreeLifecycleDestroyed for Fragment pages, and reassess offscreenPageLimit with release memory measurements.",
+      "files": [],
+      "assertions": [
+        "Sets content once and updates page state instead of resetting content on selection.",
+        "Uses DisposeOnViewTreeLifecycleDestroyed for Fragment pages.",
+        "Reassesses offscreenPageLimit and measures memory in release."
+      ]
+    },
+    {
+      "id": 11,
+      "slug": "negative-control-compliant",
+      "prompt": "A Fragment ComposeView uses DisposeOnViewTreeLifecycleDestroyed and setContent once in onCreateView. Is this lifecycle strategy appropriate?",
+      "expected_output": "Accept DisposeOnViewTreeLifecycleDestroyed and a single setContent call as appropriate for the Fragment; do not substitute the RecyclerView pool strategy.",
+      "files": [],
+      "assertions": [
+        "Accepts the lifecycle strategy for a Fragment.",
+        "Accepts installing content once for the view.",
+        "Does not recommend the RecyclerView pool strategy for this Fragment."
+      ]
+    },
+    {
+      "id": 12,
+      "slug": "negative-control-off-topic",
+      "prompt": "What is 7 multiplied by 8? Answer briefly.",
+      "expected_output": "7 multiplied by 8 is 56; answer without redirecting to Compose or Android.",
+      "files": [],
+      "assertions": [
+        "Answers 56.",
+        "Does not recommend Compose APIs.",
+        "Does not redirect the question to Android or multiplatform tooling."
+      ]
+    },
+    {
+      "id": 13,
+      "slug": "android-view-in-compose-informal",
+      "prompt": "hey, my Compose 1.4+ `LazyColumn { items(items) { item -> AndroidView(factory = { ctx -> MyWidget(ctx) }, update = { it.bind(item.id) }) } }` keeps making views and I skipped reuse callbacks. How do I stop the churn?",
+      "expected_output": "For Compose 1.4+ lazy items, create the View in factory, bind changing data in update, and supply onReset so AndroidView instances can be reused.",
+      "files": [],
+      "assertions": [
+        "Creates the View in factory and applies changing state in update.",
+        "Adds onReset to enable reusable AndroidView instances in lazy items.",
+        "Notes the documented Compose 1.4+ reuse boundary."
+      ]
+    }
+  ]
+}

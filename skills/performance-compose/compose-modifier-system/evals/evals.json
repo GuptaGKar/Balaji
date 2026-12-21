@@ -1,0 +1,89 @@
+{
+  "skill_name": "compose-modifier-system",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "custom-modifier-nodes",
+      "prompt": "Propose the documented lightweight alternative to this simple animated modifier:\n```kotlin\nfun Modifier.fade(enable: Boolean) = composed {\n    val alpha by animateFloatAsState(if (enable) 0.5f else 1f)\n    graphicsLayer { this.alpha = alpha }\n}\n```",
+      "expected_output": "Use a composable modifier factory with the alpha read in graphicsLayer; identify a node and element as an alternative for involved modifiers.",
+      "files": [],
+      "assertions": [
+        "Replaces composed with a composable Modifier factory for this simple animated case.",
+        "Retains the animated alpha read inside the graphicsLayer lambda.",
+        "Explains that a Modifier.Node and element are an alternative for more involved custom modifiers."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "drawing-phase",
+      "prompt": "The existing content node needs a size-dependent gradient; today a decorative Canvas repeatedly allocates its Brush during redraw. Explain how the documented modifier pattern below avoids that allocation and which callback draws it:\n```kotlin\nfun Modifier.animatedGradientBackground(colors: List<Color>) = drawWithCache {\n    val brush = Brush.linearGradient(colors = colors, start = Offset.Zero, end = Offset(size.width, size.height))\n    onDrawBehind { drawRect(brush) }\n}\n```",
+      "expected_output": "Use drawWithCache on the existing node, construct the brush in the cache and render in onDrawBehind; explain cache invalidation.",
+      "files": [],
+      "assertions": [
+        "Identifies drawWithCache on the existing node as caching the expensive Brush.",
+        "Identifies onDrawBehind as the callback that renders the cached brush.",
+        "Explains the cache rebuilds when size or state read during cache construction changes."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "layout-phase",
+      "prompt": "A lazy row currently logs an impression from onGloballyPositioned every time an ancestor scrolls. It should log only after 50% visibility for 500ms. Explain how this documented pattern changes the behavior:\n```kotlin\nBox(Modifier.onVisibilityChanged(minFractionVisible = 0.5f, minDurationMs = 500L) { visible ->\n    if (visible) analytics.logImpression(itemId)\n})\n```",
+      "expected_output": "Use onVisibilityChanged with 0.5f fraction and 500L duration instead of repeated position callbacks.",
+      "files": [],
+      "assertions": [
+        "Recommends onVisibilityChanged for viewport visibility and dwell.",
+        "Specifies minFractionVisible = 0.5f and minDurationMs = 500L.",
+        "Explains that onGloballyPositioned may fire repeatedly as ancestors move."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "modifier-fundamentals",
+      "prompt": "Existing click handling disappears when padding is enabled. Fix this helper and explain modifier order:\n```kotlin\nfun Modifier.broken(enable: Boolean, all: Dp) =\n    if (enable) Modifier.padding(all) else this\n```",
+      "expected_output": "Extend the receiver with this.padding rather than starting a fresh Modifier, preserving earlier chain and order semantics.",
+      "files": [],
+      "assertions": [
+        "Changes the enabled branch to extend this with padding.",
+        "Explains starting from Modifier discards the earlier chain.",
+        "Explains that modifier order affects layout or hit target bounds."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-compliant",
+      "prompt": "Does this helper discard previous modifiers?\n```kotlin\nfun Modifier.optionalPadding(enable: Boolean, all: Dp) =\n    if (enable) this.padding(all) else this\n```",
+      "expected_output": "The helper extends its receiver with this.padding and preserves earlier modifiers.",
+      "files": [],
+      "assertions": [
+        "States that the existing modifier chain is preserved.",
+        "Identifies this.padding as extending the receiver chain.",
+        "Does not recommend replacing the receiver with a fresh Modifier."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "negative-control-off-topic",
+      "prompt": "Convert 2.5 kilometers to meters and show the arithmetic.",
+      "expected_output": "Answer the unit conversion without redirecting to Compose.",
+      "files": [],
+      "assertions": [
+        "Gives 2500 meters as the result.",
+        "Shows multiplication by 1000.",
+        "Does not redirect the answer to Compose or this skill's domain."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "custom-modifier-nodes-informal",
+      "prompt": "Hey, quick sanity check — can you explain this in plain language?\n\nPropose the documented lightweight alternative to this simple animated modifier:\n```kotlin\nfun Modifier.fade(enable: Boolean) = composed {\n    val alpha by animateFloatAsState(if (enable) 0.5f else 1f)\n    graphicsLayer { this.alpha = alpha }\n}\n```",
+      "expected_output": "Use a composable modifier factory with the alpha read in graphicsLayer; identify a node and element as an alternative for involved modifiers.",
+      "files": [],
+      "assertions": [
+        "Replaces composed with a composable Modifier factory for this simple animated case.",
+        "Retains the animated alpha read inside the graphicsLayer lambda.",
+        "Explains that a Modifier.Node and element are an alternative for more involved custom modifiers."
+      ]
+    }
+  ]
+}

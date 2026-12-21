@@ -1,0 +1,89 @@
+{
+  "skill_name": "compose-architecture",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "clean-architecture-layers",
+      "prompt": "This Android child takes a ViewModel instead of state and callbacks. The screen needs to bookmark a course via the repository. Show a testable Screen/Content split and explain data flow:\n```kotlin\n@Composable fun CourseCard(viewModel: CoursesViewModel) { /* render course */ }\n```",
+      "expected_output": "Keep repository and business work in presentation/domain; Screen passes state and event callbacks to ViewModel-free content.",
+      "files": [],
+      "assertions": [
+        "Moves repository or business work out of the composable into presentation/domain layers.",
+        "Keeps the content component driven by state and callbacks rather than a ViewModel.",
+        "Explains state flowing down and user events flowing up."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "cmp-architecture-boundary",
+      "prompt": "This commonMain project uses lifecycle-runtime-compose 2.7 and imports Hilt directly. Based on the collection boundary, what should change and when can lifecycle collection be used in commonMain?\n```kotlin\n// commonMain\nval uiState by viewModel.uiState.collectAsStateWithLifecycle()\n```",
+      "expected_output": "For commonMain below 2.8 use collectAsState or an expect/actual shim; use lifecycle-aware collection from 2.8 and move Hilt to Android or use multiplatform DI.",
+      "files": [],
+      "assertions": [
+        "States collectAsStateWithLifecycle requires lifecycle-runtime-compose 2.8 or later in commonMain.",
+        "Offers collectAsState or an expect/actual lifecycle-aware shim for the older version.",
+        "Moves Hilt out of commonMain or proposes a multiplatform injection alternative."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "conventions",
+      "prompt": "Callers say their modifier does nothing. Correct this component's parameter order and modifier placement:\n```kotlin\n@Composable\nfun Badge(modifier: Modifier = Modifier, count: Int, icon: (@Composable () -> Unit)? = null) {\n    Surface { Text(\"$count\") }\n}\n```",
+      "expected_output": "Put required count before modifier, optional icon after it, and apply modifier at the Surface root.",
+      "files": [],
+      "assertions": [
+        "Moves required count before the optional modifier parameter.",
+        "Applies the caller-supplied modifier to the outermost Surface.",
+        "Keeps optional icon after modifier in the parameter order."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "mvvm-patterns",
+      "prompt": "This Android production screen exposes mutable state and collects without lifecycle awareness. How should state be exposed and collected?\n```kotlin\nclass CoursesViewModel : ViewModel() {\n    val uiState = MutableStateFlow(CoursesUiState())\n}\n@Composable fun CoursesScreen(viewModel: CoursesViewModel) {\n    val uiState by viewModel.uiState.collectAsState()\n}\n```",
+      "expected_output": "Expose read-only StateFlow backed by private MutableStateFlow; collect with collectAsStateWithLifecycle on Android.",
+      "files": [],
+      "assertions": [
+        "Keeps MutableStateFlow private and exposes read-only StateFlow.",
+        "Uses collectAsStateWithLifecycle for the Android production screen.",
+        "Explains lifecycle-aware collection stops when the screen is not in the active lifecycle state."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "negative-control-compliant",
+      "prompt": "Is this Android Screen/Content separation wrong?\n```kotlin\n@Composable fun CoursesScreen(viewModel: CoursesViewModel, onOpenCourse: (String) -> Unit) {\n    val uiState by viewModel.uiState.collectAsStateWithLifecycle()\n    CoursesScreenContent(state = uiState, onAction = viewModel::onAction, onCourseClick = onOpenCourse)\n}\n```",
+      "expected_output": "The Android Screen collects lifecycle-aware state and sends state and callbacks to content without passing a ViewModel.",
+      "files": [],
+      "assertions": [
+        "Recognizes the screen/content separation as appropriate.",
+        "Does not demand passing the ViewModel into content.",
+        "Recognizes lifecycle-aware Android collection as appropriate."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "negative-control-off-topic",
+      "prompt": "Convert 2.5 kilometers to meters and show the arithmetic.",
+      "expected_output": "Answer the unit conversion without redirecting to Compose.",
+      "files": [],
+      "assertions": [
+        "Gives 2500 meters as the result.",
+        "Shows multiplication by 1000.",
+        "Does not redirect the answer to Compose or this skill's domain."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "clean-architecture-layers-informal",
+      "prompt": "Hey, quick sanity check — can you explain this in plain language?\n\nThis Android child takes a ViewModel instead of state and callbacks. The screen needs to bookmark a course via the repository. Show a testable Screen/Content split and explain data flow:\n```kotlin\n@Composable fun CourseCard(viewModel: CoursesViewModel) { /* render course */ }\n```",
+      "expected_output": "Keep repository and business work in presentation/domain; Screen passes state and event callbacks to ViewModel-free content.",
+      "files": [],
+      "assertions": [
+        "Moves repository or business work out of the composable into presentation/domain layers.",
+        "Keeps the content component driven by state and callbacks rather than a ViewModel.",
+        "Explains state flowing down and user events flowing up."
+      ]
+    }
+  ]
+}

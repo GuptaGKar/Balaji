@@ -1,0 +1,113 @@
+{
+  "skill_name": "compose-composition-core",
+  "evals": [
+    {
+      "id": 1,
+      "slug": "component-identity",
+      "prompt": "Inserting at the top moves checkmarks to another todo. Review this code and fix its identity and state ownership:\n```kotlin\nLazyColumn {\n    items(todos) { todo ->\n        var done by remember { mutableStateOf(false) }\n        TodoRow(todo, done, onDoneChange = { done = it })\n    }\n}\n```",
+      "expected_output": "Add a stable unique lazy item key and hoist meaningful done state; explain index identity.",
+      "files": [],
+      "assertions": [
+        "Identifies index-based item identity as the cause of checkmarks moving.",
+        "Adds the lazy items key parameter using a stable unique todo ID.",
+        "Recommends hoisting meaningful done state rather than relying only on item-local state."
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "derived-state",
+      "prompt": "The snapshot password changes, but threshold is a plain parameter. Why does a changed threshold leave this stale, and how would you fix it?\n```kotlin\nval enabled by remember { derivedStateOf { password.length > threshold } }\n```",
+      "expected_output": "Key remember by the plain threshold while observing password snapshot state inside derivedStateOf.",
+      "files": [],
+      "assertions": [
+        "Identifies the captured non-snapshot threshold as stale.",
+        "Keys remember by threshold while leaving the snapshot read inside derivedStateOf.",
+        "Explains that derivedStateOf observes snapshot reads rather than ordinary parameter changes."
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "lazy-layouts",
+      "prompt": "On Android these heterogeneous rows have stable unique String ids and visual types. Inserts reorder them and scrolling reuses slots poorly. Fix the items call:\n```kotlin\nLazyColumn { items(itemList) { item -> ItemRow(item) } }\n```",
+      "expected_output": "Add stable Bundle-compatible id keys and a visual contentType for reuse.",
+      "files": [],
+      "assertions": [
+        "Adds key = { it.id } to the lazy items call.",
+        "Adds contentType = { it.type } to improve compatible slot reuse for heterogeneous rows.",
+        "Explains that stable unique Bundle-compatible keys preserve logical item identity across inserts."
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "snapshot-state-and-recomposition",
+      "prompt": "This transient counter resets on recomposition. Fix its state lifetime while keeping the click behavior:\n```kotlin\n@Composable fun Counter() {\n    var count by mutableStateOf(0)\n    Button(onClick = { count++ }) { Text(\"$count\") }\n}\n```",
+      "expected_output": "Remember the mutable counter state and retain the event-handler increment; distinguish recomposition from process death.",
+      "files": [],
+      "assertions": [
+        "Wraps the counter state creation in remember.",
+        "Keeps the increment in the button click handler rather than in the composable body.",
+        "Explains that remember retains the state instance across recompositions, not process death."
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "stability-and-skipping",
+      "prompt": "Under Kotlin 2.0.20 strong skipping, the same list instance is reused. A reviewer wants ImmutableList and annotations on every model for speed. Assess the documented shape without assuming a measured bottleneck:\n```kotlin\ndata class FeedState(val feedId: String, val items: List<FeedItem>)\n@Composable fun FeedScreen(state: FeedState) {\n    FeedHeader(feedId = state.feedId)\n    FeedList(items = state.items)\n}\n```",
+      "expected_output": "Explain reference comparison for the unchanged standard List, structural equality costs, and reject blanket conversion.",
+      "files": [],
+      "assertions": [
+        "Explains unchanged unstable List instances are compared by reference under strong skipping.",
+        "Identifies structural equality on immutable collections as potentially linear in collection size.",
+        "Rejects blanket replacement or annotation without a measured need."
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "state-optimizations",
+      "prompt": "No earlier code reads path. Is this a backwards write, and what is simpler?\n```kotlin\nvar path by remember { mutableStateOf(Path()) }\npath = viewModel.getPath()\nDraw(path)\n```",
+      "expected_output": "Use a plain local or phase-local read; distinguish redundant wrapping from a read-before-write backwards write.",
+      "files": [],
+      "assertions": [
+        "Identifies the remembered mutable state as redundant when immediately overwritten.",
+        "Suggests a plain local value or reading in the needed drawing phase.",
+        "Does not call this a backwards write when the write precedes every state read."
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "negative-control-compliant",
+      "prompt": "Does this ordinary fixed, three-label Column need LazyColumn key and contentType?\n```kotlin\nColumn { labels.forEach { label -> Text(label) } }\n```",
+      "expected_output": "The fixed Column is not a lazy container; no lazy key or contentType is required.",
+      "files": [],
+      "assertions": [
+        "States lazy-container key and contentType requirements do not apply to this Column.",
+        "Does not require converting the fixed small Column into a lazy container.",
+        "Explains these are ordinary non-virtualized children."
+      ]
+    },
+    {
+      "id": 8,
+      "slug": "negative-control-off-topic",
+      "prompt": "Convert 2.5 kilometers to meters and show the arithmetic.",
+      "expected_output": "Answer the unit conversion without redirecting to Compose.",
+      "files": [],
+      "assertions": [
+        "Gives 2500 meters as the result.",
+        "Shows multiplication by 1000.",
+        "Does not redirect the answer to Compose or this skill's domain."
+      ]
+    },
+    {
+      "id": 9,
+      "slug": "component-identity-informal",
+      "prompt": "Hey, quick sanity check — can you explain this in plain language?\n\nInserting at the top moves checkmarks to another todo. Review this code and fix its identity and state ownership:\n```kotlin\nLazyColumn {\n    items(todos) { todo ->\n        var done by remember { mutableStateOf(false) }\n        TodoRow(todo, done, onDoneChange = { done = it })\n    }\n}\n```",
+      "expected_output": "Add a stable unique lazy item key and hoist meaningful done state; explain index identity.",
+      "files": [],
+      "assertions": [
+        "Identifies index-based item identity as the cause of checkmarks moving.",
+        "Adds the lazy items key parameter using a stable unique todo ID.",
+        "Recommends hoisting meaningful done state rather than relying only on item-local state."
+      ]
+    }
+  ]
+}
