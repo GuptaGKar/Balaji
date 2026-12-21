@@ -3652,3 +3652,36 @@ Open: the owner answered "yes" to limiting by account only or also by phone numb
 A customer website (TEJISE) and website-only products were built locally and then deleted at the
 owner's request. Nothing was deployed, committed or applied to the live database. Customers order in
 the Android app only.
+
+## Search by other names — 2026-12-21 (owner request)
+
+"Chini" must find Sugar and "chawal ka atta" must find Rice Flour.
+
+- **Two managed sources** (`20261222000001`): `search_synonyms`, lists of words for the same thing
+  that apply to every product, and `products.other_names` for a name that fits one product only.
+  Both are edited in Admin > Catalogue (the "Search names" tab and the "Other names" field).
+- **Same thing, not similar thing.** The starting list of 104 was written against the live catalogue.
+  "Shakkar" is a separate product here (jaggery powder), so it is not listed with sugar.
+- **App:** `get_search_words()` is loaded beside the catalogue and is optional; if it fails, search
+  works on product names as before. Longest listed phrase first, "ka/ki/ke" ignored, Hindi typing
+  supported (combining vowel signs used to be cut off). Another name must match the start of a word,
+  so "tel" (oil) does not list "foil".
+- **Ranking:** whole words lead ("haldi" gives turmeric before Haldiram). Near spellings are tried
+  only for words that are in no list and no product name, so "soup" no longer lists soaps.
+- The old built-in aliases remain only as a fallback for a database without a list.
+- Used by catalogue search, the shopping list, adding items to an order, and counter billing (POS,
+  whole words). The staff app's stock and price screens still match product names only.
+- **Measured on the 357 live products:** of the listed names that have something to find, the old
+  search found 218 of 379 and the new one 375.
+
+### Automatic other names — 2026-12-21 (owner request)
+
+- The word lists cannot know brands, so `auto_name_rules` (`20261222000002`) says "a product whose
+  name has *harpic* is also called *toilet cleaner*". Rules are one-way: searching "harpic" does not
+  list every cleaner. 84 rules were written and checked against the live catalogue.
+- The admin fills the "Other names" box from the rules while a new product's name is typed, and
+  stops once someone edits it. Existing products are filled with one button or row by row; names
+  typed by hand are never overwritten. What is saved is the ordinary `products.other_names`.
+- An other name scores below a whole word of a real name, so "chips" leads with Uncle Chips and not
+  with Kurkure, which is only also called that.
+- Rules are fixed lists, not AI. A brand nobody has added a rule for gets no automatic name.
