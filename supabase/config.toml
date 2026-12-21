@@ -55,6 +55,19 @@ enable_confirmations = false
 enable_signup = true
 enable_confirmations = true
 
+# Local-only fixed OTPs for device QA (no SMS provider is reachable locally).
+[auth.sms.test_otp]
+"919000000001" = "205826"
+"919000000002" = "123456"
+
+# Dummy provider so phone sign-in is enabled locally; the test OTPs above short-
+# circuit the send for the QA numbers.
+[auth.sms.twilio]
+enabled = true
+account_sid = "AC00000000000000000000000000000000"
+message_service_sid = "MG00000000000000000000000000000000"
+auth_token = "local-only-dummy-provider"
+
 [auth.rate_limit]
 sms_sent = 30
 

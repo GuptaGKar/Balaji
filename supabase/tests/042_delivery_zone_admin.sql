@@ -12,6 +12,8 @@ CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
 
 SELECT plan(22);
+-- Self-contained: areas left in the database by manual testing would show up in the coverage feed.
+DELETE FROM public.service_areas;
 
 -- The fixture helper is inlined rather than pulled in with `\ir`, because `\ir` is a psql
 -- meta-command: it works under `supabase test db` but fails with a syntax error in the

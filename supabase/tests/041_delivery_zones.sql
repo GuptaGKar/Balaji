@@ -268,8 +268,9 @@ SELECT is(
   ARRAY['amount_to_free_delivery','below_charge_threshold','coupon_applied','coupon_code',
         'coupon_error','delivery_fee_paise','discount_paise','fee_rule_note','free_item_error',
         'free_item_options','free_item_selected_id','free_item_selection_required',
-        'grand_total_paise','item_subtotal_paise','lines','tax_paise']::text[],
-  'Z-34 quote_cart returns exactly the 16 keys the clients already parse, no more and no fewer');
+        'grand_total_paise','item_subtotal_paise','lines','mrp_savings_paise','saved_paise',
+        'tax_paise']::text[],
+  'Z-34 quote_cart returns exactly its 18 documented keys, no more and no fewer');
 
 -- ─── Role-scoped checks, run last because they switch LOCAL ROLE ─────────────
 SET LOCAL ROLE anon;

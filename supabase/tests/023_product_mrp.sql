@@ -63,7 +63,7 @@ SELECT lives_ok(
 -- Negative price validation
 SELECT throws_ok(
   $sql$SELECT public.update_product_price('11111111-1111-1111-1111-111111111111', -100, 10000)$sql$,
-  'Selling price cannot be negative.',
+  'Selling price must be greater than zero.',
   'rejects negative selling price'
 );
 

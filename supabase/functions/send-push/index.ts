@@ -79,14 +79,16 @@ async function sendOne(
           android: {
             priority: "HIGH",
             notification: {
-              // Restock alerts keep their own channel; every other customer push stays
+              // Restock alerts and store announcements keep their own channels; every other customer push stays
               // on order updates, and staff pushes stay on new orders.
               channel_id:
                 row.audience === "staff"
                   ? "orders"
                   : row.data?.channel === "stock_alerts"
                     ? "stock_alerts"
-                    : "order_status",
+                    : row.data?.channel === "announcements"
+                      ? "announcements"
+                      : "order_status",
             },
           },
         },
