@@ -1,5 +1,7 @@
 package com.balaji.provision.domain.model
 
+import java.text.Normalizer
+
 /**
  * Catalogue search shared by the search field, the shopping list and the "request an item"
  * copy.
@@ -13,10 +15,46 @@ package com.balaji.provision.domain.model
  * while the network is offline. It never changes a price or a stock decision; those stay
  * server-side.
  */
+/**
+ * Other names for products, managed in the admin site.
+ *
+ * [groups] are words that mean the same thing for every product ("sugar", "chini", "चीनी");
+ * [byProduct] holds extra names for one product. Search only: never a price or stock decision.
+ */
+data class SearchWords(
+    val groups: List<List<String>> = emptyList(),
+    val byProduct: Map<String, List<String>> = emptyMap()
+) {
+    /** Each listed name, split into words without fillers, with the names it can stand for. */
+    internal val phrases: Map<List<String>, List<List<String>>> by lazy {
+        val found = HashMap<List<String>, MutableList<List<String>>>()
+        groups.forEach { group ->
+            val names = group.map(ProductSearch::meaningfulTokens).filter { it.isNotEmpty() }.distinct()
+            names.forEach { name -> found.getOrPut(name) { mutableListOf() } += names - setOf(name) }
+        }
+        found
+    }
+
+    internal val longestPhrase: Int by lazy { phrases.keys.maxOfOrNull { it.size } ?: 0 }
+
+    companion object {
+        val None = SearchWords()
+    }
+}
+
 object ProductSearch {
 
     /** The minimum token score that counts as a real name match. */
     const val NAME_MATCH_SCORE = 60
+
+    /** A name that starts a word of the product name. Other names must reach this to count. */
+    private const val WORD_START_SCORE = 80
+
+    /**
+     * The most one of a product's other names can score: under a whole word of a real name, so
+     * "chips" leads with Uncle Chips and not with Kurkure, which is only also called that.
+     */
+    private const val OTHER_NAME_LIMIT = 88
 
     /** Category and pack-label matches, kept below a name match. */
     const val CATEGORY_MATCH_SCORE = 40
@@ -28,17 +66,22 @@ object ProductSearch {
     fun search(
         products: List<Product>,
         categories: List<Category>,
-        query: String
+        query: String,
+        words: SearchWords = SearchWords.None
     ): List<Product> {
-        val tokens = tokens(query)
+        val tokens = meaningfulTokens(query)
         if (tokens.isEmpty()) return products
 
         val phrase = normalize(query)
-        val scored = products.mapNotNull { product ->
-            val scores = tokens.map { token -> tokenScore(product, categories, token) }
+        val entries = products.map { Entry(it, words.byProduct[it.id].orEmpty()) }
+        val segments = segments(tokens, words, entries)
+        val scored = entries.mapNotNull { entry ->
+            val product = entry.product
+            val scores = segments.map { segment -> segmentScore(entry, categories, segment) }
             if (scores.any { it <= 0 }) return@mapNotNull null
             var total = scores.sum()
-            if (phrase.isNotEmpty() && normalize(product.name).contains(phrase)) total += 25
+            // The query as typed, on word boundaries: "haldi" is not a phrase inside "Haldiram".
+            if (phrase.isNotEmpty() && " ${entry.plainName} ".contains(" $phrase ")) total += 25
             product to total
         }
         if (scored.isEmpty()) return emptyList()
@@ -60,50 +103,181 @@ object ProductSearch {
     fun bestMatch(
         products: List<Product>,
         categories: List<Category>,
-        itemText: String
-    ): Product? = search(products, categories, itemText).firstOrNull()
+        itemText: String,
+        words: SearchWords = SearchWords.None
+    ): Product? = search(products, categories, itemText, words).firstOrNull()
 
     /** Splits a query the way a customer thinks of words: spaces and punctuation. */
     fun tokens(query: String): List<String> =
-        query.trim()
-            .lowercase()
-            .split(Regex("[^\\p{L}\\p{N}.]+"))
+        // NFC: the same Hindi letter can be typed as one character or as two. Combining marks
+        // are part of a word; without \p{M} "चीनी" was cut into single consonants.
+        Normalizer.normalize(query.trim().lowercase(), Normalizer.Form.NFC)
+            .split(Regex("[^\\p{L}\\p{M}\\p{N}.]+"))
             .map { it.trim('.') }
             .filter { it.isNotEmpty() }
             .distinct()
 
-    private fun tokenScore(product: Product, categories: List<Category>, token: String): Int {
-        val terms = termsFor(token)
-        val name = product.name.lowercase()
-        val compactName = compact(name)
-        val words = name.split(' ', '-', '|', '(', ')', ',', '/', '.')
+    /** [tokens] without "ka", "ki", "ke": they join words and say nothing about the product. */
+    internal fun meaningfulTokens(query: String): List<String> {
+        val all = tokens(query)
+        return all.filterNot { it in FILLERS }.ifEmpty { all }
+    }
 
+    private val FILLERS = setOf("ka", "ki", "ke", "का", "की", "के")
+
+    /** A product with its name already cut up, so one search does that work once per product. */
+    private class Entry(val product: Product, otherNames: List<String>) {
+        val name: String = composed(product.name)
+        val words: List<String> = nameWords(name)
+        val compactName: String = compact(name)
+        val plainName: String by lazy { normalize(product.name) }
+        private val ownName = Name(name)
+        private val otherNames: List<Name> = otherNames.map { Name(composed(it)) }
+
+        fun isNamed(start: String): Boolean =
+            words.any { it.startsWith(start) } ||
+                otherNames.any { n -> n.words.any { it.startsWith(start) } }
+
+        /** How well [word] fits this product's name, or any of its other names. */
+        fun nameScore(word: String): Int = maxOf(
+            nameScore(ownName, word),
+            minOf(otherNames.maxOfOrNull { nameScore(it, word) } ?: 0, OTHER_NAME_LIMIT)
+        )
+        val packLabel: String = product.packLabel.lowercase()
+        val compactPack: String = compact(packLabel)
+        val sku: String = product.sku.lowercase()
+        val description: String = product.description?.lowercase().orEmpty()
+    }
+
+    private class Name(val text: String) {
+        val words: List<String> = nameWords(text)
+    }
+
+    /** One typed word: what else it can match, and whether a near spelling may count. */
+    private class Token(
+        val text: String,
+        val terms: Set<String>,
+        val allowsTypos: Boolean,
+        val others: List<List<String>>
+    )
+
+    /** A run of typed words, and the other names the whole run can stand for. */
+    private class Segment(val tokens: List<Token>, val others: List<List<String>>)
+
+    /**
+     * Cuts the query at the longest names the store knows, so "chawal ka atta 1kg" becomes
+     * "rice flour" + "1kg" and not "rice" + "flour" + "1kg".
+     *
+     * A near spelling is tried only for a word nobody recognises: not in the store's list and
+     * not in any product's name. So "colget" still finds Colgate, while "soup" no longer
+     * brings up every soap.
+     */
+    private fun segments(
+        tokens: List<String>,
+        words: SearchWords,
+        entries: List<Entry>
+    ): List<Segment> {
+        val prepared = tokens.map { token ->
+            val listed = words.phrases[listOf(token)]
+            val recognised = listed != null ||
+                entries.any { it.isNamed(token) }
+            Token(
+                text = token,
+                terms = termsFor(token, words),
+                allowsTypos = !recognised,
+                others = listed ?: if (recognised) emptyList() else misspelt(token, words)
+            )
+        }
+        val result = mutableListOf<Segment>()
+        var start = 0
+        while (start < tokens.size) {
+            val longest = minOf(words.longestPhrase, tokens.size - start)
+            val length = (longest downTo 2).firstOrNull { size ->
+                tokens.subList(start, start + size) in words.phrases
+            } ?: 1
+            val run = tokens.subList(start, start + length)
+            result += Segment(
+                tokens = prepared.subList(start, start + length),
+                others = if (length > 1) words.phrases[run].orEmpty() else emptyList()
+            )
+            start += length
+        }
+        return result
+    }
+
+    /** The listed names a misspelt word was probably meant to be. */
+    private fun misspelt(token: String, words: SearchWords): List<List<String>> {
+        if (token.length < 4 || token.any(Char::isDigit)) return emptyList()
+        val budget = fuzzyBudget(token)
+        return words.phrases.entries
+            .filter { (name, _) ->
+                name.size == 1 && name[0].length >= 4 &&
+                    boundedEditDistance(name[0], token, budget) <= budget
+            }
+            .flatMap { (name, others) -> listOf(name) + others }
+            .distinct()
+    }
+
+    /**
+     * The typed words as they are, or any other name for them, whichever fits better. Another
+     * name counts only where it starts a word of the product's name, so "til" (sesame) does not
+     * bring up "Vanilla", and it scores just under the typed word so exact names lead.
+     */
+    private fun segmentScore(entry: Entry, categories: List<Category>, segment: Segment): Int {
+        val typed = segment.tokens.map { token ->
+            maxOf(tokenScore(entry, categories, token), otherNameScore(entry, token.others))
+        }
+        val typedTotal = if (typed.any { it <= 0 }) 0 else typed.sum()
+        return maxOf(typedTotal, otherNameScore(entry, segment.others) * segment.tokens.size)
+    }
+
+    private fun otherNameScore(entry: Entry, others: List<List<String>>): Int =
+        others.maxOfOrNull { other ->
+            val weakest = other.minOf { word -> entry.nameScore(word) }
+            if (weakest >= WORD_START_SCORE) weakest - 5 else 0
+        } ?: 0
+
+    /**
+     * How well a word fits a name. A whole word beats the start of a longer one, so "haldi"
+     * leads with turmeric rather than Haldiram and "dal" with lentils rather than Dalda.
+     */
+    private fun nameScore(name: Name, word: String): Int = when {
+        name.text == word -> 120
+        name.words.firstOrNull() == word -> 100
+        word in name.words -> 90
+        name.text.startsWith(word) -> 84
+        name.words.any { it.startsWith(word) } -> WORD_START_SCORE
+        else -> 0
+    }
+
+    /** One spelling for letters that can be typed in two ways. */
+    private fun composed(value: String): String =
+        Normalizer.normalize(value.trim().lowercase(), Normalizer.Form.NFC)
+
+    private fun nameWords(name: String): List<String> =
+        name.split(' ', '-', '|', '(', ')', ',', '/', '.').filter { it.isNotEmpty() }
+
+    private fun tokenScore(entry: Entry, categories: List<Category>, token: Token): Int {
         var best = 0
-        for (term in terms) {
+        for (term in token.terms) {
             val compactTerm = compact(term)
+            val named = entry.nameScore(term)
             val score = when {
-                name == term -> 120
-                name.startsWith(term) -> 100
-                words.any { it.startsWith(term) } -> 80
-                term.length >= 2 && name.contains(term) -> NAME_MATCH_SCORE
-                compactTerm.length >= 3 && compactName.contains(compactTerm) -> 55
+                named > 0 -> named
+                term.length >= 2 && entry.name.contains(term) -> NAME_MATCH_SCORE
+                compactTerm.length >= 3 && entry.compactName.contains(compactTerm) -> 55
                 // Typo tolerance: "Colget" -> Colgate, "exel" -> Excel, "Aashirvad" ->
-                // Aashirvaad. One edit for short words, two from six characters up - "colget"
-                // is two edits from "colgate" (a dropped letter plus the shifted pair), and
-                // two edits on a word that long still cannot reach an unrelated word. Scored
-                // just under a real substring match, so a correct spelling always outranks a
-                // fuzzy one.
-                term.length >= 4 && words.any { word ->
+                // Aashirvaad. One edit for short words, two from six characters up. Scored just
+                // under a real substring match, so a correct spelling always outranks it.
+                token.allowsTypos && term.length >= 4 && entry.words.any { word ->
                     word.length >= 3 && boundedEditDistance(word, term, fuzzyBudget(term)) <=
                         fuzzyBudget(term)
                 } -> 50
                 term.length >= 2 &&
-                    (product.packLabel.lowercase().contains(term) ||
-                        (compactTerm.length >= 2 &&
-                            compact(product.packLabel.lowercase()).contains(compactTerm)) ||
-                        product.sku.lowercase().contains(term) ||
-                        product.variantsMatch(term)) -> 20
-                term.length >= 3 && product.description?.lowercase()?.contains(term) == true -> 10
+                    (entry.packLabel.contains(term) ||
+                        (compactTerm.length >= 2 && entry.compactPack.contains(compactTerm)) ||
+                        entry.sku.contains(term)) -> 20
+                term.length >= 3 && entry.description.contains(term) -> 10
                 else -> 0
             }
             best = maxOf(best, score)
@@ -113,7 +287,8 @@ object ProductSearch {
         // "dairy" should list the dairy aisle, but "milk" must not match every dairy
         // product through the alias and turn "amul milk" into "every Amul item".
         if (best == 0 && categories.any { category ->
-                isInCategory(product, category.id) && categoryMatches(category, setOf(token))
+                isInCategory(entry.product, category.id) &&
+                    categoryMatches(category, setOf(token.text))
             }
         ) {
             best = CATEGORY_MATCH_SCORE
@@ -157,9 +332,11 @@ object ProductSearch {
         return prev[b.length]
     }
 
-    private fun termsFor(token: String): Set<String> = buildSet {
+    private fun termsFor(token: String, words: SearchWords): Set<String> = buildSet {
         add(token)
-        SEARCH_ALIASES[token]?.let { addAll(it) }
+        // The built-in list is a fallback for a store without its own. It widens "milk" to
+        // "dairy", which also means Mother Dairy biscuits; the store's list is exact.
+        if (words.groups.isEmpty()) SEARCH_ALIASES[token]?.let { addAll(it) }
         addAll(unitEquivalents(token))
     }
 
@@ -205,10 +382,14 @@ object ProductSearch {
     }
 
     private fun normalize(value: String): String =
-        value.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        composed(value).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
 
     private fun compact(value: String): String =
-        value.filter { it.isLetterOrDigit() }
+        // Vowel signs are marks, not letters; dropping them would make चना and चीनी look alike.
+        value.filter { it.isLetterOrDigit() || Character.getType(it).toByte() in VOWEL_SIGNS }
+
+    private val VOWEL_SIGNS =
+        setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK)
 
     /**
      * Everyday words customers type that are not in product names. Values are matched

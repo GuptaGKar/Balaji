@@ -68,7 +68,8 @@ object ShoppingListMatcher {
     fun match(
         lines: List<ShoppingListLine>,
         products: List<Product>,
-        categories: List<Category>
+        categories: List<Category>,
+        words: SearchWords = SearchWords.None
     ): List<ShoppingListMatch> = lines.map { line ->
         if (line.item.isBlank()) {
             return@map ShoppingListMatch(
@@ -78,7 +79,7 @@ object ShoppingListMatcher {
             )
         }
 
-        val candidates = ProductSearch.search(products, categories, line.item)
+        val candidates = ProductSearch.search(products, categories, line.item, words)
         if (candidates.isEmpty()) {
             return@map ShoppingListMatch(
                 line = line,

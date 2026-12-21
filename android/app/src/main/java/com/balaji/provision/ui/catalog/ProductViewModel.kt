@@ -11,11 +11,13 @@ import com.balaji.provision.domain.model.Category
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.ProductSearch
 import com.balaji.provision.domain.model.ProductVariantGroup
+import com.balaji.provision.domain.model.SearchWords
 import com.balaji.provision.domain.model.isInCategory
 import com.balaji.provision.domain.model.toVariantGroups
 import com.balaji.provision.domain.model.variantsMatch
 import com.balaji.provision.data.network.ProductResponse
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -75,6 +77,7 @@ class ProductViewModel @Inject constructor(
         // A tab switch and an explicit retry can arrive together. Keep a single
         // in-flight fetch instead of duplicating the two catalogue requests.
         if (loadJob?.isActive == true) return
+        loadSearchWords()
         loadJob = viewModelScope.launch {
             // A refresh always reports progress, cached content or not: the screens decide what
             // to show for it (skeleton only while there is nothing on screen yet - each caller
@@ -115,6 +118,27 @@ class ProductViewModel @Inject constructor(
                 filterProducts()
                 _isLoading.value = false
             }
+        }
+    }
+
+    /**
+     * Other names for products, fetched beside the catalogue and never in its way: a slow or
+     * missing list (a database without migration 20261222000001) only means plain-name search.
+     */
+    private fun loadSearchWords() {
+        viewModelScope.launch {
+            val anonKey = BuildConfig.SUPABASE_ANON_KEY
+            val body = try {
+                api.getSearchWords(apiKey = anonKey, auth = "Bearer $anonKey")
+                    .takeIf { it.isSuccessful }?.body()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@launch
+            catalogRepository.searchWords =
+                SearchWords(groups = body.groups, byProduct = body.products)
+            if (_searchQuery.value.isNotBlank()) filterProducts()
         }
     }
 
@@ -206,7 +230,9 @@ class ProductViewModel @Inject constructor(
 
         // Multi-word search: every word must match, so "amul milk" and "milk amul" both find
         // the same packs and "amul atta" finds nothing instead of every Amul product.
-        filtered = ProductSearch.search(filtered, _categories.value, query)
+        filtered = ProductSearch.search(
+            filtered, _categories.value, query, catalogRepository.searchWords
+        )
 
         _products.value = filtered
         _variantGroups.value = filtered.toVariantGroups()

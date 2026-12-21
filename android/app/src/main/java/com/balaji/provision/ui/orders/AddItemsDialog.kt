@@ -42,7 +42,8 @@ internal fun AddItemsDialog(
     state: OrderEditState,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
-    onAdd: (String) -> Unit
+    onAdd: (String) -> Unit,
+    searchProductIds: (String) -> List<String>
 ) {
     var query by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
@@ -108,10 +109,22 @@ internal fun AddItemsDialog(
                         TextButton(onClick = onRetry) { Text("Retry loading products") }
                     }
                     else -> {
-                        val filtered = state.catalogue.filter { product ->
-                            product.id !in state.quantities &&
-                                (query.isBlank() ||
-                                    product.name.contains(query.trim(), ignoreCase = true))
+                        val filtered = remember(state.catalogue, state.quantities, query) {
+                            val addable = state.catalogue.filter { it.id !in state.quantities }
+                            if (query.isBlank()) {
+                                addable
+                            } else {
+                                // The shop's own search, then a plain name match for a product
+                                // the shop list has not loaded yet.
+                                val ranked = searchProductIds(query)
+                                    .withIndex().associate { (index, id) -> id to index }
+                                addable
+                                    .filter {
+                                        it.id in ranked ||
+                                            it.name.contains(query.trim(), ignoreCase = true)
+                                    }
+                                    .sortedBy { ranked[it.id] ?: Int.MAX_VALUE }
+                            }
                         }
                         if (filtered.isEmpty()) {
                             Text(

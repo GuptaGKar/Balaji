@@ -2,6 +2,7 @@ package com.balaji.provision.data.repository
 
 import com.balaji.provision.domain.model.Category
 import com.balaji.provision.domain.model.Product
+import com.balaji.provision.domain.model.SearchWords
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,13 @@ class CatalogRepository @Inject constructor() {
         }
 
     var liveCategories: List<Category> = emptyList()
+        set(value) {
+            field = value
+            _catalogueVersion.value += 1
+        }
+
+    /** Other names for products. Kept from the last good load, so a failed refresh loses nothing. */
+    var searchWords: SearchWords = SearchWords.None
         set(value) {
             field = value
             _catalogueVersion.value += 1

@@ -204,6 +204,7 @@ fun ModifyOrderScreen(
             state = editing,
             onDismiss = { showAddItems = false },
             onRetry = { viewModel.loadEditCatalogue() },
+            searchProductIds = viewModel::searchProductIds,
             onAdd = { productId ->
                 viewModel.addEditItem(productId)
                 showAddItems = false

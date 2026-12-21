@@ -227,11 +227,12 @@ class ShoppingListViewModel @Inject constructor(
     private fun recomputeMatches() {
         val products = catalogRepository.liveProducts
         val categories = catalogRepository.liveCategories
+        val words = catalogRepository.searchWords
         val lines = _state.value.lines
         val matches = if (products.isEmpty()) {
             emptyList()
         } else {
-            ShoppingListMatcher.match(lines, products, categories)
+            ShoppingListMatcher.match(lines, products, categories, words)
         }
         _state.update {
             it.copy(

@@ -37,6 +37,15 @@ interface SupabaseApi {
         @Query("order") order: String = "sort_order.asc"
     ): Response<List<CategoryResponse>>
     
+    /** Other names customers search by. Optional: search still works on names without it. */
+    @POST("rest/v1/rpc/get_search_words")
+    suspend fun getSearchWords(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: Map<String, String> = emptyMap()
+    ): Response<SearchWordsResponse>
+
     // Cart & Checkout RPCs
     @POST("rest/v1/rpc/quote_cart")
     suspend fun quoteCart(
@@ -633,6 +642,13 @@ interface SupabaseApi {
         @Header("Prefer") prefer: String = "return=minimal"
     ): Response<Unit>
 }
+
+@Serializable
+data class SearchWordsResponse(
+    val groups: List<List<String>> = emptyList(),
+    /** Product id to its own other names; products without any are left out. */
+    val products: Map<String, List<String>> = emptyMap()
+)
 
 @Serializable
 data class FavouriteProductResponse(

@@ -9,6 +9,8 @@ import com.balaji.provision.data.network.CartItemRequest
 import com.balaji.provision.data.network.ModifyOrderItemsRequest
 import com.balaji.provision.data.network.ProductResponse
 import com.balaji.provision.data.network.SupabaseApi
+import com.balaji.provision.data.repository.CatalogRepository
+import com.balaji.provision.domain.model.ProductSearch
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.domain.model.formatWeightGrams
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,8 +36,17 @@ sealed interface CancelOrderResult {
 @HiltViewModel
 class OrdersViewModel @Inject constructor(
     private val api: SupabaseApi,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val catalogRepository: CatalogRepository = CatalogRepository()
 ) : ViewModel() {
+
+    /** Ids the shop's search finds for [query], best first, so an order is added to by any name. */
+    fun searchProductIds(query: String): List<String> = ProductSearch.search(
+        catalogRepository.liveProducts,
+        catalogRepository.liveCategories,
+        query,
+        catalogRepository.searchWords
+    ).map { it.id }
 
     private val _orders = MutableStateFlow<List<OrderView>>(emptyList())
     val orders: StateFlow<List<OrderView>> = _orders.asStateFlow()
