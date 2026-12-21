@@ -3032,3 +3032,623 @@ is above whatever is published). `send-push` is still undeployed, so restock ale
 without being delivered. The banner artwork still contains "Minimum Order ₹250". Two catalogue
 products share the name "Cadbury 5 Star Softer Bar". The working tree that produced this bundle
 is **still uncommitted** — 15 files, including the version bump itself.
+
+## 2026-12-14 — Barcode label printing (D-BARCODE)
+
+**Owner decisions.** Barcode Labels lives inside the staff app's existing **Stock** tab (a
+full-screen module opened from a card), not a sixth tab. Persistent barcodes are stored in a
+nullable unique `products.barcode` column; `products` is already one row per sellable SKU, so
+each variant/pack keeps its own barcode without a second catalogue. Two printer profiles ship
+because the Atpos E58 command set could not be verified without the unit: **ESC/POS raster**
+(default) and **TSPL bitmap**, selectable in printer settings.
+
+**Barcode format.** Internal values are 12 numeric digits from
+`public.label_barcode_seq`, starting at `200000000001` with a `2` prefix and a
+`299999999999` maximum. They are encoded as Code 128 subset C (six digit pairs) for a short,
+reliable symbol. Existing imported barcodes are kept, never overwritten. Assignment is
+idempotent: `ensure_product_barcodes(uuid[])` returns the barcode a product already has and only
+allocates for products with none. The unique partial index `idx_products_barcode_unique`
+enforces uniqueness. Printing never regenerates or changes a barcode.
+
+**Server rules.** Barcode assignment, `start_label_print_job` and `finish_label_print_job` are
+`SECURITY DEFINER` functions with `SET search_path = ''` that re-check
+`public.current_role() IN ('staff','manager')`. RLS allows staff/manager SELECT on
+`label_print_jobs` / `label_print_job_items`; direct writes stay closed. Print jobs store the
+printer name/address, protocol, and an item snapshot (name, variant, barcode, price, MRP,
+copies). They never touch `stock_qty`, `inventory_movements`, orders or sales. Completion is
+rejected unless `printed_count = label_count`; a partial run is stored as `failed` with the
+real count so the UI can retry the remainder.
+
+**Protocols and hardware.** ESC/POS uses `GS v 0` raster plus `GS FF` label feed. TSPL uses
+`SIZE`/`GAP`/`DIRECTION`/`DENSITY`/`SPEED`/`CLS`/`BITMAP`/`PRINT`. Both are byte-tested in
+JVM unit tests, but **neither has been tested on an Atpos E58 or any physical printer**: no
+printer is connected in this environment. The first device test must confirm which profile the
+E58 accepts, the label-gap feed, X/Y alignment, density behaviour and that the printed Code 128
+scans. Until then the UI says the profile is unverified rather than claiming support.
+
+**Android permissions.** The staff source sets add `BLUETOOTH`/`BLUETOOTH_ADMIN` (maxSdk 30),
+`BLUETOOTH_SCAN` with `neverForLocation`, and `BLUETOOTH_CONNECT`, plus a non-required
+`android.hardware.bluetooth` feature. The staff build still never requests device location:
+pre-Android-12 discovery can return no nearby devices without location, but already-paired
+printers still connect and print. Printing uses classic Bluetooth SPP (RFCOMM) only; BLE-only
+printers are not claimed to work.
+
+**Scan verification.** The app cannot use a camera (the codebase has no scanner
+dependency and adding one would not verify a thermal print anyway). Instead the
+preview card has a **Scan check** dialog: the shop's Bluetooth scanner types into a
+field like a keyboard, and the digits are compared with the stored barcode. It reports
+matched/mismatch and never assumes a scan occurred. Operator steps and the hardware
+checklist live in `docs/BARCODE_LABELS.md`.
+
+**Verification run.** The migration was applied to the **local** Supabase stack
+(Postgres 17.11) with `supabase migration up --local`, and
+`supabase test db --local supabase/tests/056_barcode_label_printing.sql` passed
+**18/18**. A full local pgTAP run executed 760 tests across 56 files with three unrelated
+files failing: 023 (the test expects an older `update_product_price` error string), 040
+(a `like()` overload parse error plus media-cleanup expectations) and 042 (coverage
+geometry fixtures). None of those touch barcode printing, but they were not re-run
+against a pre-migration database, so they are reported as pre-existing/unrelated rather
+than proven so. The migration has **not** been applied to the production project and no
+production credentials were used.
+
+**Device QA (2026-12-14).** The module was exercised on a Galaxy A34
+(`SM-A346E`) with a side-by-side debug copy (`com.balaji.provision.staff.qa`, release
+upload key) pointed at the local Supabase stack through `adb reverse`; the installed
+release staff app was not replaced. Using the debug-only **Demo printer** and
+**Make the next label fail** hooks, the run covered: selection with per-product
+quantities, preview toggles, ESC/POS and TSPL paths, a test label that created no job,
+completed 5/5 and 2/2 batches, a terminal write failure stored as `failed` 0/2 with the
+real error, reconnect + **Retry remaining** updating the same job to `completed` 2/2,
+the failed history row with **Reprint 2 labels** (a new completed job), Scan check
+matched/mismatch, and Bluetooth permission denial. Server checks after the run showed
+the expected `label_print_jobs` / `label_print_job_items` rows and **no**
+`inventory_movements` or orders. The demo path proves app logic, RLS/RPC integration
+and job accounting; it does not prove radio, feed, alignment or label media.
+
+**Not run / open risks.** No physical printer, label stock or scanner was available, so
+protocol selection, gap calibration, alignment, density and real scan reliability remain
+unverified; the reconnect-on-sleep path was exercised only against the mock. The UI run
+used a debug build, not a release-signed Play artifact. The Atpos E58 profile choice
+stays an operator decision until a test label is printed on the unit.
+
+## 2026-12-17 — Coupons, referrals, scratch cards and pre-acceptance order edits
+
+**Coupon ownership and discovery (migration `20261217000001`).** `coupons` gained
+`owner_user_id` (null = public promotional code) and `source`
+(`manual`, `referral_referrer`, `referral_referee`, `scratch_card`). Personal reward coupons
+are created only through the internal `SECURITY DEFINER` helper `issue_personal_coupon`
+(not executable by clients) with `usage_limit = 1`, `owner_user_id` set and an expiry. An
+owner check is enforced in `quote_cart`, `place_order`, `list_available_coupons` and
+`modify_order_items`: a personal coupon only works for its owning customer (or for the
+order's own customer when staff/manager preview an edit). `list_available_coupons` returns
+the coupons visible to the signed-in customer with eligibility, reason and free-item
+options. Percent-off coupons below **20%** are flagged `show_as_rupees = true` and return
+`display_amount_paise` computed server-side (actual/quote discount when eligible, otherwise
+a basket preview capped by `max_discount_paise`); the Android basket and profile reward
+lists render that amount as rupees off instead of a percentage. Blank coupon input now
+idempotently clears; a rejected coupon is cleared from basket state; only the applied
+coupon is sent in the order payload; clearing the cart also clears coupon/gift state.
+
+**Referrals (migrations `20261217000002`, `20261217000005`, `20261217000007`).** Every
+customer has a share code created on first summary load. A customer may enter one code only
+before their first delivered order; self-referral, invalid codes and double entry are
+rejected. After the referee's first delivered order, **both** sides receive a personal
+single-use coupon via the reward ledger; `UNIQUE (user_id, role)` in `referral_rewards`
+caps each user at one share reward and one welcome reward (max 2). Codes/tables are
+RLS-protected (customers see their own rows; staff/manager can read; only a manager can
+update settings). PROVISIONAL defaults, configurable in the web dashboard: enabled,
+10% off both sides, ₹100 cap (10000 paise), min basket ₹0, 30-day coupon expiry. Migration
+`20261217000005` adds the default ₹100 cap after the initial table creation omitted it;
+`20261217000007` adds reward `min_order_paise` and `max_discount_paise` to
+`get_my_referral_summary` so sub-20% rewards render as "Up to ₹X off".
+
+**Scratch cards (migration `20261217000003`).** A customer earns one scratch card on every
+Nth delivered order (exactly-once per order via `scratch_cards.order_id UNIQUE`). Revealing
+a card picks one active reward from the manager-managed pool by weighted random
+(`weight`), issues it as a personal single-use coupon through `issue_personal_coupon`, and
+stores reward/coupon ids on the card; reveal is idempotent. PROVISIONAL defaults:
+enabled, N = 5 delivered orders, 30-day reward expiry, one seeded reward ("10% off
+coupon", percent off 10, max cap ₹100, weight 1). RLS: staff+manager may read settings,
+reward pool and issued cards; only a manager may update settings or create/edit/delete
+rewards and toggle them active. Android Profile exposes progress, scratch/reveal, coupon
+code and reward details; web `/scratch-cards` is read-only for staff and editable for
+managers.
+
+**Modify order before acceptance (migrations `20261217000004`, `20261217000006`).** The
+owning customer or staff/manager may change quantities/items while the order is
+`pending_review`. Editing is refused if an `ISSUED` bill exists or the payment status is
+not `unpaid`/`failed` / a payment is pending or completed. Delivery address and customer
+note are not editable. `modify_order_items` re-quotes server-side through `quote_cart`
+(client prices/totals are never accepted), validates the same product/stock rules as
+placement, and records stock deltas via the existing `order_placed` / `item_removed`
+movements so later cancellation still restores exactly the current active items. An invalid
+coupon or free-item gift no longer fails the edit: it is dropped and returned in `warning`.
+`p_coupon_code IS NULL` preserves the order's current coupon and `''` removes it;
+`p_free_item_product_id` defaults to preserving the existing gift. Migration
+`20261217000006` temporarily releases the order's own coupon use before re-quoting so a
+retained single-use reward coupon is not rejected against itself, restores it when kept or
+after an error, and enforces that a personal coupon belongs to the order's customer. The
+Android order-tracking screen and web `/orders` modal both offer item editing only under
+these rules; neither sends coupon/free-item fields, letting the server preserve or drop
+them, and both surface the returned warning.
+
+**Web admin dashboard synchronization.** New pages `/referrals` and `/scratch-cards` use
+the server role wrapper pattern (`canManage` from `profiles.role = manager`) to hide write
+controls from staff while RLS remains the real gate. `/coupons` now shows source badges
+(referral referrer/welcome, scratch card), a "Personal · single-use" badge and the owning
+customer for personal coupons. `/orders` now loads item `product_id`, `is_free_item`,
+`price_basis_qty_snapshot`, order `discount_paise`/`coupon_code`/`tax_paise`, and adds the
+pending-review item editor (quantity +/- with per-product step/min/max/stock caps, remove,
+search-and-add active products, optional reason, server warning/error display, refresh of
+items/totals after save). Navigation adds Referrals and Scratch Cards links.
+
+**Open privacy gap (logged, not silently fixed).** `delete_my_account` anonymises the
+customer profile rather than deleting rows tied to the profile id, so the new
+customer-linked tables (`referral_codes`, `referral_redemptions`, `referral_rewards`,
+`scratch_cards`, and personally owned `coupons`) are not deleted or anonymised by account
+deletion. A follow-up privacy migration should decide whether to delete/anonymise these
+rows on account deletion; this is recorded as a remaining risk and was not added here to
+avoid changing account-deletion semantics without review.
+
+**Deferred features.** Barcode label printing and the Swipe feature are explicitly set
+aside for later per owner instruction on 2026-12-17. Existing barcode files/tests were not
+modified by this work; no label/Swipe changes were made.
+
+**Verification (2026-12-17, local environment).**
+- Local Supabase migrations applied through `20261217000007`
+  (`supabase migration up --local`); production was not touched.
+- Targeted pgTAP: `057_coupon_ownership_and_discovery` 23/23,
+  `058_referrals` 33/33, `059_scratch_cards` 35/35,
+  `060_modify_order_items` 47/47. Full local pgTAP (`supabase test db --local`):
+  60 files / 898 tests, result FAIL only in the previously known unrelated files:
+  `023_product_mrp.sql` (1 assertion), `040_account_deletion_privacy.sql` (3 assertions
+  plus the `like(text, unknown, unknown)` parse error) and
+  `042_delivery_zone_admin.sql` (2 assertions, local pincode areas without boundary).
+  All five files from this work (`056`–`060`, including untouched barcode test 056)
+  passed.
+- Android `:app:testCustomerDebugUnitTest`: **524 tests, 0 failures, 0 errors, 0 skipped**
+  (includes new `RewardsRepositoryTest`, `RewardsViewModelTest`, `OrdersViewModelTest`
+  and existing Cart tests).
+- Web: `npm run format:check` passed; `npm run type-check` passed; `npm run lint` passed
+  with 0 errors and 3 pre-existing `react-hooks/exhaustive-deps` warnings in
+  `inventory`, `reports` and `service-areas/DeliveryZonesPanel`; `npm test` 51/51 passed;
+  `scripts/check_guards.sh` passed; `npm run build` passed with `/referrals` and
+  `/scratch-cards` routes generated.
+- Not run at that point: physical-device Android QA and authenticated browser QA of the new
+  pages (both completed the next day, see the 2026-12-18 entry), and production deployment.
+  Online payments remain disabled as before.
+
+## 2026-12-18 — Device and browser QA of coupons, referrals, scratch cards and order edits
+
+**Bug found on device and fixed.** The first device run showed the Profile scratch-card section
+failing with "Could not reach the store" while the referral card rendered fine. Logcat showed a
+`JsonDecodingException: Unexpected symbol 'n' in numeric literal at path
+$.cards[0].coupon_times_used`: `get_my_scratch_cards` returns every reward/coupon field as an
+explicit JSON `null` for an unrevealed card, and kotlinx.serialization does **not** apply a
+property default when the key is present with `null`. The same latent bug existed for
+`ReferralRewardResponse` when a reward's coupon row was deleted (`ON DELETE SET NULL`).
+Fixed by making the affected DTO numerics nullable (`ScratchCardResponse`, `ScratchMyCardResponse`,
+`ReferralRewardResponse`) and defaulting to `0` in `RewardsRepository` mapping; two regression
+tests added (`an unrevealed card with null reward and coupon fields still parses`,
+`a referral reward whose coupon row was deleted still parses`).
+
+**Setup used (local only).** Customer debug APK rebuilt with
+`-PSUPABASE_URL=http://127.0.0.1:54321` and the local anon key, installed over the existing
+debug-signed build on the Galaxy A34 (`SM-A346E`, wireless pairing) with
+`adb reverse tcp:54321 tcp:54321`. `supabase/config.toml` gained two local-dev-only blocks:
+`[auth.sms.test_otp]` (919000000001:205826, 919000000002:123456) and a dummy
+`[auth.sms.twilio]` provider so phone sign-in is enabled under the current CLI — without the
+twilio block the restarted GoTrue came up with `GOTRUE_EXTERNAL_PHONE_ENABLED=false`. Neither
+block is used outside the local stack. Synthetic local data added for the run: coupons
+`TESTPCT10`/`TESTFLAT50`/`TESTFREE`/`LULUPERSONAL`, four `QASCRATCH-*` delivered orders, a
+referee account on 919000000002, an in-zone address for it, and a boundary polygon on the local
+122001 service area (the polygon gate in `20261201000001` otherwise rejects every order).
+
+**Android device flows verified end-to-end against the local stack:**
+- Sign-in with test OTP for both an existing account (Lulu, 919000000001) and a fresh account.
+- Profile → Refer & earn: share code `BPS9T5YEF`, counts, and the "enter a code only before your
+  first delivered order" gate for a customer who has already received a delivery.
+- Scratch cards: progress "Delivered orders: 8 · Next card in 2", one card ready, reveal showed
+  "You won: 10% off coupon / Up to ₹100.00 off / Coupon code: SCR-HUUF9P / Expires 17 Jan 2027";
+  the issued coupon then appeared in the basket list with a Personal badge.
+- Available-coupon list: personal badges, `TESTFLAT50` ₹50.00 off, `TESTFREE` free delivery, and
+  both percent-off-10 coupons (`TESTPCT10`, `SCR-HUUF9P`) displayed as **₹12.00 off** — the
+  below-20%-shown-as-rupees rule.
+- Apply coupon (bill: You Save −₹50, total recalculated) then **remove** it and place the order
+  anyway — removal did not block checkout.
+- Place order `BPS-261217-5636` (COD, pending_review).
+- Modify order before acceptance: quantity 1 → 2 packs (totals ₹150 → ₹270), then Add items via
+  the search dialog (Assam CTC Tea, subtotal ₹320, delivery fee ₹0 past the threshold); each save
+  returned `modify_order_items` 200 and persisted (DB `32000|0|32000`).
+- Referral entry on the fresh account: applied `BPS9T5YEF` → pending redemption in DB; after the
+  referee's first order `BPS-261217-8398` was delivered, the ledger issued **exactly two**
+  rewards — `WEL-F88F5R` (referee) and `REF-6PKEFP` (referrer), both percent 10, cap ₹100,
+  `usage_limit 1`, owned, sources `referral_referee`/`referral_referrer` — and the redemption
+  moved to `rewarded`. Referee UI showed "Welcome referral reward / Up to ₹100.00 off /
+  Coupon code: WEL-F88F5R", the welcome coupon appeared in the basket list and applied
+  (−₹12.00); after re-login as Lulu the referrer side showed "Friends joined: 1 · Rewards
+  earned: 1 / Shared referral reward / Up to ₹100.00 off / Coupon code: REF-6PKEFP".
+  `get_my_referral_summary` for Lulu also reported `referrer_reward_issued=true`.
+
+**Web admin browser QA (headless Brave over CDP, loopback-only request blocking).** 12/12 checks
+passed with 0 JS exceptions and 0 external requests: `/referrals` renders for a manager and
+saves settings (expiry 30 → 31 persisted); `/scratch-cards` renders settings, reward pool and
+issued cards and toggles a reward off/on; `/coupons` shows 4 Personal · single-use badges, 2
+Scratch card badges, 2 Referral badges and owner lines; `/orders` modal shows the itemised
+totals, the `pending_review` editor opens with quantity steppers and the inline add-items search,
+stepper 6 → 7 packs and Save updated the UI to ₹920.00 which matched the DB (`92000|92000`);
+staff sees read-only banners and no write controls on both new pages. Screenshots were written
+to `/tmp/opencode/web-qa/` (untracked QA artefacts).
+
+**Verification status after the fix.** Full `:app:testCustomerDebugUnitTest` re-run with
+`--rerun-tasks`: **526 tests, 0 failures, 0 errors, 0 skipped** (64 files), including the two
+new null-parsing regression tests. One earlier full-suite run had a single flake in the untouched
+`AuthRepositoryTest` ("password login maps rider login id to synthetic email", coroutine not
+completing within 10s) that passes in isolation (21/21) and passed in the `--rerun-tasks` run.
+
+**Not run / open risks.** Production was not touched; the installed device app is a debug build
+pointed at loopback via `adb reverse` (dropping the reverse rule leaves it unable to reach a
+backend). Web QA covered the four changed pages only, not every admin screen. Pre-existing pgTAP
+failures (023, 040, 042) are unchanged. The account-deletion privacy gap logged on 2026-12-17 is
+still open. Barcode labels and Swipe remain untouched/deferred.
+
+
+## Customer UI/UX refinement pass — 2026-12-18
+
+Scope: presentation and interaction only (master UI/UX prompt). No navigation route, RPC, RLS
+policy, price, stock or order logic changed. Decisions taken where the prompt allowed latitude:
+
+- **Ink-spread theme switch** (`ui/theme/ThemeTransition.kt`): the reveal circle is painted in the
+  *target* theme's `background` and the theme flips only when the circle has covered the screen —
+  switching first would paint the circle the same colour as the page. A second toggle during a
+  transition applies immediately instead of queueing behind the animation. The switch is the only
+  trigger; startup applies the saved theme with no reveal (per prompt §15.3).
+- **Nav pill**: unselected tabs now show icon only (label space reserved, alpha 0) with the
+  selected label fading in/out over `Motion.NavSlide`; unselected icon tint moved to
+  `onSurfaceVariant` (4.35:1, passes the 3:1 floor for graphics — measured on the A34, see
+  BUG-012 history). Capsule stays slot-width rather than content-width: a content-width capsule
+  around "Categories" overlaps neighbouring tabs on a 360 dp phone (the defect recorded when the
+  icon-beside-label layout was tried and reverted).
+- **Skeletons are static, no shimmer.** A shimmer that survives a failed request reads as "still
+  loading"; skeletons hand off to the error state or real cards instead. Grid skeletons render in
+  the identical grid container (columns/spacing/padding) so rows land in the same cells.
+- **Rubber-band overscroll = the platform default.** No overscroll configuration is overridden
+  anywhere, so Compose's built-in stretch (Android 12+) / glow applies to every list, rail and
+  the swipe deck. No custom physics engine was added, per prompt §11's own instruction.
+- **Order-success checkmark** (`ui/components/SuccessCheckMark.kt`) plays only from
+  `OrderPlacedDialog`, which renders solely after `PlaceOrderResult.Success` — the store's
+  confirmation, never a tap. `Motion.Success = 500 ms` added to the motion tokens.
+- **Cart removal is two-phase**: row collapses (~300 ms) → line leaves the cart → 5 s Undo bar.
+  Undo restores the captured `(productId, qtyBase)`; if the line is still present when Undo is
+  pressed (removal failed) the undo only clears state, never duplicating a line. One removal at a
+  time; a screen change mid-collapse finishes the removal rather than stranding an invisible line.
+- **Product-request URL** is carried in the `note` column as `Product link: <url>` — the schema
+  has no `external_url` column and a migration was judged not worth it while staff have no
+  workflow for the field; the note is capped so the combined text always fits the 500-char CHECK.
+  A dedicated column is the proposed minimal backend addition if staff ever need to filter on it.
+- **Request photos** upload to the existing `order-images` bucket under `<uid>/request/…`
+  (the bucket's owner-insert policy and the RPC's `p_photo_path LIKE uid || '/%'` check both
+  require the uid prefix). Client validates JPG/PNG/WebP and 5 MB *before* upload; a failed upload
+  fails the submission with its own message rather than sending the request without the picture.
+  No service-role key, no new bucket, no migration.
+- **Product-search typo tolerance** (`ProductSearch.boundedEditDistance`): edit budget 1 for
+  4–5 character query words, 2 from 6 up (`Colget`→Colgate is 2 edits). Scored 50 — below any
+  real substring match, above category matches — over the in-memory catalogue only; never used
+  for pricing, stock or availability. Pinned by 4 new tests.
+- **Product details entrance** replaces a shared-element navigation transition (prompt §9.3's
+  allowed equivalent): image grows from card scale at the top edge, content rises/fades, purchase
+  bar lifts — one 350 ms staged sequence per navigation entry, zeroed under reduce-motion.
+  Navigation routes, back stack and scroll restoration untouched.
+- **Splash** shortened 1100 → 900 ms (300 ms under reduce-motion) with a staged entrance
+  (basket scale/fade → wordmark → tagline); it still overlays the live app, so startup work is
+  never gated on it.
+
+Verification for this pass: `compileCustomerDebugKotlin` clean; `testCustomerDebugUnitTest` and
+`testStaffDebugUnitTest` BUILD SUCCESSFUL (includes 9 new tests: ProductSearch fuzzy ×4,
+ThemeTransition ×3, composeNote ×5 — 5 of those in one class); lint re-run recorded in the
+report. Device verification (ink reveal, pill label fade, splash timing, cart undo feel) **not
+run** — no device attached in this session.
+
+### Post-screenshot UI polish (same day)
+
+A second presentation-only pass fixed defects found in the device screenshots:
+- `LocalContentColor` seeded from `onBackground` in `BalajiTheme` (unstyled loading/error text
+  was black-on-dark); loading screens wrapped in a theme Surface with explicit text colours.
+- Home search expanded bar: leading back arrow collapses, single trailing clear X (the clear X
+  and close X previously appeared side by side); collapsed search icon uses brand colour +
+  elevation. No-match suggestions now show a clear message plus "See all results" and
+  "Request it" (existing requests route).
+- Narrow-card price style steps down earlier (7 glyphs → 14 sp, 8 → 13, 9+ → 12) so "₹120.00"
+  is not clipped beside ADD.
+- Category tiles reserve a two-line label; "More" uses the same card frame/artwork circle.
+- `ProductThumb` no-image placeholder is a size-scaled brand medallion; details hero uses a
+  soft vertical wash.
+- Banner subtitle allows two lines; dark-theme `liquidGlass` uses softer rim stops
+  (`Modifier.composed` reads theme luminance, keeping lint's ComposableModifierFactory check
+  clean); product coach-mark copy matches the purchase bar for single- and multi-pack items.
+Verification: both flavor compiles clean; `testCustomerDebugUnitTest` and
+`testStaffDebugUnitTest` 537/537 with 0 failures/errors/skipped each; `lintCustomerDebug`
+9 errors / 76 warnings / 4 hints (identical to baseline, all 9 errors in pre-existing
+Bluetooth printer files, none in changed lines); `assembleCustomerDebug` BUILD SUCCESSFUL
+(local-stack rebuild with `-PSUPABASE_URL=http://127.0.0.1:54321`).
+
+On-device pass (same day, after `adb kill-server/start-server` rediscovered the A34 via mDNS):
+installed the real customer package `com.balaji.provision` (not `com.balaji.provision.staff.qa`)
+over `adb reverse tcp:54321`, exercised Home search expand/clear/suggestions, product details,
+cart removal/undo, and light/dark theme switching. Three device-only defects were found and
+fixed in the same pass:
+- Removing the last cart line dropped into the empty state with no Undo bar (the bar only
+  existed in the non-empty branch). Added `CartUndoSlot` above the nav pill in the empty state;
+  verified Undo restores whole-wheat atta ×1.
+- `Surface(shadowElevation)` on the search pill produced a grey wash over the expanded field and
+  a scalloped shadow on the collapsed circle; removed the shadow, re-verified clean.
+- Home banner subtitle/arrow used theme-dependent colours on its fixed cream card, making the
+  subtitle invisible and the arrow washed out in dark mode; fixed to fixed dark ink and brand
+  orange, re-verified in dark screenshots.
+Final test/lint re-run after these fixes gave the same 537/537 and 9/76/4 counts; logcat showed
+no FATAL/AndroidRuntime exceptions.
+
+## 2026-12-19 — Agent skills installed; skills-applied UI polish pass
+
+**Skills (project-level).** 53 skill files copied into `skills/` (real files, no links) and
+registered via a new `opencode.json` (`{"skills": ["./skills"]}`); AGENTS.md rule 19 added.
+Sources: `ui-ux-pro-max` (TPN-Labs), `mobile-design` (ulugbekeshnazarov409), `material-3`
+(hamen), 10× `performance-compose` (santimattius), 35× `android-testing` (skydoves), and the
+official Android CLI skills (`jetpack-compose-performance`, `android-cli`, `adaptive`,
+`edge-to-edge`, `testing-setup`) installed through `android skills add --project`. No
+pre-existing skill overwritten, no unknown scripts run; official ones stay updatable with
+`android skills update`. Design guidance loaded from `ui-ux-pro-max` / `mobile-design` /
+`material-3` before editing.
+
+**What the audit found.** Most of the checklist already existed (sticky bars, cart undo,
+idempotency, TalkBack, skeletons). The real gaps fixed, all UI-only:
+
+- 200 ms search debounce (`SEARCH_DEBOUNCE_MS`) in `ProductViewModel` and `HomeSearchSection`.
+- Unit-equivalent search matching (`1000g` ↔ `1 kg`, exact number+unit tokens only) in
+  `ProductSearch.unitEquivalents()`.
+- Request form gained optional **Brand** and **Pack size** fields; `product_requests` has no
+  such columns, so both are composed into `note` following the existing URL precedent
+  (`composeNote`) — no schema change, no invented backend behavior.
+- Coil 2.5.0 `ImageLoader` in `BalajiApplication` (`Coil.setImageLoader`; Coil 3's factory API
+  doesn't exist on this version): 200 ms crossfade, 20 % memory cache, 64 MB disk.
+- Reduced motion now disables the Home offer pager auto-rotation.
+- Swipe deck got a second back card (scale 0.90, +20 dp, alpha 0.30) for stack depth —
+  presentation only, hidden behind the live card at rest.
+- Filled-cart branch's inline undo `AnimatedVisibility` replaced by the shared `CartUndoSlot`
+  already used by the empty branch; dead `ProductCardSkeleton` removed.
+
+**Deliberately not done.** True shared-element transition (card → detail) is impossible on
+Compose 1.5.4 — `SharedTransitionLayout` shipped in 1.6; verified by inspecting the
+`animation-android` 1.5.4 artifact rather than assumed. Kept the existing staged entrance;
+a Compose 1.6+ upgrade for this effect is a proposed follow-up, not taken unilaterally.
+
+**Verification.** 545/545 customer and 545/545 staff unit tests pass (8 new tests: 4
+`composeNote` brand/pack, 4 unit-search). Lint 9/76/4 — identical to the pre-existing
+Bluetooth baseline. `assembleCustomerDebug` succeeds. On the Galaxy A34 (real
+`com.balaji.provision`, synthetic data, `adb reverse` to the local stack): unit search,
+request-form fields, swipe-deck depth and the full remove → Undo → exact-restore cycle were
+all exercised and screenshot (`70-`…`92-`); no FATAL/AndroidRuntime in logcat; cart cleared
+afterwards. One apparent undo failure was a test artifact — `uiautomator dump` froze the UI past
+the 5 s window; the clean retest passed.
+
+**Finding logged for the owner (not fixed — server scope).** `quote_cart` renders
+`display_qty = "100 kg"` for a 100 g weighted line: 5 seed products store lowercase
+`quantity_type = 'weighted'` while the SQL compares `= 'WEIGHTED'` (the enum contains both
+cases), so the packed branch `qty_base || ' ' || unit_label` runs. Reproduced directly against
+the local DB; prices are unaffected (₹6.00 for 100 g is correct). Fixing needs a new migration
+normalising the enum values (or `upper()`-safe comparisons) — outside this UI-only pass.
+
+## 2026-12-19 — Focused customer-app update: search header, nav pill, coupons, referral entry, order actions, two-stage ink theme
+
+**Scope.** The 9-point focused update from the UI brief plus the supplementary ink-transition /
+system-theme instructions. UI-first; zero backend changes (see referral decision below). All
+changes uncommitted on `feat/swipe-to-shop`. Skills loaded and applied while implementing:
+`ui-ux-pro-max`, `material-3`, `mobile-design`, `jetpack-compose-performance`,
+`compose-animations`, `compose-effects`, `compose-modifier-system` (per-file mapping in
+`UI_UPDATE_2026-12-19_STATUS.md` §1).
+
+**Decisions taken:**
+
+- **Referral one-code rule: no migration added.** The spec asked for backend enforcement; the
+  live local DB already has `referral_redemptions.referee_id UNIQUE` + `no_self` CHECK and the
+  live `enter_referral_code` catches `unique_violation`, so adding a migration would have been
+  redundant. Verified against the running stack, not from memory (AGENTS rule 13).
+- **Referral eligible-branch device check → documented limitation (user decision).** Neither QA
+  number has a fixed test OTP *and* eligible state (0001 has a delivered order; 0002 also already
+  redeemed), so the "Enter referral code" input + Apply visual was not captured on a live screen.
+  Server-side `can_enter_code=true` for a fresh customer is pgTAP-verified (058 R58-05 passing);
+  the client branch is a thin render of that server flag. Creating a fresh account would have
+  required restarting the local Supabase stack or temporarily mutating QA data — declined.
+- **Two-stage ink = old-theme cover + expanding even-odd circular hole.** `drawWithCache` +
+  `Path.rewind()` (one path reused per frame), animation read only in the draw phase. The theme
+  flips synchronously *behind* full coverage in the same frame — this replaces the previous
+  implementation, which painted baseline M3 colours during the transition (flash risk). Stage 2
+  (Home) is armed at toggle, consumed exactly once on the next Home visibility, never replayed at
+  launch; reduced motion (`animator_duration_scale = 0`) skips the overlay entirely → instant
+  theme. Second toggle mid-spread supersedes the first (serial-keyed restart).
+- **System theme is the default until a manual choice.** `storedDarkTheme: Boolean?` (null =
+  follow system) + `effectiveDarkTheme(stored, systemDark)`; DataStore remains persistence source
+  of truth; the in-memory state flips synchronously so the masked apply has no lag.
+- **Scratch cards live in the basket's Apply Coupon panel.** That panel is the only
+  customer-facing "Coupons" surface in this app; Profile now loads referral state only. A customer
+  with an empty basket therefore sees no coupon/scratch area — accepted as the app's existing
+  structure rather than inventing a new Coupons destination.
+- **Orders actions are status-driven only** (`order.status` from the backend, no timers): pending
+  → Cancel Order (existing confirm dialog) + Modify Order (→ `order/{id}?edit=true`, tracking
+  auto-opens the existing editor gated by a freshly fetched `order.canEdit`); accepted/prepared →
+  Track Order only. List re-fetches on screen re-entry (armed `LaunchedEffect`).
+- **Swipe-to-Shop hidden, not deleted.** Nav tab removed from `customerNavItems()`; route, screen,
+  view-model and tests intact — re-enabling = adding the `NavItem` back (pinned by
+  `NavPillLayoutTest`).
+
+**Verification (all actually run this session).** `compileCustomerDebugKotlin` ✅;
+`testCustomerDebugUnitTest` **553/553** and `testStaffDebugUnitTest` **553/553**, 0 failures (8
+new tests: `ThemeTransitionControllerTest` 4, `ThemeViewModelTest` +3, `NavPillLayoutTest` +1);
+`lintCustomerDebug` 9 errors / 76 warnings / 4 hints = exact Bluetooth baseline; pgTAP
+`058_referrals.sql` 30/33 (3 environmental failures, unchanged); `assembleCustomerDebug` ✅
+(73.8 MB APK). On-device pass on the Galaxy A34 (real `com.balaji.provision`, synthetic data,
+`192.168.1.35:37493`): header search, QA-box removal, 4-slot animated nav, Cancel/Modify/Track
+flows (incl. a real cancel written to the DB), scratch-in-coupons, referral section, two-stage ink
+(stage 1 Profile, stage 2 Home), dark theme persisted across force-stop + relaunch with no startup
+replay, reduced-motion instant path (animator scale 0, restored to 1), zero `FATAL EXCEPTION` in
+logcat. Screenshots `/tmp/opencode/a34/100-`…`116-`.
+
+**Known caveats carried forward:** `quote_cart` `display_qty` case bug (5 weighted seed products,
+logged above), pre-existing BUG-013/024/025/027/028, `adb screencap` may return a stale frame
+during the 480 ms ink spread (settled states authoritative), instrumentation (`androidTest`)
+suite not run this session.
+
+## Customer UI: tile, nav pill, ink transition — 2026-12-20 (owner instructions)
+
+- Home tile "Easy Reorder" replaced by "Quality Assured". This supersedes the earlier instruction to remove a "Quality Assured" box. The app does not verify the claim; the hidden detail text "Products meet quality standards" is agent wording awaiting owner confirmation.
+- Nav pill: one 24 dp icon size (replaces the 0.88 selected shrink), outlined when idle and filled when selected, idle icons centred, opacity 0.985, every tab named for TalkBack.
+- Theme change: ink-edged spread, 750 ms, same in both directions. Starts at the switch on Profile and at the profile button on Home.
+- Dark theme `secondaryContainer` changed from olive to warm brown (shared with the staff app).
+- Verified: 556 customer unit tests passed; checked on one Android phone by screenshot and screen recording (debug build).
+- Not run: staff unit tests/build, lint, pgTAP, release build, TalkBack session, active-order actions (the account had no active order).
+- Open: the connected backend has no `get_my_referral_summary`, so referral entry fails on device. Migrations 20261214000001 and 20261217000001-07 are uncommitted; which of them are applied there was not checked.
+
+## M1 Orders page: header filter and live dot — 2026-12-20
+
+- All / Current / Previous moved into the header band as three equal slots with separate counts; section headings removed; newest first. They sit under the title, not beside it: title, refresh and three labelled counts do not fit one 360 dp row.
+- "Live" means any status other than `delivered`, `cancelled`, `rejected` or `delivery_failed`, so a status added later shows as live instead of being filed under Previous.
+- Live orders carry a pulsing green dot labelled "Live order" for TalkBack, beside the existing worded status chip; steady under reduced motion.
+- Nav pill shadow is now cast from under the bar; it was drawn over the fill and turned the bar grey in light mode.
+- Checked on a 360 dp emulator against the local stack with synthetic accounts: light, dark, English, Hindi, 130 % text, empty Current. The empty Previous state and reduced motion were not exercised on screen.
+- Branching: `feature/ui-foundations` does not exist and `master` lacks the uncommitted work M1 builds on, so nothing was branched or committed pending the owner's answer.
+
+## M2 Modify order and Track order — 2026-12-21
+
+- One function, `orderActionFor`, maps status to the main button: `pending_review` → Modify order; any other live status → Track order; finished → View Details. An unknown status is never modifiable. `modify_order_items` and `cancel_my_order` remain the authority.
+- Modify order is its own screen (`order/{id}/modify`) with only "Edit items". The progress line lives on Track order alone.
+- Progress line now has five steps: Order placed, Order confirmed, Preparing, Out for delivery, Delivered. A time appears only where the server recorded that moment. Before this, a pending order read "Order confirmed" and a packed one "Out for delivery".
+- Quantity steppers use the shared `AnimatedAddQuantityControl`, which gained `canDecrease` and `valueLabel` (weighted items show grams).
+- PGRST (API layer) error text is replaced by a plain message on order actions.
+- Checked on a 360 dp emulator against the local stack with synthetic orders: add and save, discard prompt, acceptance during editing, cancel with confirmation, light in English, dark in Hindi. Weighted-item save was exercised; coupon and free-item orders were not. No "before" screenshots with matching data.
+- Open: the live backend has no `modify_order_items`, so saving a change fails there until the 20261217 migrations are applied.
+
+## M3 Uniform layout — 2026-12-21
+
+- Radius tokens `RadiusSmall` 6, `RadiusControl` 12, `RadiusCard` 16, `RadiusHero` 20 replace the mixed literals in the customer screens; card padding, image heights and rail width are tokens too.
+- Grid and rail product cards are one composable (`ui/components/ProductCards.kt`) that reserves every line, so cards are the same height. The price and the ADD control each have their own row.
+- Profile "Edit" is an icon button so the phone number fits on one line at 360 dp.
+- Not done: splitting HomeScreen, CartScreen or ManagerScreen (none grew materially; ManagerScreen is M7).
+
+## M4 Rupees saved (D-SAVINGS) — 2026-12-21
+
+- Offers read "₹X OFF" with the MRP struck through; no percentage is shown to customers.
+- "You saved" = MRP minus the charged amount per line, each rounded like a line total, plus the coupon discount. Order and bill lines store it (`20261221000001`); rows that already exist stay 0.
+- PROVISIONAL, owner to confirm: a free gift counts at its MRP (0 if it has no MRP); a waived delivery fee does not count.
+- The Android order screen is the customer's bill; web bill page and PDF show the same figure from `get_bill`.
+- The app reads order savings in a separate request, so it still lists orders on a server without the migration.
+
+## M5 Coupons — 2026-12-21
+
+- Fixed (`20261221000002`): staff removing an item charged delivery on a free-delivery-coupon order, and replaced the delivery area's fee with the store default. Root cause: `remove_order_item` still used `compute_delivery_fee`.
+- Already correct, now covered by test 062: expired and below-spend codes are refused, a retried order spends a coupon once, client-sent amounts are ignored, the bill total matches the order.
+- Owner decided 2026-12-21 (`20261221000004`, test 063): a cancelled or rejected order returns its coupon use; after staff remove an item the coupon is recalculated. If the basket no longer meets the coupon's minimum or scope, the coupon is taken off and returned, along with any free gift.
+- Choices made while building, owner may change: a recalculated discount never exceeds the previous one; an order left with only a gift is cancelled; `delivery_failed` does not return the coupon; an expired coupon stays expired after being returned; orders already cancelled before this migration are not rewritten.
+
+## M6 Scratch cards and referral (D-REWARDS) — 2026-12-21
+
+Design as built (uncommitted work of 2026-12-17): server-only tables with RLS; one scratch card per Nth delivered order, weighted reward pool, reward issued as a personal single-use coupon; referral code entry before the first delivered order, both sides rewarded after it is delivered, one redemption per account.
+
+Both programmes are now **OFF by default** (`20261221000003`). Seeded values (10%, ₹100 cap, every 5 orders, 30 days) are placeholders, not policy.
+
+Owner rules 2026-12-21 (`20261221000005`, test 064): scratch card on every Nth delivered order; percent-off or free-item rewards chosen on web; validity set on web per reward; referrer coupon set on web by number of delivered referrals; new customer coupon set on web; released after the referred friend's delivered order; margin limits (cap, minimum basket) set on web.
+
+Choices made while building, owner may change: a referrer coupon is issued only on reaching exactly its number (adding a lower number later pays nothing retroactively); rupees-off and free-delivery remain selectable.
+
+Open: the owner answered "yes" to limiting by account only or also by phone number/device. Login is by phone, so one account is one number; no device limit is built.
+
+## M7 Staff app — 2026-12-21
+
+- `ManagerScreen.kt` split into one file per tab/feature in `ui/manager/`; blocks moved unchanged.
+- Order cards and the detail sheet show the customer phone with Call (dialler only, no `CALL_PHONE`)
+  and Location (map app, then Google Maps web). Without a map pin, Location is disabled and says so.
+  The sheet also has Copy address (marked sensitive on Android 13+). Rider screen shares the same code
+  (`ui/components/ContactActions.kt`). Phone and address come from the order rows staff can already read
+  under RLS; nothing new is exposed and nothing is logged.
+- Visual changes: shared corner radii, 48dp minimum on order actions, status chips use the shared
+  chip with sentence-case labels ("Pending review").
+- Staff are now told when removing an item also removed the order's coupon.
+- Not run: instrumented tests (compiled only); a real phone call or navigation on a physical device.
+
+## M8 Web parity and UI — 2026-12-21
+
+- Parity table and gaps: `docs/PARITY.md`.
+- One source for status names, order and colours (`web/src/lib/order-status.ts`); web now uses the
+  app labels and lists Cancelled before Rejected.
+- Order detail and rider page have Call, Location and Copy address (`web/src/lib/contact.ts`), and
+  show the full address.
+- Removing an item on the web now updates the shown discount and coupon, and says when the coupon
+  was dropped.
+- Brand colour is Balaji orange; 600+ shades are darker than the app's #FF6B00 so white text reads.
+  Green is kept for success states. Keyboard focus outline everywhere; loading skeletons on
+  Dashboard, Orders and Rider (other pages still use spinners).
+- `npm audit`: safe fixes applied and Next 15.5.28 → 15.5.31; 16 findings down to 6. Left open:
+  `maplibre-gl` (critical XSS advisory GHSA-jrc7-96c5-q579, used by the Service Areas map; the fix
+  is a major upgrade) and the eslint 8 chain (dev only, needs eslint 10).
+
+## Known gaps found, not fixed — 2026-12-21
+
+- Account deletion keeps `product_requests` and `order_reviews` (engineering review B3, test 040).
+- `authenticated` holds TRUNCATE and similar table grants on `order_items`; not reachable through the API, should be revoked.
+- ~~Live project lacked this branch's migrations~~ — applied 2026-12-21 on owner request (see below).
+
+## Owner requests 2026-12-21: weights, live DB, dark mode, auto hours, broadcasts
+
+- Live database: owner approved applying migrations. `supabase db push --linked` applied
+  `20261214000001`–`20261221000007`. This was why modifying an order failed to save and coupons
+  were not listed in the app (the RPCs did not exist on live). After the push, a modify-order call
+  on a pending order (weighted quantity raised) succeeded inside a rolled-back transaction, and
+  `list_available_coupons` returns the live coupon.
+- Modify order: weighted items no longer use a fixed +/- stepper. They show "Change weight", which
+  opens the same weight picker as the catalogue, capped at what the server allows for that order
+  (stock plus the original quantity). The server still checks every quantity.
+- Dark mode: primary is orange `#FF7A1A` (was amber, which read as yellow), and the dark neutrals
+  are warm brown-black instead of cool grey, so dark mode keeps the store's orange look.
+- Auto open/close (`20261221000006`): the store opens and closes from the hours set on the web
+  (`store_settings.weekly_hours`, store time zone), checked every minute by pg_cron. Switched ON on
+  owner request. A manual switch in the staff app holds until the next opening or closing time.
+  Unreadable hours do nothing. Managers can turn it off on the web Settings page.
+- Broadcast notifications (`20261221000007`): managers write a title (max 65) and message (max 240)
+  on the web Notifications page; it is sent to every customer device that has signed in at least
+  once (a device that never signed in has no push token). One broadcast every 2 minutes. History
+  shows sent/not sent per message.
+- Customer app has a "Store announcements" notification channel. `send-push` was deployed to live
+  on owner approval 2026-12-21 (version 4, JWT check still off as before). Live had been running an
+  older copy, so this also turned on the "Back in stock" channel routing that was committed earlier.
+  The every-minute drain returned 200 after the deploy. A real broadcast has not been sent yet.
+
+## Web UI: neumorphism — 2026-12-21 (owner request)
+
+- One warm surface colour everywhere; cards and buttons are raised, fields and pressed buttons are
+  sunken, using a light and a dark shadow. Balaji orange stays the only accent. The dark sidebar is
+  now the same light surface.
+- Done in the theme (`web/tailwind.config.js`) and `web/src/app/globals.css` through CSS variables,
+  so pages keep their existing classes: `bg-white` now means "surface".
+- Neumorphism is weak on contrast, so grey and coloured text was darkened for the tinted surface
+  (target 4.5:1), fields keep a visible border, keyboard focus keeps its outline, and
+  `prefers-contrast: more` strengthens borders. Field borders are below 3:1 by default.
+- Bills stay on white paper on screen and in print.
+- Fixed on the way: Audit Log never requested its rows (old bug); sideways scrolling on phones on
+  Storefront, Inventory, Reports and Audit Log; the unstyled Export CSV button.
+
+## Customer app 1.18: coupons, savings, basket bar — 2026-12-21
+
+- **Coupons were hidden, not missing.** The live server returned the coupon, but the list sat inside
+  a closed row under every basket item. "Apply Coupon" now sits above the items, says how many
+  coupons can be used, and opens its own card (`CouponSheet`). The whole coupon, or an opened scratch
+  card, is the button that applies it. A coupon that does not fit shows the server's reason.
+- **The list reloads** when the basket or address changes; a newer request replaces an older one.
+- **"You saved ₹X"** moved from the end of the bill to just above the order slider. It is still the
+  server's `saved_paise` (MRP savings plus coupon discount). A free-delivery coupon states the
+  server's own delivery saving on the coupon itself; it is not added to `saved_paise`.
+- **Basket bar** pictures the three newest products and counts the rest as "+N".
+
+## Customer website dropped — 2026-12-21 (owner decision)
+
+A customer website (TEJISE) and website-only products were built locally and then deleted at the
+owner's request. Nothing was deployed, committed or applied to the live database. Customers order in
+the Android app only.

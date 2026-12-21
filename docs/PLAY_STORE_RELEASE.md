@@ -15,7 +15,23 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
-## Current upload copy — customer 1.17 (19), 2026-12-10
+## Current upload copy — customer 1.18 (20), 2026-12-21
+
+| Item | Value |
+|---|---|
+| Play upload copy | `play asset/balaji-customer-play-1.18-v20.aab` |
+| SHA-256 | `46052a5cfa6a2d6d14790bcf347dd2660a8cae715aeea3c1f2db2521aee53c0c` |
+| Direct-install APK | `releases/balaji-provision-1.18-release.apk` |
+| SHA-256 | `f033346193e9f224e0117f8f282d14eacaa199c5c5eb8a121042b36a1fa811f3` |
+| Package / version | `com.balaji.provision`, 1.18 (20) |
+| Release notes | `docs/RELEASE_NOTES_1.18.md` |
+| R8 mappings | `releases/mapping-customer-1.18.txt.gz` (Play), `releases/mapping-customer-1.18-direct.txt.gz` |
+| Signatures | upload cert SHA-256 `8a6bc82d…f7d64d` on both APKs; `jarsigner -verify` → `jar verified` |
+| Updater isolation | Play APK: PASS. Direct APK: the script reads unminified builds only; `AppUpdateManager` is in the direct mapping (`p4.d`) and absent from the Play mapping |
+
+Not run: Play upload/review. Built from an uncommitted working tree.
+
+## Previous upload copy — customer 1.17 (19), 2026-12-10
 
 The bundle prepared for the next Play upload. It supersedes `balaji-customer-play-1.16-v18.aab`
 (2026-12-09), which was **never uploaded**, and `balaji-customer-play-1.15-v17.aab`. 1.17 carries
