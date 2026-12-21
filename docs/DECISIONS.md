@@ -3685,3 +3685,11 @@ the Android app only.
 - An other name scores below a whole word of a real name, so "chips" leads with Uncle Chips and not
   with Kurkure, which is only also called that.
 - Rules are fixed lists, not AI. A brand nobody has added a rule for gets no automatic name.
+- **Search order in the listing:** grouping packs re-sorted results by name, so "chini" showed
+  Dalchini before Sugar Loose. Seen on the phone, not in the search tests, which stopped before that
+  step. A search now keeps its order; browsing without one is still by name.
+- **Corrected before going live:** the rule for Navratan oil matched the bare word "navratan", so a
+  snack named "Navratan Mixture" was called hair oil. It now needs "navratan oil".
+- **Applied to live 2026-12-21:** both migrations. Afterwards 84 rules were present, the fingerprint of
+  all 466 products' price, stock and visibility was unchanged, and an anonymous caller could neither
+  read the rules nor save names. No product was filled automatically; that is the manager's button.

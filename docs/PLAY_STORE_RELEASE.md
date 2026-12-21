@@ -15,7 +15,23 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
-## Current upload copy — customer 1.18 (20), 2026-12-21
+## Current upload copy — customer 1.19 (21), 2026-12-21
+
+| Item | Value |
+|---|---|
+| Play upload copy | `play asset/balaji-customer-play-1.19-v21.aab` |
+| SHA-256 | `e92fe75b45df67655f4779a87119806b02dd1eb01f09421ca8db59fe9cfa7c41` |
+| Direct-install APK | `releases/balaji-provision-1.19-release.apk` (kept out of git) |
+| SHA-256 | `55d8f5dde394655b52ad3cbb5604c4e0ef89b3d73966db6281968edc6fa90e1a` |
+| Package / version | `com.balaji.provision`, 1.19 (21) |
+| Release notes | `docs/RELEASE_NOTES_1.19.md` |
+| R8 mappings | `releases/mapping-customer-1.19.txt.gz` (Play), `releases/mapping-customer-1.19-direct.txt.gz` |
+| Signatures | upload cert SHA-256 `8a6bc82d…f7d64d` on both APKs; `jarsigner -verify` → `jar verified` |
+| Updater isolation | Play APK has no `REQUEST_INSTALL_PACKAGES` and `AppUpdateManager` is absent from its mapping; it is in the direct mapping (`p4.d`) |
+
+Not run: Play upload/review.
+
+## Previous upload copy — customer 1.18 (20), 2026-12-21
 
 | Item | Value |
 |---|---|
