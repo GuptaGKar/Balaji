@@ -13,7 +13,7 @@ export default function RiderLayout({ children }: { children: React.ReactNode })
   const [user, setUser] = useState<{ display_name: string; login_id: string | null } | null>(null);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-white">
       {/* Mobile sidebar overlay */}
       <div
         className={cn(
@@ -36,7 +36,7 @@ export default function RiderLayout({ children }: { children: React.ReactNode })
           <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
             <Link href="/rider" className="flex items-center gap-2">
               <svg
-                className="h-8 w-8 text-indigo-600"
+                className="h-8 w-8 text-primary-600"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -65,7 +65,7 @@ export default function RiderLayout({ children }: { children: React.ReactNode })
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors",
                 pathname === "/rider"
-                  ? "bg-indigo-50 text-indigo-700"
+                  ? "bg-primary-50 text-primary-700"
                   : "text-gray-700 hover:bg-gray-100 hover:text-gray-900",
               )}
               aria-current={pathname === "/rider" ? "page" : undefined}
@@ -81,7 +81,7 @@ export default function RiderLayout({ children }: { children: React.ReactNode })
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors",
                 pathname === "/rider/profile"
-                  ? "bg-indigo-50 text-indigo-700"
+                  ? "bg-primary-50 text-primary-700"
                   : "text-gray-700 hover:bg-gray-100 hover:text-gray-900",
               )}
             >

@@ -128,14 +128,14 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center flex-wrap justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
           <p className="text-gray-500">Sales analytics and COD reconciliation</p>
@@ -145,27 +145,27 @@ export default function ReportsPage() {
       {/* Date Range & Filters */}
       <div className="bg-white rounded-lg border border-gray-200 p-4 mb-4">
         <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="text-sm font-medium text-gray-700">From</label>
             <input
               type="date"
               value={dateRange.start}
               onChange={(e) => handleDateChange("start", e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             />
             <label className="text-sm font-medium text-gray-700">To</label>
             <input
               type="date"
               value={dateRange.end}
               onChange={(e) => handleDateChange("end", e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             />
           </div>
           {activeTab === "sales" && (
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             >
               <option value="">All Statuses</option>
               <option value="pending_review">Pending Review</option>
@@ -188,13 +188,16 @@ export default function ReportsPage() {
 
       {/* Tab Navigation */}
       <div className="bg-white rounded-lg border border-gray-200">
-        <nav className="flex border-b border-gray-200" aria-label="Report tabs">
+        <nav
+          className="flex overflow-x-auto whitespace-nowrap border-b border-gray-200"
+          aria-label="Report tabs"
+        >
           <button
             onClick={() => setActiveTab("sales")}
             className={cn(
               "px-6 py-3 text-sm font-medium border-b-2 transition-colors",
               activeTab === "sales"
-                ? "border-indigo-600 text-indigo-600"
+                ? "border-primary-600 text-primary-600"
                 : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300",
             )}
           >
@@ -206,7 +209,7 @@ export default function ReportsPage() {
             className={cn(
               "px-6 py-3 text-sm font-medium border-b-2 transition-colors",
               activeTab === "cod"
-                ? "border-indigo-600 text-indigo-600"
+                ? "border-primary-600 text-primary-600"
                 : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300",
             )}
           >
@@ -271,7 +274,7 @@ function SalesReportView({ report }: { report: SalesReport }) {
           title="COD Orders"
           value={formatRupees(total_cod_paise)}
           icon={<TrendingUp className="h-6 w-6" />}
-          color="bg-orange-500"
+          color="bg-primary-600"
         />
         <StatCard
           title="Online Orders"
@@ -286,7 +289,7 @@ function SalesReportView({ report }: { report: SalesReport }) {
           title="Avg Order Value"
           value={formatRupees(avg_order_value_paise)}
           icon={<DollarSign className="h-6 w-6" />}
-          color="bg-purple-500"
+          color="bg-purple-600"
         />
         <StatCard
           title="COD Collected"
@@ -304,7 +307,7 @@ function SalesReportView({ report }: { report: SalesReport }) {
           title="Avg Order"
           value={formatRupees(avg_order_value_paise)}
           icon={<TrendingUp className="h-6 w-6" />}
-          color="bg-indigo-500"
+          color="bg-primary-600"
         />
       </div>
 
@@ -326,7 +329,7 @@ function SalesReportView({ report }: { report: SalesReport }) {
                       : status === "preparing"
                         ? "bg-purple-100 text-purple-800"
                         : status === "ready_for_dispatch"
-                          ? "bg-indigo-100 text-indigo-800"
+                          ? "bg-primary-100 text-primary-800"
                           : status === "out_for_delivery"
                             ? "bg-orange-100 text-orange-800"
                             : status === "cancelled"
@@ -549,7 +552,7 @@ function StatCard({
           <p className="text-sm font-medium text-gray-500">{title}</p>
           <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
         </div>
-        <div className={cn("p-3 rounded-full", color)}>{icon}</div>
+        <div className={cn("p-3 rounded-full text-white shadow-sm", color)}>{icon}</div>
       </div>
     </div>
   );

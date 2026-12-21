@@ -49,11 +49,11 @@ export default async function CustomerBillsPage() {
   const bills = (data as BillRow[] | null) ?? [];
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-8 sm:py-12">
+    <main className="min-h-screen bg-white px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-3xl space-y-6">
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">
               Balaji Provision Store
             </p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
@@ -86,7 +86,7 @@ export default async function CustomerBillsPage() {
               <li key={bill.id}>
                 <Link
                   href={`/bills/${bill.id}`}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow"
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-primary-300 hover:shadow"
                 >
                   <div className="min-w-0">
                     <p className="font-mono text-sm font-bold text-slate-900">{bill.bill_number}</p>
@@ -101,7 +101,7 @@ export default async function CustomerBillsPage() {
                     </p>
                     <p
                       className={`mt-1 text-[11px] font-bold uppercase ${
-                        bill.status === "VOID" ? "text-red-600" : "text-emerald-700"
+                        bill.status === "VOID" ? "text-red-600" : "text-primary-700"
                       }`}
                     >
                       {bill.status}

@@ -6,6 +6,7 @@ import { storeSettingsSchema, type StoreSettings, type StoreSettingsInput } from
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createUuid } from "@/lib/uuid";
+import { isReadableStoreTime } from "@/lib/store-hours";
 import { SafeImage } from "@/components/SafeImage";
 import {
   Save,
@@ -145,6 +146,8 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState("");
   const [openTime, setOpenTime] = useState("08:00 AM");
   const [closeTime, setCloseTime] = useState("10:00 PM");
+  const [autoHours, setAutoHours] = useState(false);
+  const [autoHoursSaving, setAutoHoursSaving] = useState(false);
   const [deliveryFeeRupees, setDeliveryFeeRupees] = useState("");
   const [chargeThresholdRupees, setChargeThresholdRupees] = useState("");
   const [freeThresholdRupees, setFreeThresholdRupees] = useState("");
@@ -184,6 +187,7 @@ export default function SettingsPage() {
     });
     setOpenTime(settings.weekly_hours?.operating_hours?.[0] || "08:00 AM");
     setCloseTime(settings.weekly_hours?.operating_hours?.[1] || "10:00 PM");
+    setAutoHours(Boolean((data as { auto_open_close?: boolean }).auto_open_close));
     setDeliveryFeeRupees(paiseToInput(settings.delivery_fee_paise));
     setChargeThresholdRupees(paiseToInput(settings.delivery_charge_threshold_paise));
     setFreeThresholdRupees(paiseToInput(settings.free_delivery_threshold_paise));
@@ -399,6 +403,12 @@ export default function SettingsPage() {
       setSaveError("Opening and closing times are required");
       return;
     }
+    if (!isReadableStoreTime(openTime) || !isReadableStoreTime(closeTime)) {
+      setSaveError(
+        "Write the times like 08:00 AM and 08:00 PM so the store can open and close by them.",
+      );
+      return;
+    }
     const invalidBanner = banners.find(
       (banner) => !banner.title.trim() || !/^https?:\/\//i.test(banner.image_url.trim()),
     );
@@ -466,10 +476,33 @@ export default function SettingsPage() {
     }
   };
 
+  const toggleAutoHours = async (enabled: boolean) => {
+    setAutoHoursSaving(true);
+    try {
+      const { data: result, error } = await createClient().rpc("set_store_auto_hours", {
+        p_enabled: enabled,
+      });
+      if (error) throw error;
+      setAutoHours(enabled);
+      if (typeof result?.store_open === "boolean") form.setValue("store_open", result.store_open);
+      if (result?.error) toast.warning(result.message || result.error);
+      else
+        toast.success(
+          enabled
+            ? `The store now opens and closes by itself (it is ${result?.store_open ? "open" : "closed"} now)`
+            : "Automatic opening and closing is off",
+        );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not change automatic hours");
+    } finally {
+      setAutoHoursSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
       </div>
     );
   }
@@ -535,7 +568,7 @@ export default function SettingsPage() {
                 {...form.register("store_open", {
                   setValueAs: (value) => value === "true" || value === true,
                 })}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:ring-2 focus:ring-primary-500"
               >
                 <option value="true">🟢 Store Open (Accepting Orders)</option>
                 <option value="false">🔴 Store Closed (Pause Deliveries)</option>
@@ -548,7 +581,7 @@ export default function SettingsPage() {
               </label>
               <input
                 {...form.register("contact_phone")}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
@@ -563,7 +596,7 @@ export default function SettingsPage() {
                   value={openTime}
                   onChange={(e) => setOpenTime(e.target.value)}
                   placeholder="e.g. 08:00 AM"
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-primary-500"
                 />
               </div>
             </div>
@@ -579,9 +612,28 @@ export default function SettingsPage() {
                   value={closeTime}
                   onChange={(e) => setCloseTime(e.target.value)}
                   placeholder="e.g. 10:00 PM"
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-primary-500"
                 />
               </div>
+            </div>
+
+            <div className="md:col-span-2 flex items-start gap-3 rounded-xl border border-primary-200 bg-primary-50 p-4">
+              <input
+                id="auto-hours"
+                type="checkbox"
+                checked={autoHours}
+                disabled={autoHoursSaving}
+                onChange={(e) => toggleAutoHours(e.target.checked)}
+                className="mt-1 h-5 w-5 accent-primary-600"
+              />
+              <label htmlFor="auto-hours" className="text-sm text-slate-700">
+                <span className="block font-semibold text-slate-900">
+                  Open and close the store automatically at these times
+                </span>
+                The store opens at the opening time and closes at the closing time every day, and
+                the staff app follows it. Opening or closing by hand still works and lasts until the
+                next opening or closing time. Save the form after changing the times.
+              </label>
             </div>
 
             <div className="md:col-span-2">
@@ -591,7 +643,7 @@ export default function SettingsPage() {
               <textarea
                 {...form.register("estimated_window_text")}
                 rows={2}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
@@ -602,7 +654,7 @@ export default function SettingsPage() {
               <textarea
                 {...form.register("cancellation_policy_text")}
                 rows={2}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
               />
             </div>
           </div>
@@ -621,7 +673,7 @@ export default function SettingsPage() {
                   className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-lg">
+                    <span className="text-xs font-bold text-primary-800 bg-primary-100 px-2.5 py-0.5 rounded-lg">
                       Banner #{index + 1}
                     </span>
                     <button
@@ -644,7 +696,7 @@ export default function SettingsPage() {
                         type="text"
                         value={banner.title}
                         onChange={(e) => updateBanner(banner.id, "title", e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary-500"
                       />
                     </div>
 
@@ -656,7 +708,7 @@ export default function SettingsPage() {
                         type="text"
                         value={banner.subtitle}
                         onChange={(e) => updateBanner(banner.id, "subtitle", e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary-500"
                       />
                     </div>
 
@@ -703,7 +755,7 @@ export default function SettingsPage() {
                 step="0.01"
                 value={deliveryFeeRupees}
                 onChange={(e) => setDeliveryFeeRupees(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
                 placeholder="30"
               />
               <span className="text-xs text-slate-500 mt-1 block">
@@ -721,7 +773,7 @@ export default function SettingsPage() {
                 step="0.01"
                 value={chargeThresholdRupees}
                 onChange={(e) => setChargeThresholdRupees(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
                 placeholder="Enter amount"
               />
               <span className="text-xs text-slate-500 mt-1 block">
@@ -739,7 +791,7 @@ export default function SettingsPage() {
                 step="0.01"
                 value={freeThresholdRupees}
                 onChange={(e) => setFreeThresholdRupees(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
                 placeholder="Leave empty for no free-delivery tier"
               />
               <span className="text-xs text-slate-500 mt-1 block">
@@ -757,7 +809,7 @@ export default function SettingsPage() {
                 step="0.01"
                 value={midFeeRupees}
                 onChange={(e) => setMidFeeRupees(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
                 placeholder="Leave empty to reuse the standard fee"
               />
               <span className="text-xs text-slate-500 mt-1 block">
@@ -775,7 +827,7 @@ export default function SettingsPage() {
                 step="0.01"
                 value={maxOrderRupees}
                 onChange={(e) => setMaxOrderRupees(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
                 placeholder="Leave empty for no cap"
               />
             </div>
@@ -791,7 +843,7 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={saving || isUploadingBanner}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 focus:ring-2 focus:ring-emerald-500 shadow-md shadow-emerald-600/20 disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-white bg-primary-600 hover:bg-primary-700 focus:ring-2 focus:ring-primary-500 shadow-md disabled:opacity-50"
           >
             {saving ? (
               <>
@@ -885,7 +937,7 @@ function BannerImageField({
             if (!isDisabled) takeFile(event.dataTransfer.files?.[0]);
           }}
           className={`overflow-hidden rounded-xl border bg-white transition-colors ${
-            dragActive ? "border-emerald-500 ring-2 ring-emerald-200" : "border-slate-300"
+            dragActive ? "border-primary-500 ring-2 ring-primary-200" : "border-slate-300"
           }`}
         >
           <div className="relative aspect-[2/1] bg-slate-100">
@@ -975,20 +1027,20 @@ function BannerImageField({
             setDragActive(false);
             if (!isDisabled) takeFile(event.dataTransfer.files?.[0]);
           }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 ${
             dragActive
-              ? "border-emerald-500 bg-emerald-50"
-              : "border-slate-300 bg-white hover:border-emerald-400 hover:bg-emerald-50/40"
+              ? "border-primary-500 bg-primary-50"
+              : "border-slate-300 bg-white hover:border-primary-400 hover:bg-primary-50/40"
           } ${isDisabled ? "cursor-not-allowed opacity-60" : ""}`}
         >
           {isUploading ? (
             <>
-              <Loader2 className="h-7 w-7 animate-spin text-emerald-600" aria-hidden="true" />
+              <Loader2 className="h-7 w-7 animate-spin text-primary-600" aria-hidden="true" />
               <span className="text-sm font-semibold text-slate-700">Uploading banner image…</span>
             </>
           ) : (
             <>
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 text-primary-700">
                 <UploadCloud className="h-5 w-5" aria-hidden="true" />
               </span>
               <span className="text-sm font-semibold text-slate-700">

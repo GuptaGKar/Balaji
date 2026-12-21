@@ -241,30 +241,30 @@ export default function PosPage() {
 
       {receipt ? (
         <div
-          className="flex flex-col items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-6"
+          className="flex flex-col items-start gap-3 rounded-2xl border border-primary-200 bg-primary-50 p-6"
           role="status"
         >
-          <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+          <CheckCircle2 className="h-8 w-8 text-primary-600" />
           <div>
-            <h2 className="text-lg font-extrabold text-emerald-900">Sale completed</h2>
-            <p className="mt-1 font-mono text-sm font-bold text-emerald-800">
+            <h2 className="text-lg font-extrabold text-primary-900">Sale completed</h2>
+            <p className="mt-1 font-mono text-sm font-bold text-primary-800">
               {receipt.bill_number}
             </p>
-            <p className="mt-1 text-sm text-emerald-800">
+            <p className="mt-1 text-sm text-primary-800">
               Total {formatRupees(Number(receipt.breakdown.grand_total_paise))} · paid in cash
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/billing/${receipt.bill_id}`}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              className="rounded-xl bg-primary-600 px-4 py-2 text-xs font-bold text-white hover:bg-primary-700"
             >
               View / print bill
             </Link>
             <button
               type="button"
               onClick={() => setReceipt(null)}
-              className="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-bold text-emerald-800"
+              className="rounded-xl border border-primary-300 bg-white px-4 py-2 text-xs font-bold text-primary-800"
             >
               New sale
             </button>
@@ -282,14 +282,14 @@ export default function PosPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search product name or SKU"
               aria-label="Search products for sale"
-              className="w-full rounded-2xl border border-slate-300 bg-white py-3 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-2xl border border-slate-300 bg-white py-3 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {searchLoading ? (
               <div className="flex items-center justify-center gap-2 p-12 text-sm font-semibold text-slate-500">
-                <Loader2 className="h-5 w-5 animate-spin text-emerald-600" /> Searching…
+                <Loader2 className="h-5 w-5 animate-spin text-primary-600" /> Searching…
               </div>
             ) : searchError ? (
               <div className="flex flex-col items-center gap-2 p-10 text-center" role="alert">
@@ -316,7 +316,7 @@ export default function PosPage() {
                         type="button"
                         onClick={() => addProduct(product)}
                         disabled={disabled || inCart}
-                        className="shrink-0 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                        className="shrink-0 rounded-xl bg-primary-600 px-3 py-2 text-xs font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                       >
                         {inCart ? "Added" : disabled ? "Unavailable" : "Add"}
                       </button>
@@ -391,7 +391,7 @@ export default function PosPage() {
                             onChange={(event) =>
                               setQty(entry.product.id, Number(event.target.value))
                             }
-                            className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-center text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-center text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary-500"
                           />
                           <button
                             type="button"
@@ -462,7 +462,7 @@ export default function PosPage() {
                 type="text"
                 value={customerName}
                 onChange={(event) => setCustomerName(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
             <div>
@@ -477,7 +477,7 @@ export default function PosPage() {
                 type="tel"
                 value={customerPhone}
                 onChange={(event) => setCustomerPhone(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500">
@@ -494,7 +494,7 @@ export default function PosPage() {
               disabled={
                 submitting || cart.length === 0 || quoteLoading || Boolean(quoteError) || !quote
               }
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

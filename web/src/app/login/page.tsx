@@ -102,10 +102,10 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 px-4">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-8 space-y-6">
+    <div className="min-h-screen flex items-center justify-center bg-white px-4">
+      <div className="max-w-md w-full bg-white rounded-3xl shadow-lg border border-slate-200 p-8 space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex h-14 w-14 rounded-2xl bg-emerald-600 items-center justify-center text-white shadow-lg shadow-emerald-600/30 mb-2">
+          <div className="inline-flex h-14 w-14 rounded-2xl bg-primary-600 items-center justify-center text-white shadow-lg mb-2">
             <Store className="h-8 w-8" />
           </div>
           <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -146,7 +146,7 @@ function LoginForm() {
                     autoComplete="username"
                     required
                     className={cn(
-                      "w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all",
+                      "w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white transition-all",
                       errors.email && "border-red-500 focus:ring-red-500",
                     )}
                     placeholder="STAFF-001 or admin@balajiprovision.com"
@@ -173,7 +173,7 @@ function LoginForm() {
                     type={showPassword ? "text" : "password"}
                     required
                     className={cn(
-                      "w-full pl-11 pr-11 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all",
+                      "w-full pl-11 pr-11 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white transition-all",
                       errors.password && "border-red-500 focus:ring-red-500",
                     )}
                     placeholder="••••••••"
@@ -197,7 +197,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center py-3 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-50 transition-all shadow-md shadow-emerald-600/20"
+              className="w-full flex items-center justify-center py-3 px-4 rounded-xl text-sm font-bold text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 transition-all shadow-md"
             >
               {loading ? (
                 <>
@@ -226,7 +226,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
         </div>
       }
     >

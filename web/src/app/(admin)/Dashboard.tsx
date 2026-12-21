@@ -13,8 +13,9 @@ import {
   Clock,
   CheckCircle,
   XCircle,
-  Loader2,
 } from "lucide-react";
+import PageSkeleton from "@/components/Skeleton";
+import { orderStatusLabel, orderStatusTone } from "@/lib/order-status";
 
 interface Stats {
   totalProducts: number;
@@ -93,18 +94,6 @@ export default function Dashboard() {
     fetchData();
   }, []);
 
-  const statusColors: Record<string, string> = {
-    pending_review: "bg-yellow-100 text-yellow-800",
-    accepted: "bg-blue-100 text-blue-800",
-    preparing: "bg-purple-100 text-purple-800",
-    ready_for_dispatch: "bg-indigo-100 text-indigo-800",
-    out_for_delivery: "bg-orange-100 text-orange-800",
-    delivered: "bg-green-100 text-green-800",
-    cancelled: "bg-gray-100 text-gray-800",
-    rejected: "bg-red-100 text-red-800",
-    delivery_failed: "bg-red-100 text-red-800",
-  };
-
   const statusIcons: Record<string, React.ReactNode> = {
     pending_review: <Clock className="h-3.5 w-3.5" />,
     accepted: <CheckCircle className="h-3.5 w-3.5" />,
@@ -118,11 +107,7 @@ export default function Dashboard() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (error) {
@@ -132,7 +117,7 @@ export default function Dashboard() {
         <p className="text-red-600">{error}</p>
         <button
           onClick={() => window.location.reload()}
-          className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg"
+          className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-lg"
         >
           Retry
         </button>
@@ -167,7 +152,7 @@ export default function Dashboard() {
           title="Active Orders"
           value={stats?.activeOrders.toLocaleString() || "0"}
           icon={<ShoppingCart className="h-6 w-6" />}
-          color="bg-indigo-500"
+          color="bg-primary-600"
         />
         <StatCard
           title="Today's Revenue"
@@ -217,11 +202,11 @@ export default function Dashboard() {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full",
-                          statusColors[order.status] || "bg-gray-100 text-gray-800",
+                          orderStatusTone(order.status),
                         )}
                       >
                         {statusIcons[order.status]}
-                        {order.status.replace("_", " ")}
+                        {orderStatusLabel(order.status)}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-900">
@@ -259,7 +244,7 @@ function StatCard({
           <p className="text-sm font-medium text-gray-500">{title}</p>
           <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
         </div>
-        <div className={cn("p-3 rounded-full", color)}>{icon}</div>
+        <div className={cn("p-3 rounded-full text-white shadow-sm", color)}>{icon}</div>
       </div>
     </div>
   );

@@ -138,7 +138,7 @@ export default function StaffPage() {
   if (loading)
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
       </div>
     );
 
@@ -314,7 +314,7 @@ function StaffForm({
   onCancel: () => void;
 }) {
   return (
-    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-6">
+    <div className="bg-primary-50 border border-primary-200 rounded-lg p-6">
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Create Staff / Rider Account</h3>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
@@ -325,7 +325,7 @@ function StaffForm({
           <select
             {...form.register("role")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.role && "border-red-500",
             )}
           >
@@ -338,7 +338,7 @@ function StaffForm({
           <input
             {...form.register("login_id")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500 uppercase",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500 uppercase",
               form.formState.errors.login_id && "border-red-500",
             )}
             placeholder="e.g., STAFF-001 or RIDER-A-001"
@@ -353,7 +353,7 @@ function StaffForm({
           <input
             {...form.register("display_name")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.display_name && "border-red-500",
             )}
             placeholder="Full name"
@@ -364,7 +364,7 @@ function StaffForm({
           <input
             {...form.register("phone")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.phone && "border-red-500",
             )}
             placeholder="9837803293"
@@ -377,7 +377,7 @@ function StaffForm({
             type="password"
             autoComplete="new-password"
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.password && "border-red-500",
             )}
             placeholder="At least 8 characters"
@@ -396,7 +396,7 @@ function StaffForm({
             type="password"
             autoComplete="new-password"
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.confirm_password && "border-red-500",
             )}
             placeholder="Repeat the password"
@@ -407,7 +407,7 @@ function StaffForm({
             </p>
           )}
         </div>
-        <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-indigo-200">
+        <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-primary-200">
           <button
             type="button"
             onClick={onCancel}

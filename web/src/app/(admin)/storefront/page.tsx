@@ -314,7 +314,7 @@ export default function StorefrontPageView() {
             here.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
           <div
             role="tablist"
             aria-label="Which page to edit"
@@ -329,7 +329,7 @@ export default function StorefrontPageView() {
                 onClick={() => setPage(tab)}
                 className={cn(
                   "rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition",
-                  page === tab ? "bg-white text-emerald-700 shadow" : "text-slate-600",
+                  page === tab ? "bg-white text-primary-700 shadow" : "text-slate-600",
                 )}
               >
                 {tab}
@@ -340,7 +340,7 @@ export default function StorefrontPageView() {
             type="button"
             onClick={addSection}
             disabled={state.sections.length >= MAX_SECTIONS_PER_PAGE}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> Section
           </button>
@@ -444,7 +444,7 @@ export default function StorefrontPageView() {
                         aria-label={`Heading for the ${sectionName} section`}
                         placeholder="Heading"
                         maxLength={40}
-                        className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-bold focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-bold focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
                       />
                       {/*
                           Both pages can hold either kind of section, because the apps render both:
@@ -473,7 +473,7 @@ export default function StorefrontPageView() {
                             className={cn(
                               "px-2 py-1 text-xs font-semibold",
                               section.sectionType === option
-                                ? "bg-emerald-600 text-white"
+                                ? "bg-primary-600 text-white"
                                 : "bg-white text-slate-600 hover:bg-slate-50",
                             )}
                           >
@@ -494,7 +494,7 @@ export default function StorefrontPageView() {
                       aria-label={`Subtitle for the ${sectionName} section`}
                       placeholder="Optional subtitle"
                       maxLength={80}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
                     {problem && <p className="text-xs text-red-600">{problem}</p>}
                     <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -97,7 +97,7 @@ export default function BillDetailPage() {
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-16 text-sm font-semibold text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" /> Loading bill…
+          <Loader2 className="h-5 w-5 animate-spin text-primary-600" /> Loading bill…
         </div>
       ) : error ? (
         <div

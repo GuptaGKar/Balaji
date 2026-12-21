@@ -231,6 +231,9 @@ export async function buildBillPdf(data: BillData): Promise<Uint8Array> {
     color: line,
   });
   totalRow("Grand total", money(bill.grand_total_paise), 12, true);
+  if (bill.status !== "VOID" && (bill.saved_paise ?? 0) > 0) {
+    totalRow("You saved", money(bill.saved_paise ?? 0), 11, true);
+  }
 
   y = Math.min(y, 80);
   page.drawLine({ start: { x: MARGIN, y }, end: { x: rightX, y }, thickness: 0.5, color: line });

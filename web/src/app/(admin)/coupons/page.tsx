@@ -39,6 +39,8 @@ type Product = {
   category_id: string;
 };
 
+type CouponSource = "manual" | "referral_referrer" | "referral_referee" | "scratch_card" | string;
+
 type Coupon = {
   id: string;
   code: string;
@@ -59,12 +61,44 @@ type Coupon = {
   times_used: number;
   active: boolean;
   created_at: string;
+  owner_user_id: string | null;
+  source: CouponSource;
 };
+
+type CouponOwner = {
+  id: string;
+  display_name: string | null;
+  phone: string | null;
+  login_id: string | null;
+};
+
+function couponSourceBadge(source: CouponSource) {
+  switch (source) {
+    case "referral_referrer":
+      return {
+        label: "Referral · referrer",
+        className: "bg-amber-50 text-amber-700 border-amber-200",
+      };
+    case "referral_referee":
+      return {
+        label: "Referral · welcome",
+        className: "bg-sky-50 text-sky-700 border-sky-200",
+      };
+    case "scratch_card":
+      return {
+        label: "Scratch card",
+        className: "bg-rose-50 text-rose-700 border-rose-200",
+      };
+    default:
+      return null;
+  }
+}
 
 const supabase = createClient();
 
 export default function CouponsPage() {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [ownerNames, setOwnerNames] = useState<Record<string, string>>({});
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,7 +151,31 @@ export default function CouponsPage() {
       if (catsRes.error) throw catsRes.error;
       if (prodsRes.error) throw prodsRes.error;
 
-      setCoupons(couponsRes.data || []);
+      const loadedCoupons = (couponsRes.data as Coupon[] | null) || [];
+      const ownerIds = Array.from(
+        new Set(
+          loadedCoupons
+            .map((coupon) => coupon.owner_user_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const nextOwnerNames: Record<string, string> = {};
+      if (ownerIds.length > 0) {
+        const { data: ownerRows } = await supabase
+          .from("profiles")
+          .select("id, display_name, phone, login_id")
+          .in("id", ownerIds);
+        ((ownerRows as CouponOwner[] | null) || []).forEach((owner) => {
+          nextOwnerNames[owner.id] =
+            owner.display_name?.trim() ||
+            owner.phone ||
+            owner.login_id ||
+            `Customer ${owner.id.slice(0, 8)}`;
+        });
+      }
+
+      setCoupons(loadedCoupons);
+      setOwnerNames(nextOwnerNames);
       setCategories(catsRes.data || []);
       setProducts(prodsRes.data || []);
     } catch (err: unknown) {
@@ -375,7 +433,7 @@ export default function CouponsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Tag className="h-6 w-6 text-emerald-600" /> Coupons & Offers
+            <Tag className="h-6 w-6 text-primary-600" /> Coupons & Offers
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Create promotional codes applied store-wide, on multiple categories, or specific
@@ -384,7 +442,7 @@ export default function CouponsPage() {
         </div>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
+          className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-700 transition"
         >
           <Plus className="h-4 w-4" /> Create Coupon
         </button>
@@ -399,7 +457,7 @@ export default function CouponsPage() {
             placeholder="Search coupon code or description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 shadow-xs"
+            className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 shadow-xs"
           />
         </div>
         <span className="text-xs font-semibold text-slate-500">
@@ -410,7 +468,7 @@ export default function CouponsPage() {
       {/* Coupons Table */}
       {loading ? (
         <div className="flex flex-col items-center justify-center p-12 text-slate-400">
-          <Loader2 className="h-8 w-8 animate-spin mb-3 text-emerald-600" />
+          <Loader2 className="h-8 w-8 animate-spin mb-3 text-primary-600" />
           <p className="text-sm">Loading coupons...</p>
         </div>
       ) : filteredCoupons.length === 0 ? (
@@ -425,7 +483,7 @@ export default function CouponsPage() {
           {!search && (
             <button
               onClick={() => setIsModalOpen(true)}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition"
             >
               <Plus className="h-4 w-4" /> Create First Coupon
             </button>
@@ -450,15 +508,40 @@ export default function CouponsPage() {
                 {filteredCoupons.map((coupon) => {
                   const isExpired = coupon.expires_at && new Date(coupon.expires_at) <= new Date();
                   const isMaxed = coupon.usage_limit && coupon.times_used >= coupon.usage_limit;
+                  const sourceBadge = couponSourceBadge(coupon.source || "manual");
+                  const isPersonal = Boolean(coupon.owner_user_id);
 
                   return (
                     <tr key={coupon.id} className="hover:bg-slate-50/60 transition">
                       <td className="px-5 py-4">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md text-xs border border-slate-200">
                             {coupon.code}
                           </span>
+                          {sourceBadge && (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                                sourceBadge.className,
+                              )}
+                            >
+                              {sourceBadge.label}
+                            </span>
+                          )}
+                          {isPersonal && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                              <Gift className="h-3 w-3" /> Personal · single-use
+                            </span>
+                          )}
                         </div>
+                        {isPersonal && (
+                          <p className="text-[11px] text-slate-500 mt-1 max-w-xs truncate">
+                            Owner:{" "}
+                            <span className="font-semibold text-slate-700">
+                              {ownerNames[coupon.owner_user_id || ""] || "Customer"}
+                            </span>
+                          </p>
+                        )}
                         {coupon.description && (
                           <p className="text-xs text-slate-500 mt-1 max-w-xs truncate">
                             {coupon.description}
@@ -467,7 +550,7 @@ export default function CouponsPage() {
                       </td>
                       <td className="px-4 py-4">
                         {coupon.discount_type === "percent_off" && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-xs border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-full text-xs border border-primary-200">
                             <Sparkles className="h-3 w-3" /> {coupon.discount_value}% OFF
                           </span>
                         )}
@@ -535,13 +618,13 @@ export default function CouponsPage() {
                           className={cn(
                             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer",
                             coupon.active && !isExpired && !isMaxed
-                              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                              ? "bg-primary-100 text-primary-800 hover:bg-primary-200"
                               : "bg-slate-100 text-slate-600 hover:bg-slate-200",
                           )}
                         >
                           {coupon.active && !isExpired && !isMaxed ? (
                             <>
-                              <CheckCircle className="h-3 w-3 text-emerald-600" /> Active
+                              <CheckCircle className="h-3 w-3 text-green-600" /> Active
                             </>
                           ) : (
                             <>
@@ -575,7 +658,7 @@ export default function CouponsPage() {
           <div className="w-full max-w-xl my-8 rounded-2xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 sticky top-0 bg-white z-10">
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Tag className="h-5 w-5 text-emerald-600" /> Create New Coupon
+                <Tag className="h-5 w-5 text-primary-600" /> Create New Coupon
               </h2>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -598,7 +681,7 @@ export default function CouponsPage() {
                     placeholder="e.g. FESTIVE20"
                     value={code}
                     onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
@@ -612,7 +695,7 @@ export default function CouponsPage() {
                         e.target.value as "percent_off" | "rupees_off" | "free_delivery",
                       )
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   >
                     <option value="percent_off">Percentage Off (%)</option>
                     <option value="rupees_off">Rupees Off (₹)</option>
@@ -638,7 +721,7 @@ export default function CouponsPage() {
                     placeholder={discountType === "percent_off" ? "e.g. 15 for 15%" : "e.g. 50"}
                     value={discountValue}
                     onChange={(e) => setDiscountValue(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   />
                 </div>
               )}
@@ -653,7 +736,7 @@ export default function CouponsPage() {
                   placeholder="Blank = all PIN codes, e.g. 122001, 122002"
                   value={pinCodesText}
                   onChange={(e) => setPinCodesText(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   A customer whose delivery PIN is not in this list sees “This coupon is not
@@ -675,7 +758,7 @@ export default function CouponsPage() {
                         className={cn(
                           "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-semibold transition gap-1.5",
                           appliesTo === "all"
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-xs"
+                            ? "border-primary-600 bg-primary-50 text-primary-800 shadow-xs"
                             : "border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100",
                         )}
                       >
@@ -1016,7 +1099,7 @@ export default function CouponsPage() {
                     placeholder="e.g. 250"
                     value={minOrderRupees}
                     onChange={(e) => setMinOrderRupees(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   />
                 </div>
                 <div>
@@ -1029,7 +1112,7 @@ export default function CouponsPage() {
                     placeholder="e.g. 100"
                     value={usageLimit}
                     onChange={(e) => setUsageLimit(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   />
                 </div>
               </div>
@@ -1047,7 +1130,7 @@ export default function CouponsPage() {
                       placeholder="e.g. 100"
                       value={maxDiscountRupees}
                       onChange={(e) => setMaxDiscountRupees(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                     />
                   </div>
                 )}
@@ -1059,7 +1142,7 @@ export default function CouponsPage() {
                     type="date"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   />
                 </div>
               </div>
@@ -1073,7 +1156,7 @@ export default function CouponsPage() {
                   placeholder="e.g. Festive discount on Dal, Grains and Snacks"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 />
               </div>
 
@@ -1088,7 +1171,7 @@ export default function CouponsPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition disabled:opacity-60"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                   Create Coupon

@@ -118,7 +118,7 @@ export default function CustomerBillLogin({
         </div>
       ) : null}
       {notice ? (
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
+        <p className="rounded-xl border border-primary-200 bg-primary-50 p-3 text-xs font-semibold text-primary-800">
           {notice}
         </p>
       ) : null}
@@ -140,7 +140,7 @@ export default function CustomerBillLogin({
                 onChange={(event) => setPhone(event.target.value)}
                 placeholder="98765 43210"
                 disabled={busy}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-11 pr-4 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-11 pr-4 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white"
               />
             </div>
           </div>
@@ -148,7 +148,7 @@ export default function CustomerBillLogin({
             type="button"
             onClick={sendOtp}
             disabled={busy}
-            className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="flex w-full items-center justify-center rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {busy ? "Sending OTP…" : "Send OTP"}
@@ -171,7 +171,7 @@ export default function CustomerBillLogin({
                 onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
                 placeholder="••••••"
                 disabled={busy}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-11 pr-4 text-sm tracking-[0.3em] text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-11 pr-4 text-sm tracking-[0.3em] text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white"
               />
             </div>
           </div>
@@ -179,7 +179,7 @@ export default function CustomerBillLogin({
             type="button"
             onClick={verifyOtp}
             disabled={busy || otp.length !== 6}
-            className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="flex w-full items-center justify-center rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50"
           >
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {busy ? "Verifying…" : "Verify and view bills"}
@@ -202,7 +202,7 @@ export default function CustomerBillLogin({
               type="button"
               onClick={sendOtp}
               disabled={busy}
-              className="text-emerald-700 hover:text-emerald-800"
+              className="text-primary-700 hover:text-primary-800"
             >
               Resend OTP
             </button>

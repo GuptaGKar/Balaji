@@ -328,7 +328,7 @@ export default function AppUpdatesPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Smartphone className="h-7 w-7 text-emerald-600" />
+            <Smartphone className="h-7 w-7 text-primary-600" />
             In-App Mobile Releases & Updates
           </h1>
           <p className="text-sm text-slate-500 mt-1">
@@ -338,11 +338,11 @@ export default function AppUpdatesPage() {
         </div>
 
         {activeCustomer && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 flex items-center gap-3">
-            <div className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="bg-primary-50 border border-primary-200 rounded-xl px-4 py-2.5 flex items-center gap-3">
+            <div className="h-3 w-3 rounded-full bg-primary-500 animate-pulse" />
             <div>
-              <div className="text-xs text-emerald-800 font-medium">Active Customer Version</div>
-              <div className="text-sm font-bold text-emerald-950">
+              <div className="text-xs text-primary-800 font-medium">Active Customer Version</div>
+              <div className="text-sm font-bold text-primary-950">
                 v{activeCustomer.version_name} (Build {activeCustomer.version_code})
               </div>
             </div>
@@ -358,8 +358,8 @@ export default function AppUpdatesPage() {
       )}
 
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-4 flex items-start gap-3">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+        <div className="bg-primary-50 border border-primary-200 text-primary-800 rounded-xl p-4 flex items-start gap-3">
+          <CheckCircle2 className="h-5 w-5 text-primary-600 flex-shrink-0 mt-0.5" />
           <div className="text-sm font-medium">{successMsg}</div>
         </div>
       )}
@@ -369,7 +369,7 @@ export default function AppUpdatesPage() {
         {/* Release Form */}
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
-            <Sparkles className="h-5 w-5 text-emerald-600" />
+            <Sparkles className="h-5 w-5 text-primary-600" />
             <h2 className="text-lg font-bold text-slate-900">Publish New Update</h2>
           </div>
 
@@ -386,7 +386,7 @@ export default function AppUpdatesPage() {
                   className={cn(
                     "px-3 py-2 text-xs font-medium rounded-lg border transition text-center",
                     audience === "customer"
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold"
+                      ? "border-primary-600 bg-primary-50 text-primary-900 font-bold"
                       : "border-slate-200 text-slate-600 hover:bg-slate-50",
                   )}
                 >
@@ -398,7 +398,7 @@ export default function AppUpdatesPage() {
                   className={cn(
                     "px-3 py-2 text-xs font-medium rounded-lg border transition text-center",
                     audience === "staff"
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900 font-bold"
+                      ? "border-primary-600 bg-primary-50 text-primary-900 font-bold"
                       : "border-slate-200 text-slate-600 hover:bg-slate-50",
                   )}
                 >
@@ -418,7 +418,7 @@ export default function AppUpdatesPage() {
                   placeholder="e.g. 1.7"
                   value={versionName}
                   onChange={(e) => setVersionName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   required
                 />
               </div>
@@ -432,7 +432,7 @@ export default function AppUpdatesPage() {
                   placeholder="e.g. 8"
                   value={versionCode}
                   onChange={(e) => setVersionCode(e.target.value ? Number(e.target.value) : "")}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   required
                 />
               </div>
@@ -448,7 +448,7 @@ export default function AppUpdatesPage() {
                 placeholder="1"
                 value={minVersionCode}
                 onChange={(e) => setMinVersionCode(e.target.value ? Number(e.target.value) : "")}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
               <p className="text-[11px] text-slate-400 mt-1">
                 Apps older than this version code will be forced to update immediately.
@@ -467,7 +467,7 @@ export default function AppUpdatesPage() {
                     name="method"
                     checked={uploadMethod === "upload"}
                     onChange={() => setUploadMethod("upload")}
-                    className="text-emerald-600 focus:ring-emerald-500"
+                    className="text-primary-600 focus:ring-primary-500"
                   />
                   Upload APK File
                 </label>
@@ -477,14 +477,14 @@ export default function AppUpdatesPage() {
                     name="method"
                     checked={uploadMethod === "url"}
                     onChange={() => setUploadMethod("url")}
-                    className="text-emerald-600 focus:ring-emerald-500"
+                    className="text-primary-600 focus:ring-primary-500"
                   />
                   Direct APK Link
                 </label>
               </div>
 
               {uploadMethod === "upload" ? (
-                <div className="border-2 border-dashed border-slate-200 hover:border-emerald-400 rounded-xl p-4 text-center transition bg-slate-50/50">
+                <div className="border-2 border-dashed border-slate-200 hover:border-primary-400 rounded-xl p-4 text-center transition bg-slate-50/50">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -495,7 +495,7 @@ export default function AppUpdatesPage() {
                   />
                   <label htmlFor="apk-upload" className="cursor-pointer flex flex-col items-center">
                     <Upload className="h-8 w-8 text-slate-400 mb-1" />
-                    <span className="text-xs font-semibold text-emerald-600 hover:underline">
+                    <span className="text-xs font-semibold text-primary-600 hover:underline">
                       {selectedFile ? selectedFile.name : "Select .apk file"}
                     </span>
                     <span className="text-[10px] text-slate-400 mt-0.5">
@@ -511,7 +511,7 @@ export default function AppUpdatesPage() {
                   placeholder="https://example.com/balaji-v1.7.apk"
                   value={directUrl}
                   onChange={(e) => setDirectUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
               )}
             </div>
@@ -526,7 +526,7 @@ export default function AppUpdatesPage() {
                 placeholder="e.g. Added instant order tracking, improved speed, fixed coupon calculation..."
                 value={releaseNotes}
                 onChange={(e) => setReleaseNotes(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
@@ -551,7 +551,7 @@ export default function AppUpdatesPage() {
             <button
               type="submit"
               disabled={uploading}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold py-2.5 px-4 rounded-xl shadow transition text-sm flex items-center justify-center gap-2"
+              className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-slate-300 text-white font-semibold py-2.5 px-4 rounded-xl shadow transition text-sm flex items-center justify-center gap-2"
             >
               {uploading ? (
                 <>
@@ -682,7 +682,7 @@ export default function AppUpdatesPage() {
                   className={cn(
                     "bg-white border rounded-2xl p-5 shadow-sm transition space-y-3",
                     rel.is_active
-                      ? "border-emerald-200 bg-emerald-50/20"
+                      ? "border-primary-200 bg-primary-50/20"
                       : "border-slate-200 opacity-75",
                   )}
                 >
@@ -717,7 +717,7 @@ export default function AppUpdatesPage() {
                         className={cn(
                           "text-xs px-2.5 py-1 rounded-lg font-medium border transition",
                           rel.is_active
-                            ? "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200"
+                            ? "bg-primary-100 text-primary-800 border-primary-300 hover:bg-primary-200"
                             : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200",
                         )}
                       >
@@ -764,7 +764,7 @@ export default function AppUpdatesPage() {
                         href={rel.apk_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-700 font-medium"
+                        className="inline-flex items-center gap-1 text-primary-600 hover:text-primary-700 font-medium"
                       >
                         <Download className="h-3.5 w-3.5" /> Download APK
                       </a>

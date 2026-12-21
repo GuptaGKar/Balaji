@@ -3,11 +3,41 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --neu-surface: 239 233 227;
+    --neu-sunken: 231 223 215;
+    --neu-track: 218 208 198;
+    --neu-line: 222 213 204;
+    --neu-line-strong: 181 169 157;
+    --neu-light: 255 255 255;
+    --neu-dark: 198 185 172;
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --neu-line: 138 126 115;
+      --neu-line-strong: 90 82 75;
+    }
+  }
   * {
     @apply border-slate-200;
   }
   body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+    @apply bg-white text-slate-900 font-sans antialiased;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: #655d55;
+    opacity: 1;
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: theme("colors.primary.600");
+  }
+  /* Keyboard focus is always visible, whatever a control sets for itself. */
+  :focus-visible {
+    outline: 2px solid theme("colors.primary.700") !important;
+    outline-offset: 2px;
   }
 }
 
@@ -23,12 +53,120 @@
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 border border-transparent rounded-xl shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150;
+    @apply inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold text-white bg-primary-600 border border-transparent rounded-xl hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center whitespace-nowrap px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .card-base {
-    @apply bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 transition-shadow hover:shadow-md;
+    @apply bg-white rounded-2xl shadow-md p-5;
+  }
+  /* Panels stand out of the page; a shadow-* class on the element still wins. */
+  :where(.bg-white):where(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl) {
+    @apply shadow-md;
+  }
+  :where(.bg-white .bg-white):where(.rounded-lg, .rounded-xl, .rounded-2xl) {
+    @apply shadow-sm;
   }
 }
+
+/*
+ * Neumorphic controls. Kept outside @layer so they apply whatever utilities a page uses.
+ * --tw-shadow is set, not box-shadow alone, so Tailwind focus rings keep working.
+ */
+:is(button, a, label, [role="button"]):is(
+    .btn-primary,
+    .btn-secondary,
+    .bg-white,
+    .bg-slate-50,
+    .bg-slate-100,
+    .bg-slate-200,
+    .bg-gray-50,
+    .bg-gray-100,
+    .bg-gray-200,
+    .bg-primary-50,
+    .bg-primary-100,
+    .bg-primary-600,
+    .bg-primary-700,
+    .bg-red-50,
+    .bg-red-600,
+    .bg-rose-600,
+    .bg-green-500,
+    .bg-green-600,
+    .bg-blue-500,
+    .bg-blue-600,
+    .bg-yellow-500,
+    .bg-purple-500,
+    .bg-purple-600,
+    .bg-slate-500,
+    .bg-slate-600,
+    .bg-slate-900
+  ) {
+  --tw-shadow: 3px 3px 7px rgb(var(--neu-dark) / 0.85), -3px -3px 7px rgb(var(--neu-light) / 0.9);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+  transition:
+    box-shadow 150ms ease-out,
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+:is(button, a, label, [role="button"]):is(
+    .bg-white,
+    .bg-slate-50,
+    .bg-slate-100,
+    .bg-slate-200,
+    .bg-gray-50,
+    .bg-gray-100,
+    .bg-gray-200
+  ) {
+  background-color: rgb(var(--neu-surface));
+}
+:is(button, a, label, [role="button"]):is([class*="bg-"]):active:not(:disabled),
+button[aria-pressed="true"],
+button[role="tab"][aria-selected="true"] {
+  --tw-shadow: inset 3px 3px 6px rgb(60 38 20 / 0.28), inset -2px -2px 5px rgb(255 255 255 / 0.35);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+
+/* Fields are pressed into the surface. */
+:is(input, select, textarea):not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    .sr-only
+  ) {
+  --tw-shadow: inset 3px 3px 6px rgb(var(--neu-dark) / 0.7),
+    inset -3px -3px 6px rgb(var(--neu-light) / 0.9);
+  background-color: rgb(var(--neu-surface));
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+
+/* A bill is a document: white paper on screen and in print. */
+.bill-doc {
+  --neu-surface: 255 255 255;
+  --neu-sunken: 248 250 252;
+  --neu-line: 226 232 240;
+}
+
+[data-sonner-toaster] {
+  --normal-bg: rgb(var(--neu-surface)) !important;
+  --normal-border: rgb(var(--neu-line)) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -38,6 +176,7 @@
   }
   body * {
     visibility: hidden;
+    transition: none !important;
   }
   .bill-doc,
   .bill-doc * {

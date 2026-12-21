@@ -38,7 +38,7 @@ export default function BillPrintActions({ pdfHref }: { pdfHref: string }) {
       </button>
       <a
         href={pdfHref}
-        className="inline-flex items-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+        className="inline-flex items-center rounded-xl bg-primary-600 px-4 py-2 text-xs font-bold text-white hover:bg-primary-700"
       >
         Download PDF
       </a>

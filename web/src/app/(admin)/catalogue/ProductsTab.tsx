@@ -634,7 +634,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
         <span className="sr-only">Loading products</span>
       </div>
     );
@@ -671,7 +671,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
             placeholder="Search products by name or SKU..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white transition-all"
           />
         </div>
 
@@ -706,7 +706,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
             }}
             disabled={categories.length === 0}
             title={categories.length === 0 ? "Create a category first" : "Add a new product"}
-            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 text-white text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20 transition-all"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-primary-600 hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 text-white text-sm font-bold rounded-xl shadow-md transition-all"
           >
             <Plus className="h-4 w-4" /> Add New Product
           </button>
@@ -779,7 +779,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                     key={prod.id}
                     className={
                       editingId === prod.id
-                        ? "bg-emerald-50/50"
+                        ? "bg-primary-50/50"
                         : "hover:bg-slate-50/80 transition-colors"
                     }
                   >
@@ -834,7 +834,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-xs text-slate-500 font-mono">{prod.sku}</p>
                             {prod.variant_group_id && (
-                              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                              <span className="rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-bold text-primary-700">
                                 GROUPED{prod.variant_label ? ` · ${prod.variant_label}` : ""}
                               </span>
                             )}
@@ -876,7 +876,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                               "inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full",
                               isWeighted
                                 ? "bg-blue-100 text-blue-800"
-                                : "bg-emerald-100 text-emerald-800",
+                                : "bg-primary-100 text-primary-800",
                             )}
                           >
                             {isWeighted ? (
@@ -922,7 +922,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                               "inline-flex items-center px-2.5 py-0.5 text-xs font-bold rounded-full",
                               prod.active
                                 ? prod.available
-                                  ? "bg-emerald-100 text-emerald-800"
+                                  ? "bg-primary-100 text-primary-800"
                                   : "bg-amber-100 text-amber-800"
                                 : "bg-slate-100 text-slate-600",
                             )}
@@ -1087,10 +1087,10 @@ function ProductFormCard({
   };
 
   return (
-    <div className="bg-white border border-emerald-300 rounded-3xl p-6 shadow-xl space-y-6 w-full">
+    <div className="bg-white border border-primary-300 rounded-3xl p-6 shadow-xl space-y-6 w-full">
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <div className="flex items-center gap-2">
-          <Package className="h-5 w-5 text-emerald-600" />
+          <Package className="h-5 w-5 text-primary-600" />
           <h3 className="text-lg font-extrabold text-slate-900">{title}</h3>
         </div>
         <button
@@ -1105,8 +1105,8 @@ function ProductFormCard({
 
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-5" noValidate>
         {/* Step 1: Select Quantity Type First */}
-        <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-2">
-          <label className="block text-xs font-bold text-emerald-900 uppercase tracking-wider">
+        <div className="p-4 bg-primary-50/60 border border-primary-200 rounded-2xl space-y-2">
+          <label className="block text-xs font-bold text-primary-900 uppercase tracking-wider">
             Step 1: Select Quantity Type First *
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1114,7 +1114,7 @@ function ProductFormCard({
               className={cn(
                 "flex items-center gap-3 p-3.5 border-2 rounded-xl cursor-pointer transition-all",
                 !isWeighted
-                  ? "border-emerald-600 bg-white shadow-sm"
+                  ? "border-primary-600 bg-white shadow-sm"
                   : "border-slate-200 bg-slate-50 hover:bg-white",
               )}
             >
@@ -1126,7 +1126,7 @@ function ProductFormCard({
                   quantityTypeRegister.onChange(event);
                   applyQuantityTypeDefaults(event.target.value);
                 }}
-                className="h-4 w-4 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 text-primary-600 focus:ring-primary-500"
               />
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-slate-900">
@@ -1142,7 +1142,7 @@ function ProductFormCard({
               className={cn(
                 "flex items-center gap-3 p-3.5 border-2 rounded-xl cursor-pointer transition-all",
                 isWeighted
-                  ? "border-emerald-600 bg-white shadow-sm"
+                  ? "border-primary-600 bg-white shadow-sm"
                   : "border-slate-200 bg-slate-50 hover:bg-white",
               )}
             >
@@ -1154,7 +1154,7 @@ function ProductFormCard({
                   quantityTypeRegister.onChange(event);
                   applyQuantityTypeDefaults(event.target.value);
                 }}
-                className="h-4 w-4 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 text-primary-600 focus:ring-primary-500"
               />
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-slate-900">
@@ -1179,7 +1179,7 @@ function ProductFormCard({
             className={cn(
               "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
               isDragActive
-                ? "border-emerald-500 bg-emerald-50"
+                ? "border-primary-500 bg-primary-50"
                 : "border-slate-300 bg-slate-50 hover:bg-white",
               isUploadingImage && "cursor-wait opacity-70",
             )}
@@ -1190,8 +1190,8 @@ function ProductFormCard({
               alt="Product image preview"
               className="h-28 w-28 rounded-xl border border-slate-200 object-contain p-2 bg-white"
               fallback={
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
-                  <ImageIcon className="h-7 w-7 text-emerald-600" aria-hidden="true" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-100">
+                  <ImageIcon className="h-7 w-7 text-primary-600" aria-hidden="true" />
                 </div>
               }
             />
@@ -1229,7 +1229,7 @@ function ProductFormCard({
               type="text"
               inputMode="url"
               placeholder="https://example.com/product.jpg"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-primary-500"
             />
             <p className="mt-1 text-[11px] text-slate-500">
               Must be a public https URL. Uploading a file above replaces this value.
@@ -1313,13 +1313,13 @@ function ProductFormCard({
             className={cn(
               "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
               isGalleryDragActive
-                ? "border-emerald-500 bg-emerald-50"
+                ? "border-primary-500 bg-primary-50"
                 : "border-slate-300 bg-slate-50 hover:bg-white",
               isUploadingGallery && "cursor-wait opacity-70",
             )}
           >
             <input {...getGalleryInputProps()} />
-            <Images className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+            <Images className="h-6 w-6 text-primary-600" aria-hidden="true" />
             <p className="text-sm font-semibold text-slate-700" aria-live="polite">
               {isUploadingGallery
                 ? "Uploading photos..."
@@ -1349,7 +1349,7 @@ function ProductFormCard({
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? "product-name-error" : undefined}
               className={cn(
-                "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500",
+                "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500",
                 errors.name ? "border-red-400" : "border-slate-300",
               )}
               placeholder={isWeighted ? "e.g. Fresh Red Onions" : "e.g. Aashirvaad Atta 5kg"}
@@ -1380,7 +1380,7 @@ function ProductFormCard({
                     key={c.id}
                     className={cn(
                       "flex items-center gap-2 px-3 py-2 border rounded-xl text-sm",
-                      checked ? "border-emerald-400 bg-emerald-50" : "border-slate-300 bg-slate-50",
+                      checked ? "border-primary-400 bg-primary-50" : "border-slate-300 bg-slate-50",
                     )}
                   >
                     <input
@@ -1388,7 +1388,7 @@ function ProductFormCard({
                       id={`product-cat-${c.id}`}
                       checked={checked}
                       onChange={(e) => toggleCategory(c.id, e.target.checked)}
-                      className="h-4 w-4 shrink-0 accent-emerald-600"
+                      className="h-4 w-4 shrink-0 accent-primary-600"
                     />
                     <label htmlFor={`product-cat-${c.id}`} className="flex-1 text-slate-800">
                       {c.name}
@@ -1406,7 +1406,7 @@ function ProductFormCard({
                           shouldDirty: true,
                         })
                       }
-                      className="h-4 w-4 shrink-0 accent-emerald-600"
+                      className="h-4 w-4 shrink-0 accent-primary-600"
                     />
                     <label
                       htmlFor={`product-primary-${c.id}`}
@@ -1438,7 +1438,7 @@ function ProductFormCard({
                 {...form.register("variant_group_id", {
                   setValueAs: (value) => (value ? value : null),
                 })}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
               >
                 <option value="">Not grouped</option>
                 {groupOptions.map((group) => (
@@ -1465,7 +1465,7 @@ function ProductFormCard({
             <input
               id="product-variant-label"
               {...form.register("variant_label")}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
               placeholder="e.g. 500 g, 1 L, 5 kg"
             />
             <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1489,7 +1489,7 @@ function ProductFormCard({
               value={Number.isFinite(priceRupees) ? priceRupees : ""}
               onChange={(e) => setPriceRupees(parseFloat(e.target.value) || 0)}
               aria-required="true"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-bold focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-bold focus:ring-2 focus:ring-primary-500"
               placeholder={isWeighted ? "e.g. 60.00 per kg" : "e.g. 120.00 per pack"}
             />
             <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1513,7 +1513,7 @@ function ProductFormCard({
               step="0.01"
               value={mrpRupees}
               onChange={(e) => setMrpRupees(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-primary-500"
               placeholder="e.g. 150.00"
             />
             <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1538,7 +1538,7 @@ function ProductFormCard({
               aria-describedby={errors.min_qty ? "product-min-qty-error" : "product-min-qty-hint"}
               {...form.register("min_qty", { valueAsNumber: true })}
               className={cn(
-                "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-emerald-500",
+                "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-primary-500",
                 errors.min_qty ? "border-red-400" : "border-slate-300",
               )}
               placeholder={isWeighted ? "e.g. 100 (100 g)" : "e.g. 1 (1 pack)"}
@@ -1568,7 +1568,7 @@ function ProductFormCard({
               onChange={(e) => setStockInput(parseFloat(e.target.value) || 0)}
               disabled={isEditing}
               aria-required="true"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60"
               placeholder={isWeighted ? "e.g. 50 (50 kg)" : "e.g. 50 (50 pcs)"}
             />
             <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1592,7 +1592,7 @@ function ProductFormCard({
               <input
                 id="product-pack-size"
                 {...form.register("pack_size_label")}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
                 placeholder="e.g. 5 kg, 1 L, 200 g"
               />
               <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1612,7 +1612,7 @@ function ProductFormCard({
             <input
               id="product-sku"
               {...form.register("sku")}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-mono focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm font-mono focus:ring-2 focus:ring-primary-500"
               placeholder="Auto-generated if left blank"
             />
             <span className="text-[11px] text-slate-500 mt-1 block">
@@ -1632,7 +1632,7 @@ function ProductFormCard({
             id="product-description"
             {...form.register("description")}
             rows={2}
-            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-emerald-500"
+            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 text-sm focus:ring-2 focus:ring-primary-500"
             placeholder="Product details or highlights..."
           />
         </div>
@@ -1646,7 +1646,7 @@ function ProductFormCard({
               <input
                 type="checkbox"
                 {...form.register("active")}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
               />
               <span>
                 <span className="block font-semibold text-slate-900">Published</span>
@@ -1659,7 +1659,7 @@ function ProductFormCard({
               <input
                 type="checkbox"
                 {...form.register("available")}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
               />
               <span>
                 <span className="block font-semibold text-slate-900">Available to order</span>
@@ -1682,7 +1682,7 @@ function ProductFormCard({
           <button
             type="submit"
             disabled={isUploadingImage || isUploadingGallery}
-            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20"
+            className="flex items-center gap-2 px-5 py-2.5 bg-primary-600 hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-bold rounded-xl shadow-md"
           >
             {isUploadingImage || isUploadingGallery ? (
               <Loader2 className="h-4 w-4 animate-spin" />

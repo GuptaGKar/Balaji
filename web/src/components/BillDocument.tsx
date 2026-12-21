@@ -18,7 +18,7 @@ export default function BillDocument({ data }: { data: BillData }) {
     >
       <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">
             {store.name}
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight">BILL</h1>
@@ -36,7 +36,7 @@ export default function BillDocument({ data }: { data: BillData }) {
           <p>
             <span
               className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                isVoid ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"
+                isVoid ? "bg-red-100 text-red-700" : "bg-primary-100 text-primary-800"
               }`}
             >
               {bill.status}
@@ -136,6 +136,11 @@ export default function BillDocument({ data }: { data: BillData }) {
           <span className="font-bold">Grand total</span>
           <span className="font-extrabold">{formatRupees(bill.grand_total_paise)}</span>
         </div>
+        {bill.status !== "VOID" && (bill.saved_paise ?? 0) > 0 ? (
+          <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-center font-semibold text-green-800">
+            You saved {formatRupees(bill.saved_paise ?? 0)}
+          </p>
+        ) : null}
       </section>
 
       <footer className="mt-8 border-t border-slate-200 pt-4 text-[11px] leading-5 text-slate-400">

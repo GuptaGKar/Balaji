@@ -83,7 +83,7 @@ export default function BillingPage() {
           </button>
           <Link
             href="/billing/pos"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-primary-700"
           >
             <Plus className="h-4 w-4" /> New POS sale
           </Link>
@@ -99,14 +99,14 @@ export default function BillingPage() {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search bill number, customer name or phone"
             aria-label="Search bills"
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:ring-2 focus:ring-emerald-500"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:ring-2 focus:ring-primary-500"
           />
         </div>
         <select
           value={source}
           onChange={(event) => setSource(event.target.value as "all" | "ORDER" | "POS")}
           aria-label="Filter by bill source"
-          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-emerald-500"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-primary-500"
         >
           <option value="all">All bills</option>
           <option value="ORDER">Online orders</option>
@@ -117,7 +117,7 @@ export default function BillingPage() {
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-12 text-sm font-semibold text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" /> Loading bills…
+            <Loader2 className="h-5 w-5 animate-spin text-primary-600" /> Loading bills…
           </div>
         ) : error ? (
           <div className="flex flex-col items-center gap-3 p-12 text-center" role="alert">
@@ -187,7 +187,7 @@ export default function BillingPage() {
                         className={cn(
                           "inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
                           bill.payment_status === "paid"
-                            ? "bg-emerald-100 text-emerald-800"
+                            ? "bg-primary-100 text-primary-800"
                             : "bg-amber-100 text-amber-800",
                         )}
                       >

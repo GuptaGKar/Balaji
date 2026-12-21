@@ -11,7 +11,7 @@ const updated = "23 October 2026";
 export default function TermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-slate-800">
-      <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">
+      <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">
         Balaji Provision Store
       </p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Terms of Use</h1>
@@ -83,7 +83,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold">Contact</h2>
           <p className="mt-2">
             Balaji Provision Store, India. Phone:{" "}
-            <a className="font-semibold text-emerald-700" href="tel:+919837803293">
+            <a className="font-semibold text-primary-700" href="tel:+919837803293">
               9837803293
             </a>
             .
@@ -92,10 +92,10 @@ export default function TermsPage() {
       </div>
 
       <div className="mt-10 flex gap-4 border-t border-slate-200 pt-6 text-sm">
-        <Link className="font-semibold text-emerald-700" href="/privacy">
+        <Link className="font-semibold text-primary-700" href="/privacy">
           Privacy policy
         </Link>
-        <Link className="font-semibold text-emerald-700" href="/account-deletion">
+        <Link className="font-semibold text-primary-700" href="/account-deletion">
           Account deletion
         </Link>
       </div>

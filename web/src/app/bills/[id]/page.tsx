@@ -40,7 +40,7 @@ export default async function CustomerBillPage({ params }: { params: Promise<{ i
   const unavailable = error || !payload || payload.error;
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-8 sm:py-12">
+    <main className="min-h-screen bg-white px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-3xl space-y-5">
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

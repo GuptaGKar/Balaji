@@ -24,6 +24,9 @@ import {
   Smartphone,
   PackageSearch,
   Layers,
+  Gift,
+  UserPlus,
+  Bell,
 } from "lucide-react";
 
 const navigation = [
@@ -32,6 +35,9 @@ const navigation = [
   { name: "Catalogue", href: "/catalogue", icon: Package },
   { name: "Storefront", href: "/storefront", icon: Layers },
   { name: "Coupons & Offers", href: "/coupons", icon: Tag },
+  { name: "Referrals", href: "/referrals", icon: UserPlus },
+  { name: "Scratch Cards", href: "/scratch-cards", icon: Gift },
+  { name: "Notifications", href: "/notifications", icon: Bell },
   { name: "Product Requests", href: "/requests", icon: PackageSearch },
   { name: "Inventory", href: "/inventory", icon: ShoppingCart },
   { name: "Reports & Sales", href: "/reports", icon: BarChart2 },
@@ -70,7 +76,7 @@ export default function Layout({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+    <div className="min-h-screen bg-white text-slate-900 font-sans">
       {/* Mobile sidebar overlay */}
       <div
         className={cn(
@@ -84,27 +90,27 @@ export default function Layout({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 text-white border-r border-slate-800 transform transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-xl",
+          "fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200 transform transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-lg",
           sidebarOpen ? "translate-x-0" : "-translate-x-full",
         )}
         aria-label="Sidebar"
       >
         <div className="flex flex-col h-full">
           {/* Brand Header */}
-          <div className="flex items-center justify-between h-16 px-5 border-b border-slate-800 bg-slate-950/40">
+          <div className="flex items-center justify-between h-16 px-5 border-b border-slate-200">
             <Link href="/" className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/30">
+              <div className="h-10 w-10 rounded-xl bg-primary-600 flex items-center justify-center text-white shadow-sm">
                 <Store className="h-6 w-6" />
               </div>
               <div className="flex flex-col">
-                <span className="text-base font-bold tracking-tight text-white leading-tight">
+                <span className="text-base font-bold tracking-tight text-slate-900 leading-tight">
                   Balaji Provision
                 </span>
-                <span className="text-xs text-emerald-400 font-medium">Store Admin Portal</span>
+                <span className="text-xs text-primary-600 font-medium">Store Admin Portal</span>
               </div>
             </Link>
             <button
-              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              className="lg:hidden p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
             >
@@ -128,15 +134,15 @@ export default function Layout({
                   className={cn(
                     "flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all duration-150",
                     isActive
-                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
-                      : "text-slate-300 hover:bg-slate-800/80 hover:text-white",
+                      ? "bg-primary-600 text-white"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
                   )}
                   aria-current={isActive ? "page" : undefined}
                 >
                   <item.icon
                     className={cn(
                       "h-5 w-5 flex-shrink-0",
-                      isActive ? "text-white" : "text-slate-400",
+                      isActive ? "text-white" : "text-slate-500",
                     )}
                     aria-hidden="true"
                   />
@@ -147,7 +153,7 @@ export default function Layout({
           </nav>
 
           {/* User & Store Status Footer */}
-          <div className="p-4 border-t border-slate-800 bg-slate-950/30 space-y-3">
+          <div className="p-4 border-t border-slate-200 space-y-3">
             <div className="flex items-center justify-between text-xs px-1">
               <span
                 className={cn(
@@ -155,8 +161,8 @@ export default function Layout({
                   storeOpen === null
                     ? "text-slate-400"
                     : storeOpen
-                      ? "text-emerald-400"
-                      : "text-red-400",
+                      ? "text-green-700"
+                      : "text-red-600",
                 )}
               >
                 <span
@@ -165,8 +171,8 @@ export default function Layout({
                     storeOpen === null
                       ? "bg-slate-500"
                       : storeOpen
-                        ? "bg-emerald-400 animate-pulse"
-                        : "bg-red-400",
+                        ? "bg-green-600 animate-pulse"
+                        : "bg-red-600",
                   )}
                 />
                 {storeOpen === null
@@ -180,7 +186,7 @@ export default function Layout({
 
             <button
               onClick={handleSignOut}
-              className="flex items-center gap-3 w-full px-3 py-2 text-sm font-medium text-slate-300 rounded-xl hover:bg-red-500/10 hover:text-red-400 transition-colors"
+              className="flex items-center gap-3 w-full px-3 py-2 text-sm font-medium text-slate-700 rounded-xl hover:bg-red-50 hover:text-red-700 transition-colors"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign Out
@@ -192,7 +198,7 @@ export default function Layout({
       {/* Main content area */}
       <div className="lg:pl-64">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
           <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
             <button
               className="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100"
@@ -211,11 +217,11 @@ export default function Layout({
             <div className="flex items-center gap-3">
               <div className="hidden sm:flex flex-col text-right">
                 <span className="text-xs font-semibold text-slate-900">{user.email}</span>
-                <span className="text-[11px] text-emerald-600 font-medium capitalize">
+                <span className="text-[11px] text-primary-600 font-medium capitalize">
                   {user.role}
                 </span>
               </div>
-              <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm border border-emerald-300 shadow-sm">
+              <div className="h-8 w-8 rounded-full bg-primary-100 text-primary-800 flex items-center justify-center font-bold text-sm border border-primary-300 shadow-sm">
                 {user.email.slice(0, 1).toUpperCase()}
               </div>
             </div>

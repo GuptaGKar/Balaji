@@ -142,7 +142,7 @@ export default function ItemPicker({
               onChange={(event) => setQuery(event.target.value)}
               placeholder={sectionType === "products" ? "Search by name or SKU" : "Search by name"}
               aria-label="Search items"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
           <p className="mt-2 text-xs text-slate-500">
@@ -182,7 +182,7 @@ export default function ItemPicker({
                     className={cn(
                       "flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition",
                       checked
-                        ? "border-emerald-400 bg-emerald-50"
+                        ? "border-primary-400 bg-primary-50"
                         : "border-slate-200 hover:bg-slate-50",
                       disabled && "cursor-not-allowed opacity-50",
                     )}
@@ -220,7 +220,7 @@ export default function ItemPicker({
                       className={cn(
                         "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
                         checked
-                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          ? "border-primary-500 bg-primary-500 text-white"
                           : "border-slate-300",
                       )}
                     >
@@ -291,7 +291,7 @@ export default function ItemPicker({
           <button
             type="button"
             onClick={() => onConfirm(draft)}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+            className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white hover:bg-primary-700"
           >
             Save {draft.length} item{draft.length === 1 ? "" : "s"}
           </button>

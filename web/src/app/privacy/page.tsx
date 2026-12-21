@@ -11,7 +11,7 @@ const updated = "23 October 2026";
 export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-slate-800">
-      <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">
+      <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">
         Balaji Provision Store
       </p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Privacy Policy</h1>
@@ -24,7 +24,7 @@ export default function PrivacyPage() {
             Balaji Provision Store is a neighbourhood grocery store in India. This policy explains
             how the Balaji Provision Store customer app, staff app and website handle personal
             information. Contact us on{" "}
-            <a className="font-semibold text-emerald-700" href="tel:+919837803293">
+            <a className="font-semibold text-primary-700" href="tel:+919837803293">
               9837803293
             </a>
             .
@@ -85,7 +85,7 @@ export default function PrivacyPage() {
             removes your name, phone number, saved addresses and credentials, and disables sign-in.
             Completed order and bill amounts are kept in an anonymised form for accounting, tax and
             legal records. See the{" "}
-            <Link className="font-semibold text-emerald-700" href="/account-deletion">
+            <Link className="font-semibold text-primary-700" href="/account-deletion">
               account deletion page
             </Link>{" "}
             for the web request route.
@@ -132,10 +132,10 @@ export default function PrivacyPage() {
       </div>
 
       <div className="mt-10 flex gap-4 border-t border-slate-200 pt-6 text-sm">
-        <Link className="font-semibold text-emerald-700" href="/terms">
+        <Link className="font-semibold text-primary-700" href="/terms">
           Terms of use
         </Link>
-        <Link className="font-semibold text-emerald-700" href="/account-deletion">
+        <Link className="font-semibold text-primary-700" href="/account-deletion">
           Account deletion
         </Link>
       </div>

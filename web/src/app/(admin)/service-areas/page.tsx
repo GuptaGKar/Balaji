@@ -152,7 +152,7 @@ export default function ServiceAreasPage() {
   if (loading)
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
       </div>
     );
 
@@ -235,7 +235,7 @@ export default function ServiceAreasPage() {
             {areas.map((area) => (
               <tr
                 key={area.id}
-                className={editingId === area.id ? "bg-indigo-50" : "hover:bg-gray-50"}
+                className={editingId === area.id ? "bg-primary-50" : "hover:bg-gray-50"}
               >
                 {editingId === area.id ? (
                   <td colSpan={4} className="px-6 py-4">
@@ -340,7 +340,7 @@ function ServiceAreaForm({
   title: string;
 }) {
   return (
-    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-6">
+    <div className="bg-primary-50 border border-primary-200 rounded-lg p-6">
       <h3 className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
@@ -351,7 +351,7 @@ function ServiceAreaForm({
           <select
             {...form.register("kind")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.kind && "border-red-500",
             )}
           >
@@ -364,7 +364,7 @@ function ServiceAreaForm({
           <input
             {...form.register("value")}
             className={cn(
-              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500",
+              "w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500",
               form.formState.errors.value && "border-red-500",
             )}
             placeholder={form.watch("kind") === "pincode" ? "e.g., 122001" : "e.g., Sector 14"}
@@ -379,13 +379,13 @@ function ServiceAreaForm({
             {...form.register("active", {
               setValueAs: (value) => value === "true" || value === true,
             })}
-            className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
           >
             <option value="true">Active</option>
             <option value="false">Inactive</option>
           </select>
         </div>
-        <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-indigo-200">
+        <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-primary-200">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Delivery fee (₹)</label>
             <input
@@ -393,7 +393,7 @@ function ServiceAreaForm({
               min={0}
               step="0.01"
               {...form.register("delivery_fee_rupees")}
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
               placeholder="Store default"
             />
           </div>
@@ -406,7 +406,7 @@ function ServiceAreaForm({
               min={0}
               step="0.01"
               {...form.register("charge_threshold_rupees")}
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
               placeholder="Store default"
             />
           </div>
@@ -419,7 +419,7 @@ function ServiceAreaForm({
               min={0}
               step="0.01"
               {...form.register("free_delivery_threshold_rupees")}
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
               placeholder="Store default"
             />
           </div>
@@ -429,7 +429,7 @@ function ServiceAreaForm({
             address may order at all is decided by the drawn zones on the map below.
           </p>
         </div>
-        <div className="md:col-span-3 flex justify-end gap-3 pt-4 border-t border-indigo-200">
+        <div className="md:col-span-3 flex justify-end gap-3 pt-4 border-t border-primary-200">
           <button
             type="button"
             onClick={onCancel}

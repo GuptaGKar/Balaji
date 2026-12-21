@@ -194,7 +194,7 @@ export default function CategoriesTab({ canManage }: { canManage: boolean }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-600" />
         <span className="sr-only">Loading categories</span>
       </div>
     );
@@ -283,7 +283,7 @@ export default function CategoriesTab({ canManage }: { canManage: boolean }) {
             {categories.map((cat) => (
               <tr
                 key={cat.id}
-                className={editingId === cat.id ? "bg-indigo-50" : "hover:bg-gray-50"}
+                className={editingId === cat.id ? "bg-primary-50" : "hover:bg-gray-50"}
               >
                 {editingId === cat.id ? (
                   <td colSpan={canManage ? 6 : 5} className="px-6 py-4">
@@ -388,7 +388,7 @@ function CategoryForm({
   };
 
   return (
-    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-6">
+    <div className="bg-primary-50 border border-primary-200 rounded-lg p-6">
       <h3 className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
       <form
         onSubmit={form.handleSubmit(onSubmit, onInvalid)}
@@ -397,7 +397,7 @@ function CategoryForm({
       >
         <div className="md:col-span-2">
           <label className="block text-sm font-medium text-gray-700 mb-1">Category Image</label>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-indigo-200 bg-white p-4">
+          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-primary-200 bg-white p-4">
             <SafeImage
               src={imagePath}
               alt="Category image preview"
@@ -419,7 +419,7 @@ function CategoryForm({
                   event.target.value = "";
                 }}
                 aria-label="Upload category image"
-                className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-indigo-700 disabled:opacity-60"
+                className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-primary-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary-700 disabled:opacity-60"
               />
               <p className="text-xs text-gray-500">
                 JPEG, PNG or WebP · max 2 MB. Shown on the Android storefront.
@@ -437,7 +437,7 @@ function CategoryForm({
                   type="text"
                   inputMode="url"
                   placeholder="https://example.com/category.jpg"
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-primary-500 focus:ring-2 focus:ring-primary-500"
                 />
               </div>
               {imagePath && (
@@ -463,7 +463,7 @@ function CategoryForm({
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "category-name-error" : undefined}
             className={cn(
-              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500",
+              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
               errors.name && "border-red-500",
             )}
             placeholder="Category name"
@@ -484,7 +484,7 @@ function CategoryForm({
             aria-invalid={Boolean(errors.slug)}
             aria-describedby="category-slug-help"
             className={cn(
-              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500",
+              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
               errors.slug && "border-red-500",
             )}
             placeholder="Generated from the name if blank"
@@ -517,7 +517,7 @@ function CategoryForm({
             type="number"
             min="0"
             className={cn(
-              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500",
+              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
               errors.sort_order && "border-red-500",
             )}
           />
@@ -534,7 +534,7 @@ function CategoryForm({
               setValueAs: (value) => value === "true" || value === true,
             })}
             className={cn(
-              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500",
+              "w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-primary-500",
               form.formState.errors.active && "border-red-500",
             )}
           >
@@ -542,7 +542,7 @@ function CategoryForm({
             <option value="false">Inactive</option>
           </select>
         </div>
-        <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-indigo-200">
+        <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-primary-200">
           <button
             type="button"
             onClick={onCancel}

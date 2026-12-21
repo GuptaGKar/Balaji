@@ -29,7 +29,7 @@ type ProductOption = { id: string; name: string; sku: string };
 const STATUS_STYLES: Record<RequestStatus, string> = {
   new: "bg-amber-100 text-amber-800",
   accepted: "bg-blue-100 text-blue-800",
-  added: "bg-emerald-100 text-emerald-800",
+  added: "bg-primary-100 text-primary-800",
   rejected: "bg-slate-200 text-slate-700",
 };
 
@@ -145,7 +145,7 @@ export default function ProductRequestsPage() {
         </div>
         <Link
           href="/catalogue"
-          className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700"
+          className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
         >
           Add product in catalogue
         </Link>
@@ -160,7 +160,7 @@ export default function ProductRequestsPage() {
             className={cn(
               "rounded-full border px-3 py-1.5 text-xs font-semibold capitalize",
               statusFilter === value
-                ? "border-orange-600 bg-orange-50 text-orange-700"
+                ? "border-primary-600 bg-primary-50 text-primary-700"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-300",
             )}
           >
@@ -274,7 +274,7 @@ export default function ProductRequestsPage() {
                             rows={2}
                             maxLength={500}
                             placeholder="Reply the customer will see"
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-primary-500 focus:outline-none"
                           />
                           <div className="flex flex-wrap gap-2">
                             {request.status === "new" && (
@@ -319,7 +319,7 @@ export default function ProductRequestsPage() {
                                 type="button"
                                 disabled={busy || !productDrafts[request.id]}
                                 onClick={() => updateRequest(request, "added")}
-                                className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                className="rounded-lg bg-primary-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                               >
                                 {busy ? "Saving…" : "Mark added"}
                               </button>

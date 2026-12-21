@@ -5,22 +5,17 @@ import { createClient } from "@/lib/supabase";
 import { formatRelativeTime } from "@/lib/format";
 import { formatRupees } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import {
-  Loader2,
-  MapPin,
-  Phone,
-  AlertCircle,
-  CheckCircle,
-  Truck,
-  Clock,
-  RefreshCw,
-} from "lucide-react";
+import { MapPin, AlertCircle, CheckCircle, Truck, Clock, RefreshCw } from "lucide-react";
 import { Toaster, toast } from "sonner";
+import ContactLinks from "@/components/ContactLinks";
+import PageSkeleton from "@/components/Skeleton";
+import { type AddressSnapshot, addressText } from "@/lib/contact";
+import { orderStatusLabel, orderStatusTone } from "@/lib/order-status";
 
 type Order = {
   id: string;
   public_order_number: string;
-  address_snapshot: any;
+  address_snapshot: AddressSnapshot | null;
   payment_method: string;
   cod_collected_paise: number | null;
   grand_total_paise: number;
@@ -86,8 +81,8 @@ export default function RiderPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+      <div className="p-4">
+        <PageSkeleton rows={3} />
       </div>
     );
   }
@@ -100,7 +95,7 @@ export default function RiderPage() {
           <p className="text-red-600">{error}</p>
           <button
             onClick={fetchOrders}
-            className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg"
+            className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-lg"
           >
             Retry
           </button>
@@ -110,7 +105,7 @@ export default function RiderPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-white">
       {/* Header */}
       <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
         <div className="flex items-center justify-between h-16 px-4">
@@ -168,13 +163,6 @@ function OrderCard({
 }) {
   const [updating, setUpdating] = useState<string | null>(null);
 
-  const statusColors: Record<string, string> = {
-    ready_for_dispatch: "bg-indigo-100 text-indigo-800",
-    out_for_delivery: "bg-orange-100 text-orange-800",
-    delivered: "bg-green-100 text-green-800",
-    delivery_failed: "bg-red-100 text-red-800",
-  };
-
   const statusIcons: Record<string, React.ReactNode> = {
     ready_for_dispatch: <Truck className="h-3.5 w-3.5" />,
     out_for_delivery: <Truck className="h-3.5 w-3.5" />,
@@ -227,11 +215,11 @@ function OrderCard({
               <span
                 className={cn(
                   "inline-flex items-center px-2 py-1 text-xs font-medium rounded-full",
-                  statusColors[order.status] || "bg-gray-100 text-gray-800",
+                  orderStatusTone(order.status),
                 )}
               >
                 {statusIcons[order.status]}
-                {order.status.replace(/_/g, " ")}
+                {orderStatusLabel(order.status)}
               </span>
             </div>
             <p className="text-sm text-gray-500 mt-1">
@@ -256,23 +244,9 @@ function OrderCard({
                 {order.address_snapshot?.recipient_name || "Customer"}
               </p>
               <p className="text-sm text-gray-500">{order.address_snapshot?.phone}</p>
-              <p className="text-sm text-gray-600 mt-1">
-                {order.address_snapshot?.address_lines}
-                {order.address_snapshot?.landmark && `, ${order.address_snapshot.landmark}`}
-                {order.address_snapshot?.area && `, ${order.address_snapshot.area}`}
-                {order.address_snapshot?.city && `, ${order.address_snapshot.city}`}-{" "}
-                {order.address_snapshot?.postal_code}
-              </p>
+              <p className="text-sm text-gray-600 mt-1">{addressText(order.address_snapshot)}</p>
+              <ContactLinks address={order.address_snapshot} />
             </div>
-            {order.address_snapshot?.phone && (
-              <a
-                href={`tel:${String(order.address_snapshot.phone).replace(/[^0-9+]/g, "")}`}
-                aria-label="Call customer"
-                className="text-indigo-600 hover:text-indigo-800"
-              >
-                <Phone className="h-5 w-5 mt-0.5" />
-              </a>
-            )}
           </div>
         </div>
 

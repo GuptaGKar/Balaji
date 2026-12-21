@@ -29,7 +29,7 @@ export default function CatalogueClient({ canManage }: { canManage: boolean }) {
             className={cn(
               "flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-150",
               activeTab === "products"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                ? "bg-primary-600 text-white shadow-md"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60",
             )}
           >
@@ -41,7 +41,7 @@ export default function CatalogueClient({ canManage }: { canManage: boolean }) {
             className={cn(
               "flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-150",
               activeTab === "categories"
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                ? "bg-primary-600 text-white shadow-md"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60",
             )}
           >

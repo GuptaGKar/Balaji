@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase";
 import { SafeImage } from "@/components/SafeImage";
-import { formatRupees } from "@/lib/money";
+import { formatGrams, formatRupees } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -20,8 +20,17 @@ import {
   RefreshCw,
   AlertTriangle,
   ReceiptText,
+  Pencil,
+  Plus,
+  Minus,
+  Trash2,
+  Gift,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
+import ContactLinks from "@/components/ContactLinks";
+import PageSkeleton from "@/components/Skeleton";
+import { type AddressSnapshot, addressText } from "@/lib/contact";
+import { ORDER_STATUSES, orderStatusLabel, orderStatusTone } from "@/lib/order-status";
 
 type OrderStatus =
   | "pending_review"
@@ -44,15 +53,14 @@ type Order = {
   payment_method: "cod" | "online";
   payment_status: string;
   cod_collected_paise: number | null;
-  address_snapshot: {
-    recipient_name?: string;
-    phone?: string;
-    address_lines?: string;
-  } | null;
+  address_snapshot: AddressSnapshot | null;
   customer_note: string | null;
   image_path: string | null;
   item_subtotal_paise: number;
+  discount_paise: number;
   delivery_fee_paise: number;
+  tax_paise: number;
+  coupon_code: string | null;
 };
 
 type OrderReview = { rating: number; comment: string | null };
@@ -76,26 +84,92 @@ type OrderBill = {
 
 type OrderItem = {
   id: string;
+  product_id: string | null;
   sku_snapshot: string;
   name_snapshot: string;
   quantity_type_snapshot: string;
   unit_label_snapshot: string;
+  price_basis_qty_snapshot: number;
   qty_base: number;
   unit_price_paise: number;
   line_total_paise: number;
+  is_free_item: boolean;
   removed_at: string | null;
   removed_reason: string | null;
 };
 
-function statusLabel(status: string) {
-  return status.replace(/_/g, " ").toUpperCase();
-}
+type EditableProduct = {
+  id: string;
+  sku: string;
+  name: string;
+  quantity_type: string;
+  unit_label: string;
+  price_paise: number;
+  price_basis_qty: number;
+  step_qty: number;
+  min_qty: number;
+  max_qty: number | null;
+  stock_qty: number;
+  active: boolean;
+  available: boolean;
+};
+
+const PRODUCT_RULE_SELECT =
+  "id, sku, name, quantity_type, unit_label, price_paise, price_basis_qty, step_qty, min_qty, max_qty, stock_qty, active, available";
+
+const statusLabel = orderStatusLabel;
 
 function itemQuantity(item: OrderItem) {
-  if (item.quantity_type_snapshot === "weighted") {
-    return `${(item.qty_base / 1000).toFixed(3)} kg`;
+  if (item.quantity_type_snapshot.toUpperCase() === "WEIGHTED") {
+    return formatGrams(item.qty_base);
   }
   return `${item.qty_base} × ${item.unit_label_snapshot || "pack"}`;
+}
+
+function isWeightedProduct(product: EditableProduct): boolean {
+  return product.quantity_type.toUpperCase() === "WEIGHTED";
+}
+
+function editableQtyLabel(product: EditableProduct, qty: number): string {
+  if (isWeightedProduct(product)) return formatGrams(qty);
+  return `${qty} × ${product.unit_label || "pack"}`;
+}
+
+function editablePriceLabel(product: EditableProduct): string {
+  if (isWeightedProduct(product)) {
+    const basis =
+      product.price_basis_qty === 1000
+        ? "kg"
+        : product.price_basis_qty === 100
+          ? "100 g"
+          : `${product.price_basis_qty} g`;
+    return `${formatRupees(product.price_paise)} / ${basis}`;
+  }
+  return `${formatRupees(product.price_paise)} / ${product.unit_label || "pack"}`;
+}
+
+function editStep(product: EditableProduct): number {
+  return Math.max(Number(product.step_qty) || 1, 1);
+}
+
+function editMinQty(product: EditableProduct): number {
+  const min = Math.max(1, Number(product.min_qty) || 1);
+  if (!isWeightedProduct(product)) return min;
+  const step = editStep(product);
+  return step > 1 ? Math.ceil(min / step) * step : min;
+}
+
+/** Existing order quantities are still reserved in this order, so they add to the shelf cap. */
+function editCap(product: EditableProduct, originalQty: number): number {
+  const stockCap = Math.max(0, Number(product.stock_qty) || 0) + Math.max(0, originalQty);
+  const ruleCap =
+    product.max_qty === null || product.max_qty === undefined ? stockCap : Number(product.max_qty);
+  const raw = Math.max(0, Math.min(stockCap, ruleCap));
+  if (isWeightedProduct(product)) {
+    const step = editStep(product);
+    if (step > 1) return Math.floor(raw / step) * step;
+  }
+  return raw;
 }
 
 export default function OrdersPage() {
@@ -116,14 +190,44 @@ export default function OrdersPage() {
   const [proofUploading, setProofUploading] = useState<ProofStage | null>(null);
   const [proofError, setProofError] = useState("");
 
+  // Pending-review item editor state.
+  const [editMode, setEditMode] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editQuantities, setEditQuantities] = useState<Record<string, number>>({});
+  const [editOriginal, setEditOriginal] = useState<Record<string, number>>({});
+  const [editRules, setEditRules] = useState<Record<string, EditableProduct>>({});
+  const [editCatalogue, setEditCatalogue] = useState<EditableProduct[]>([]);
+  const [editAddSearch, setEditAddSearch] = useState("");
+  const [editReason, setEditReason] = useState("");
+
   const supabase = createClient();
+
+  const resetEditState = () => {
+    setEditMode(false);
+    setEditLoading(false);
+    setEditSaving(false);
+    setEditError("");
+    setEditQuantities({});
+    setEditOriginal({});
+    setEditRules({});
+    setEditCatalogue([]);
+    setEditAddSearch("");
+    setEditReason("");
+  };
+
+  const closeOrderModal = () => {
+    setSelectedOrder(null);
+    resetEditState();
+  };
 
   const fetchOrders = useCallback(async () => {
     setLoadError("");
     let query = supabase
       .from("orders")
       .select(
-        "id, public_order_number, status, grand_total_paise, created_at, customer_id, payment_method, payment_status, cod_collected_paise, address_snapshot, customer_note, image_path, item_subtotal_paise, delivery_fee_paise",
+        "id, public_order_number, status, grand_total_paise, created_at, customer_id, payment_method, payment_status, cod_collected_paise, address_snapshot, customer_note, image_path, item_subtotal_paise, discount_paise, delivery_fee_paise, tax_paise, coupon_code",
       )
       .order("created_at", { ascending: false })
       .limit(500);
@@ -254,17 +358,13 @@ export default function OrdersPage() {
     };
   }, [supabase]);
 
-  const fetchOrderDetails = async (order: Order) => {
-    setSelectedOrder(order);
-    setOrderItems([]);
-    setOrderBill(null);
-    setModalLoading(true);
+  const loadOrderDetails = async (orderId: string) => {
     const { data, error } = await supabase
       .from("order_items")
       .select(
-        "id, sku_snapshot, name_snapshot, quantity_type_snapshot, unit_label_snapshot, qty_base, unit_price_paise, line_total_paise, removed_at, removed_reason",
+        "id, product_id, sku_snapshot, name_snapshot, quantity_type_snapshot, unit_label_snapshot, price_basis_qty_snapshot, qty_base, unit_price_paise, line_total_paise, is_free_item, removed_at, removed_reason",
       )
-      .eq("order_id", order.id)
+      .eq("order_id", orderId)
       .limit(200);
     if (error) {
       toast.error("Failed to load order items");
@@ -275,10 +375,228 @@ export default function OrdersPage() {
     const { data: billData } = await supabase
       .from("bills")
       .select("id, bill_number, status")
-      .eq("order_id", order.id)
+      .eq("order_id", orderId)
       .maybeSingle();
     setOrderBill((billData as OrderBill | null) ?? null);
+  };
+
+  const fetchOrderDetails = async (order: Order) => {
+    setSelectedOrder(order);
+    setOrderItems([]);
+    setOrderBill(null);
+    resetEditState();
+    setModalLoading(true);
+    await loadOrderDetails(order.id);
     setModalLoading(false);
+  };
+
+  const startEditingOrder = async (order: Order) => {
+    setEditMode(true);
+    setEditLoading(true);
+    setEditSaving(false);
+    setEditError("");
+    setEditQuantities({});
+    setEditOriginal({});
+    setEditRules({});
+    setEditCatalogue([]);
+    setEditAddSearch("");
+    setEditReason("");
+
+    try {
+      const activeItems = orderItems.filter(
+        (item) => !item.removed_at && !item.is_free_item && Boolean(item.product_id),
+      );
+      const productIds = Array.from(new Set(activeItems.map((item) => item.product_id as string)));
+
+      const [rulesRes, catalogueRes] = await Promise.all([
+        productIds.length > 0
+          ? supabase.from("products").select(PRODUCT_RULE_SELECT).in("id", productIds)
+          : Promise.resolve({ data: [] as EditableProduct[], error: null }),
+        supabase
+          .from("products")
+          .select(PRODUCT_RULE_SELECT)
+          .eq("active", true)
+          .order("name")
+          .limit(500),
+      ]);
+      if (rulesRes.error) throw rulesRes.error;
+      if (catalogueRes.error) throw catalogueRes.error;
+
+      const ruleRows = (rulesRes.data as EditableProduct[] | null) ?? [];
+      const catalogueRows = (catalogueRes.data as EditableProduct[] | null) ?? [];
+
+      const rules: Record<string, EditableProduct> = {};
+      catalogueRows.forEach((product) => {
+        rules[product.id] = product;
+      });
+      ruleRows.forEach((product) => {
+        rules[product.id] = product;
+      });
+
+      const nextQuantities: Record<string, number> = {};
+      const nextOriginal: Record<string, number> = {};
+      activeItems.forEach((item) => {
+        const productId = item.product_id as string;
+        nextOriginal[productId] = (nextOriginal[productId] ?? 0) + Number(item.qty_base);
+        const product = rules[productId];
+        if (product && product.active && product.available) {
+          nextQuantities[productId] = (nextQuantities[productId] ?? 0) + Number(item.qty_base);
+        }
+      });
+
+      const catalogueMap = new Map<string, EditableProduct>();
+      catalogueRows.forEach((product) => catalogueMap.set(product.id, product));
+      ruleRows.forEach((product) => catalogueMap.set(product.id, product));
+      const catalogue = Array.from(catalogueMap.values()).filter((product) => {
+        if (!product.active || !product.available) return false;
+        const min = editMinQty(product);
+        return editCap(product, 0) >= min;
+      });
+
+      setEditRules(rules);
+      setEditCatalogue(catalogue);
+      setEditQuantities(nextQuantities);
+      setEditOriginal(nextOriginal);
+    } catch (err: unknown) {
+      setEditError(
+        err instanceof Error ? err.message : "Could not load product details for editing",
+      );
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const setEditQty = (productId: string, qty: number) => {
+    setEditError("");
+    setEditQuantities((current) => ({ ...current, [productId]: qty }));
+  };
+
+  const incrementEditItem = (productId: string) => {
+    const product = editRules[productId];
+    const qty = editQuantities[productId];
+    if (!product || qty === undefined) return;
+    const cap = editCap(product, editOriginal[productId] ?? 0);
+    const step = editStep(product);
+    const next = Math.min(cap, qty + step);
+    if (next > qty && next >= editMinQty(product)) setEditQty(productId, next);
+  };
+
+  const decrementEditItem = (productId: string) => {
+    const product = editRules[productId];
+    const qty = editQuantities[productId];
+    if (!product || qty === undefined) return;
+    const min = editMinQty(product);
+    if (qty <= min) return;
+    const step = editStep(product);
+    const next = Math.max(min, qty - step);
+    if (next < qty) setEditQty(productId, next);
+  };
+
+  const removeEditItem = (productId: string) => {
+    setEditError("");
+    setEditQuantities((current) => {
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  };
+
+  const addEditItem = (product: EditableProduct) => {
+    setEditError("");
+    setEditQuantities((current) => ({
+      ...current,
+      [product.id]: editMinQty(product),
+    }));
+    // Keep an existing line's reserved quantity when it is removed and re-added;
+    // only genuinely new products start from zero.
+    setEditOriginal((current) => ({ ...current, [product.id]: current[product.id] ?? 0 }));
+    setEditAddSearch("");
+  };
+
+  const saveOrderEdit = async (order: Order) => {
+    if (editSaving) return;
+    setEditError("");
+    const items = Object.entries(editQuantities)
+      .filter(([, qty]) => qty > 0)
+      .map(([product_id, qty_base]) => ({ product_id, qty_base: Math.round(qty_base) }));
+
+    if (items.length === 0) {
+      setEditError("Add at least one item before saving the order.");
+      return;
+    }
+
+    for (const item of items) {
+      const product = editRules[item.product_id];
+      if (!product) {
+        setEditError("One selected item is no longer available. Remove it and try again.");
+        return;
+      }
+      if (!product.active || !product.available) {
+        setEditError(`${product.name} is no longer available. Remove it and try again.`);
+        return;
+      }
+      const min = editMinQty(product);
+      const cap = editCap(product, editOriginal[item.product_id] ?? 0);
+      if (item.qty_base < min || item.qty_base > cap) {
+        setEditError(`${product.name}: quantity is outside the allowed range.`);
+        return;
+      }
+      const step = editStep(product);
+      if (step > 1 && item.qty_base % step !== 0) {
+        setEditError(`${product.name}: quantity must be in steps of ${step}.`);
+        return;
+      }
+    }
+
+    setEditSaving(true);
+    try {
+      const { data, error } = await supabase.rpc("modify_order_items", {
+        p_order_id: order.id,
+        p_items: items,
+        p_reason: editReason.trim() || "Modified by store staff",
+      });
+      if (error) throw error;
+      const result = data as {
+        error?: string;
+        message?: string;
+        warning?: string | null;
+        item_subtotal_paise?: number;
+        discount_paise?: number;
+        delivery_fee_paise?: number;
+        tax_paise?: number;
+        grand_total_paise?: number;
+        coupon_code?: string | null;
+        payment_status?: string;
+      } | null;
+      if (result?.error) throw new Error(result.message || result.error);
+
+      toast.success("Order items updated");
+      if (result?.warning) toast.warning(result.warning);
+
+      setSelectedOrder((current) =>
+        current && current.id === order.id
+          ? {
+              ...current,
+              item_subtotal_paise: Number(
+                result?.item_subtotal_paise ?? current.item_subtotal_paise,
+              ),
+              discount_paise: Number(result?.discount_paise ?? current.discount_paise ?? 0),
+              delivery_fee_paise: Number(result?.delivery_fee_paise ?? current.delivery_fee_paise),
+              tax_paise: Number(result?.tax_paise ?? current.tax_paise ?? 0),
+              grand_total_paise: Number(result?.grand_total_paise ?? current.grand_total_paise),
+              coupon_code:
+                result?.coupon_code === undefined ? current.coupon_code : result.coupon_code,
+              payment_status: String(result?.payment_status ?? current.payment_status),
+            }
+          : current,
+      );
+      resetEditState();
+      await Promise.all([loadOrderDetails(order.id), fetchOrders()]);
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : "Could not update the order items");
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   const issueBill = async (order: Order) => {
@@ -328,6 +646,7 @@ export default function OrdersPage() {
       setSelectedOrder((current) =>
         current && current.id === order.id ? { ...current, status: newStatus } : current,
       );
+      if (newStatus !== "pending_review") resetEditState();
       await fetchOrders();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update status");
@@ -356,10 +675,13 @@ export default function OrdersPage() {
       if (data?.error) throw new Error(data.message || data.error);
 
       const cancelled = data?.order_cancelled === true;
+      const couponRemoved = data?.coupon_removed === true;
       toast.success(
         cancelled
           ? "Item removed. No items remain, so the order was cancelled."
-          : "Item marked unavailable and the customer bill was recalculated",
+          : couponRemoved
+            ? "Item removed. The order no longer qualifies for its coupon, so the coupon was taken off and returned to the customer. Tell them the new total."
+            : "Item marked unavailable and the customer bill was recalculated",
       );
 
       setOrderItems((current) =>
@@ -377,6 +699,8 @@ export default function OrdersPage() {
               item_subtotal_paise: Number(data?.item_subtotal_paise ?? current.item_subtotal_paise),
               delivery_fee_paise: Number(data?.delivery_fee_paise ?? current.delivery_fee_paise),
               grand_total_paise: Number(data?.grand_total_paise ?? current.grand_total_paise),
+              discount_paise: Number(data?.discount_paise ?? current.discount_paise),
+              coupon_code: data?.coupon_removed === true ? null : current.coupon_code,
               payment_status: String(data?.payment_status ?? current.payment_status),
             }
           : current,
@@ -398,67 +722,26 @@ export default function OrdersPage() {
   });
 
   const getStatusBadge = (status: string) => {
-    const config: Record<string, { label: string; bg: string; icon: React.ReactNode }> = {
-      pending_review: {
-        label: "PENDING REVIEW",
-        bg: "bg-amber-100 text-amber-800 border-amber-300",
-        icon: <Clock className="h-3.5 w-3.5" />,
-      },
-      accepted: {
-        label: "ACCEPTED",
-        bg: "bg-blue-100 text-blue-800 border-blue-300",
-        icon: <CheckCircle className="h-3.5 w-3.5" />,
-      },
-      preparing: {
-        label: "PREPARING",
-        bg: "bg-purple-100 text-purple-800 border-purple-300",
-        icon: <Package className="h-3.5 w-3.5" />,
-      },
-      ready_for_dispatch: {
-        label: "READY FOR DISPATCH",
-        bg: "bg-indigo-100 text-indigo-800 border-indigo-300",
-        icon: <Package className="h-3.5 w-3.5" />,
-      },
-      out_for_delivery: {
-        label: "OUT FOR DELIVERY",
-        bg: "bg-emerald-100 text-emerald-800 border-emerald-300",
-        icon: <Truck className="h-3.5 w-3.5" />,
-      },
-      delivered: {
-        label: "DELIVERED",
-        bg: "bg-green-100 text-green-800 border-green-300",
-        icon: <CheckCircle className="h-3.5 w-3.5" />,
-      },
-      cancelled: {
-        label: "CANCELLED",
-        bg: "bg-red-100 text-red-800 border-red-300",
-        icon: <XCircle className="h-3.5 w-3.5" />,
-      },
-      rejected: {
-        label: "REJECTED",
-        bg: "bg-red-100 text-red-800 border-red-300",
-        icon: <XCircle className="h-3.5 w-3.5" />,
-      },
-      delivery_failed: {
-        label: "DELIVERY FAILED",
-        bg: "bg-red-100 text-red-800 border-red-300",
-        icon: <AlertTriangle className="h-3.5 w-3.5" />,
-      },
-    };
-    const c = config[status] || {
-      label: statusLabel(status),
-      bg: "bg-slate-100 text-slate-800 border-slate-300",
-      icon: <Clock className="h-3.5 w-3.5" />,
+    const icons: Record<string, React.ReactNode> = {
+      pending_review: <Clock className="h-3.5 w-3.5" />,
+      accepted: <CheckCircle className="h-3.5 w-3.5" />,
+      preparing: <Package className="h-3.5 w-3.5" />,
+      ready_for_dispatch: <Package className="h-3.5 w-3.5" />,
+      out_for_delivery: <Truck className="h-3.5 w-3.5" />,
+      delivered: <CheckCircle className="h-3.5 w-3.5" />,
+      cancelled: <XCircle className="h-3.5 w-3.5" />,
+      rejected: <XCircle className="h-3.5 w-3.5" />,
+      delivery_failed: <AlertTriangle className="h-3.5 w-3.5" />,
     };
     return (
       <span
         className={cn(
           "inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full border",
-          c.bg,
+          orderStatusTone(status),
         )}
       >
-        {c.icon}
-        {c.label}
+        {icons[status] ?? <Clock className="h-3.5 w-3.5" />}
+        {orderStatusLabel(status)}
       </span>
     );
   };
@@ -476,10 +759,44 @@ export default function OrdersPage() {
     </button>
   );
 
+  const selectedEditLockedByBill = orderBill?.status === "ISSUED";
+  const canEditSelectedOrder =
+    selectedOrder != null &&
+    selectedOrder.status === "pending_review" &&
+    !selectedEditLockedByBill &&
+    ["unpaid", "failed"].includes(selectedOrder.payment_status);
+  const editFreeItems = orderItems.filter((item) => !item.removed_at && item.is_free_item);
+  const editFreeItemProductIds = editFreeItems
+    .map((item) => item.product_id)
+    .filter((id): id is string => Boolean(id));
+  const editActiveRegularItems = orderItems.filter(
+    (item) => !item.removed_at && !item.is_free_item,
+  );
+  const editUnavailableItems = editMode
+    ? editActiveRegularItems.filter((item) => {
+        if (!item.product_id) return true;
+        const product = editRules[item.product_id];
+        return !product || !product.active || !product.available;
+      })
+    : [];
+  const editRows = Object.entries(editQuantities)
+    .map(([productId, qty]) => ({ product: editRules[productId], qty }))
+    .filter((row): row is { product: EditableProduct; qty: number } => Boolean(row.product));
+  const editAddTerm = editAddSearch.trim().toLowerCase();
+  const editAddableProducts = editCatalogue.filter((product) => {
+    if (editQuantities[product.id] !== undefined) return false;
+    if (editFreeItemProductIds.includes(product.id)) return false;
+    if (!editAddTerm) return true;
+    return (
+      product.name.toLowerCase().includes(editAddTerm) ||
+      product.sku.toLowerCase().includes(editAddTerm)
+    );
+  });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <PageSkeleton />
       </div>
     );
   }
@@ -516,8 +833,8 @@ export default function OrdersPage() {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div className="relative w-full max-w-md">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="text"
@@ -525,29 +842,19 @@ export default function OrdersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search orders"
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
           />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
-          {[
-            "all",
-            "pending_review",
-            "accepted",
-            "preparing",
-            "ready_for_dispatch",
-            "out_for_delivery",
-            "delivered",
-            "rejected",
-            "cancelled",
-          ].map((st) => (
+          {["all", ...ORDER_STATUSES].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
               className={cn(
                 "px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap",
                 statusFilter === st
-                  ? "bg-emerald-600 text-white shadow-sm"
+                  ? "bg-primary-600 text-white shadow-sm"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
@@ -572,7 +879,7 @@ export default function OrdersPage() {
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-slate-700">
               {filteredOrders.map((o) => {
-                const addr = o.address_snapshot || {};
+                const addr: AddressSnapshot = o.address_snapshot || {};
                 return (
                   <tr key={o.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-5 py-4 font-extrabold text-slate-900 font-mono">
@@ -584,10 +891,10 @@ export default function OrdersPage() {
                       </p>
                       <p className="text-xs text-slate-500">{addr.phone || "No phone"}</p>
                       <p className="text-xs text-slate-400 truncate max-w-[200px]">
-                        {addr.address_lines || "Local Delivery"}
+                        {addressText(addr) || "Local Delivery"}
                       </p>
                     </td>
-                    <td className="px-5 py-4 font-bold text-emerald-700 text-base">
+                    <td className="px-5 py-4 font-bold text-primary-700 text-base">
                       {formatRupees(o.grand_total_paise || 0)}
                       <span className="text-[11px] block font-normal text-slate-400">
                         {o.payment_method === "cod" ? "Cash on Delivery" : "Online (unpaid)"}
@@ -604,7 +911,7 @@ export default function OrdersPage() {
                             o,
                             "accepted",
                             "Accept Order",
-                            "bg-emerald-600 hover:bg-emerald-700",
+                            "bg-primary-600 hover:bg-primary-700",
                           )}
                         {o.status === "pending_review" &&
                           actionButton(o, "rejected", "Reject", "bg-red-600 hover:bg-red-700")}
@@ -620,14 +927,14 @@ export default function OrdersPage() {
                             o,
                             "ready_for_dispatch",
                             "Ready for Dispatch",
-                            "bg-indigo-600 hover:bg-indigo-700",
+                            "bg-primary-600 hover:bg-primary-700",
                           )}
                         {o.status === "ready_for_dispatch" &&
                           actionButton(
                             o,
                             "out_for_delivery",
                             "Dispatch Delivery",
-                            "bg-emerald-600 hover:bg-emerald-700",
+                            "bg-primary-600 hover:bg-primary-700",
                           )}
                         {o.status === "out_for_delivery" &&
                           actionButton(
@@ -690,7 +997,7 @@ export default function OrdersPage() {
                 </p>
               </div>
               <button
-                onClick={() => setSelectedOrder(null)}
+                onClick={closeOrderModal}
                 className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
                 aria-label="Close order details"
               >
@@ -708,8 +1015,9 @@ export default function OrdersPage() {
                   {selectedOrder.address_snapshot?.phone || "No phone"}
                 </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedOrder.address_snapshot?.address_lines || "Local Delivery"}
+                  {addressText(selectedOrder.address_snapshot) || "Local Delivery"}
                 </p>
+                <ContactLinks address={selectedOrder.address_snapshot} />
                 {selectedOrder.customer_note && (
                   <p className="mt-2 text-xs text-slate-600">
                     <span className="font-bold">Note:</span> {selectedOrder.customer_note}
@@ -746,28 +1054,56 @@ export default function OrdersPage() {
               <div>
                 <p className="text-xs font-bold text-slate-400 uppercase">Current Order Status</p>
                 <div className="mt-1">{getStatusBadge(selectedOrder.status)}</div>
-                <p className="text-xs font-bold text-emerald-700 mt-2">
+                <p className="text-xs font-bold text-primary-700 mt-2">
                   Total: {formatRupees(selectedOrder.grand_total_paise || 0)}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {selectedOrder.payment_method === "cod" ? "Cash on Delivery" : "Online payment"} ·{" "}
                   {selectedOrder.payment_status.replace(/_/g, " ")}
                 </p>
+                {selectedOrder.coupon_code && (
+                  <p className="mt-1 text-xs text-primary-700">
+                    Coupon: <span className="font-mono font-bold">{selectedOrder.coupon_code}</span>
+                  </p>
+                )}
               </div>
             </div>
 
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h4 className="text-sm font-bold text-slate-900">Order Line Items</h4>
-                {orderItems.some((item) => item.removed_at) && (
-                  <span className="text-[11px] font-bold text-red-700">
-                    Customer bill updated after unavailable-item removal
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {orderItems.some((item) => item.removed_at) && (
+                    <span className="text-[11px] font-bold text-red-700">
+                      Customer bill updated after unavailable-item removal
+                    </span>
+                  )}
+                  {selectedOrder.status === "pending_review" &&
+                    !modalLoading &&
+                    !editMode &&
+                    (canEditSelectedOrder ? (
+                      <button
+                        type="button"
+                        onClick={() => void startEditingOrder(selectedOrder)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-800 hover:bg-primary-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit items
+                      </button>
+                    ) : selectedEditLockedByBill ? (
+                      <span className="text-[11px] font-bold text-amber-700">
+                        Items locked by issued bill
+                      </span>
+                    ) : !["unpaid", "failed"].includes(selectedOrder.payment_status) ? (
+                      <span className="text-[11px] font-bold text-amber-700">
+                        Items locked while payment is{" "}
+                        {selectedOrder.payment_status.replace(/_/g, " ")}
+                      </span>
+                    ) : null)}
+                </div>
               </div>
               {modalLoading ? (
                 <div className="flex items-center justify-center py-6">
-                  <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                  <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
                 </div>
               ) : orderItems.length === 0 ? (
                 <p className="text-sm text-slate-500">No line items found for this order.</p>
@@ -777,6 +1113,7 @@ export default function OrdersPage() {
                     const removed = item.removed_at != null;
                     const canRemove =
                       !removed &&
+                      !item.is_free_item &&
                       ["pending_review", "accepted", "preparing"].includes(selectedOrder.status);
                     return (
                       <div
@@ -786,14 +1123,22 @@ export default function OrdersPage() {
                         <div className="min-w-0">
                           <p
                             className={cn(
-                              "font-bold text-slate-900",
+                              "flex flex-wrap items-center gap-1.5 font-bold text-slate-900",
                               removed && "line-through text-slate-400",
                             )}
                           >
                             {item.name_snapshot}
+                            {item.is_free_item && !removed && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                <Gift className="h-3 w-3" /> Free item
+                              </span>
+                            )}
                           </p>
                           <p className="text-slate-500">
-                            {itemQuantity(item)} · {formatRupees(item.unit_price_paise || 0)}
+                            {itemQuantity(item)} ·{" "}
+                            {item.is_free_item
+                              ? "Free gift"
+                              : formatRupees(item.unit_price_paise || 0)}
                           </p>
                           {removed && (
                             <p className="text-[11px] font-bold text-red-600">
@@ -808,7 +1153,11 @@ export default function OrdersPage() {
                               removed ? "text-slate-400 line-through" : "text-slate-900",
                             )}
                           >
-                            {removed ? "Removed" : formatRupees(item.line_total_paise || 0)}
+                            {removed
+                              ? "Removed"
+                              : item.is_free_item
+                                ? "FREE"
+                                : formatRupees(item.line_total_paise || 0)}
                           </p>
                           {canRemove && (
                             <button
@@ -823,6 +1172,278 @@ export default function OrdersPage() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {!modalLoading && orderItems.length > 0 && (
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-2xl border border-slate-200 bg-white p-3 text-xs">
+                  <span className="text-slate-500">Item subtotal</span>
+                  <span className="text-right font-semibold text-slate-800">
+                    {formatRupees(selectedOrder.item_subtotal_paise || 0)}
+                  </span>
+                  {Number(selectedOrder.discount_paise || 0) > 0 && (
+                    <>
+                      <span className="text-slate-500">
+                        Discount
+                        {selectedOrder.coupon_code ? ` (${selectedOrder.coupon_code})` : ""}
+                      </span>
+                      <span className="text-right font-semibold text-primary-700">
+                        -{formatRupees(selectedOrder.discount_paise)}
+                      </span>
+                    </>
+                  )}
+                  <span className="text-slate-500">Delivery fee</span>
+                  <span className="text-right font-semibold text-slate-800">
+                    {formatRupees(selectedOrder.delivery_fee_paise || 0)}
+                  </span>
+                  <span className="text-slate-500">Tax</span>
+                  <span className="text-right font-semibold text-slate-800">
+                    {formatRupees(selectedOrder.tax_paise || 0)}
+                  </span>
+                  <span className="border-t border-slate-100 pt-1 font-bold text-slate-900">
+                    Grand total
+                  </span>
+                  <span className="border-t border-slate-100 pt-1 text-right font-bold text-slate-900">
+                    {formatRupees(selectedOrder.grand_total_paise || 0)}
+                  </span>
+                </div>
+              )}
+
+              {editMode && (
+                <div className="mt-3 space-y-4 rounded-2xl border border-primary-200 bg-primary-50/40 p-4">
+                  <div>
+                    <h5 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                      <Pencil className="h-4 w-4 text-primary-600" /> Edit items
+                    </h5>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Change quantities or add/remove items before the order is accepted. Prices,
+                      coupon, delivery fee and totals are recalculated by the server when you save.
+                      The delivery address and customer note cannot be edited here.
+                    </p>
+                  </div>
+
+                  {editLoading ? (
+                    <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-primary-600" />
+                      Loading product rules...
+                    </div>
+                  ) : (
+                    <>
+                      {editRows.length === 0 ? (
+                        <p className="text-xs font-semibold text-red-600">
+                          Add at least one item to keep this order.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                          {editRows.map(({ product, qty }) => {
+                            const original = editOriginal[product.id] ?? 0;
+                            const cap = editCap(product, original);
+                            const min = editMinQty(product);
+                            const canDecrement = qty > min && !editSaving;
+                            const canIncrement = qty < cap && !editSaving;
+                            return (
+                              <div
+                                key={product.id}
+                                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 text-xs last:border-none"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-bold text-slate-900">{product.name}</p>
+                                  <p className="text-slate-500">
+                                    {editablePriceLabel(product)} · {editableQtyLabel(product, qty)}
+                                  </p>
+                                  {qty >= cap && (
+                                    <p className="text-[11px] text-amber-700">
+                                      Maximum available quantity reached.
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-label={`Decrease ${product.name}`}
+                                    disabled={!canDecrement}
+                                    onClick={() => decrementEditItem(product.id)}
+                                    className="rounded-lg border border-slate-200 p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" />
+                                  </button>
+                                  <span className="min-w-[64px] text-center font-bold text-slate-900">
+                                    {editableQtyLabel(product, qty)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Increase ${product.name}`}
+                                    disabled={!canIncrement}
+                                    onClick={() => incrementEditItem(product.id)}
+                                    className="rounded-lg border border-slate-200 p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${product.name}`}
+                                    disabled={editSaving}
+                                    onClick={() => removeEditItem(product.id)}
+                                    className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 disabled:opacity-40"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {editFreeItems.length > 0 && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3 text-xs text-rose-800">
+                          <p className="flex items-center gap-1.5 font-bold">
+                            <Gift className="h-3.5 w-3.5" /> Free item on this order
+                          </p>
+                          {editFreeItems.map((item) => (
+                            <p key={item.id} className="mt-1">
+                              {item.name_snapshot} · {itemQuantity(item)} — kept while the coupon
+                              still applies
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {editUnavailableItems.length > 0 && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                          <p className="flex items-center gap-1.5 font-bold">
+                            <AlertTriangle className="h-3.5 w-3.5" /> Unavailable items (will be
+                            removed when you save)
+                          </p>
+                          {editUnavailableItems.map((item) => (
+                            <p key={item.id} className="mt-1">
+                              {item.name_snapshot} · {itemQuantity(item)}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {selectedOrder.coupon_code && (
+                        <p className="text-xs text-slate-600">
+                          Coupon{" "}
+                          <span className="font-mono font-bold text-slate-900">
+                            {selectedOrder.coupon_code}
+                          </span>{" "}
+                          is kept if the updated items still qualify; otherwise it is removed with a
+                          warning.
+                        </p>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="order-edit-add-search"
+                          className="mb-1 block text-xs font-semibold text-slate-700"
+                        >
+                          Add items
+                        </label>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                          <input
+                            id="order-edit-add-search"
+                            type="text"
+                            placeholder="Search products by name or SKU..."
+                            value={editAddSearch}
+                            onChange={(event) => setEditAddSearch(event.target.value)}
+                            className="w-full rounded-xl border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                          />
+                        </div>
+                        <div className="mt-2 max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                          {editAddableProducts.length === 0 ? (
+                            <p className="p-3 text-center text-xs text-slate-400">
+                              {editAddTerm
+                                ? "No products match your search."
+                                : "No more products available to add."}
+                            </p>
+                          ) : (
+                            editAddableProducts.map((product) => (
+                              <div
+                                key={product.id}
+                                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-slate-900">
+                                    {product.name}
+                                  </p>
+                                  <p className="text-slate-500">
+                                    {editablePriceLabel(product)} ·{" "}
+                                    {isWeightedProduct(product)
+                                      ? formatGrams(Number(product.stock_qty))
+                                      : `${Number(product.stock_qty)} ${product.unit_label || "pack"}`}{" "}
+                                    in stock
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={editSaving}
+                                  onClick={() => addEditItem(product)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-primary-200 bg-primary-50 px-2.5 py-1.5 text-[11px] font-bold text-primary-800 hover:bg-primary-100 disabled:opacity-50"
+                                >
+                                  <Plus className="h-3 w-3" /> Add
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="order-edit-reason"
+                          className="mb-1 block text-xs font-semibold text-slate-700"
+                        >
+                          Reason (optional)
+                        </label>
+                        <input
+                          id="order-edit-reason"
+                          type="text"
+                          value={editReason}
+                          onChange={(event) => setEditReason(event.target.value)}
+                          placeholder="e.g. Customer called to change items"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                        />
+                      </div>
+
+                      {editError && (
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                        >
+                          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                          <span>{editError}</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={editSaving}
+                          onClick={resetEditState}
+                          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={editSaving || editLoading || editRows.length === 0}
+                          onClick={() => void saveOrderEdit(selectedOrder)}
+                          className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2 text-xs font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {editSaving ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+                            </>
+                          ) : (
+                            "Save changes"
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -859,7 +1480,7 @@ export default function OrdersPage() {
                         selectedOrder.status === "cancelled" ||
                         selectedOrder.status === "rejected"
                       }
-                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-xl bg-primary-600 px-4 py-2 text-xs font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {issuingBill ? "Generating…" : "Generate bill"}
                     </button>
@@ -932,7 +1553,7 @@ export default function OrdersPage() {
                   selectedOrder,
                   "accepted",
                   "Accept Order",
-                  "bg-emerald-600 hover:bg-emerald-700 !px-4 !py-2 !rounded-xl",
+                  "bg-primary-600 hover:bg-primary-700 !px-4 !py-2 !rounded-xl",
                 )}
               {selectedOrder.status === "pending_review" &&
                 actionButton(
@@ -947,7 +1568,7 @@ export default function OrdersPage() {
                     selectedOrder,
                     "out_for_delivery",
                     "Dispatch Delivery",
-                    "bg-emerald-600 hover:bg-emerald-700 !px-4 !py-2 !rounded-xl",
+                    "bg-primary-600 hover:bg-primary-700 !px-4 !py-2 !rounded-xl",
                   )
                 ) : (
                   <span className="text-xs font-semibold text-red-600">
@@ -977,7 +1598,7 @@ export default function OrdersPage() {
                   "bg-slate-600 hover:bg-slate-700 !px-4 !py-2 !rounded-xl",
                 )}
               <button
-                onClick={() => setSelectedOrder(null)}
+                onClick={closeOrderModal}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl"
               >
                 Close

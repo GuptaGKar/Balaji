@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function AccountDeletionPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12 text-slate-800">
-      <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">
+      <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">
         Balaji Provision Store
       </p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Delete your account</h1>
@@ -19,7 +19,7 @@ export default function AccountDeletionPage() {
       </p>
 
       <div className="mt-8 space-y-6 text-sm leading-7">
-        <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+        <section className="rounded-2xl border border-primary-200 bg-primary-50 p-5">
           <h2 className="text-lg font-semibold">Delete in the app (fastest)</h2>
           <ol className="mt-2 list-decimal space-y-1 pl-6">
             <li>Open the Balaji Provision Store app and sign in.</li>
@@ -37,7 +37,7 @@ export default function AccountDeletionPage() {
           <h2 className="text-lg font-semibold">Request by phone</h2>
           <p className="mt-2">
             Call{" "}
-            <a className="font-semibold text-emerald-700" href="tel:+919837803293">
+            <a className="font-semibold text-primary-700" href="tel:+919837803293">
               9837803293
             </a>{" "}
             from the mobile number registered to your account and ask for account deletion. We will
@@ -64,7 +64,7 @@ export default function AccountDeletionPage() {
           <h2 className="text-lg font-semibold">Questions</h2>
           <p className="mt-2">
             See the{" "}
-            <Link className="font-semibold text-emerald-700" href="/privacy">
+            <Link className="font-semibold text-primary-700" href="/privacy">
               privacy policy
             </Link>{" "}
             or call the store. If you cannot access the app, the phone route above is the external

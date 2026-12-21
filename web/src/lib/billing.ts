@@ -12,6 +12,8 @@ export type BillItem = {
   price_basis_label: string;
   unit_price_paise: number;
   line_total_paise: number;
+  /** MRP less the price charged on this line. Absent before the savings migration. */
+  mrp_savings_paise?: number;
 };
 
 export type Bill = {
@@ -30,6 +32,8 @@ export type Bill = {
   delivery_fee_paise: number;
   tax_paise: number;
   grand_total_paise: number;
+  /** MRP savings plus discount, as recorded on the bill. */
+  saved_paise?: number;
   payment_method: string;
   payment_status: string;
   voided_at: string | null;

@@ -466,7 +466,7 @@ export default function DeliveryZonesPanel() {
               className="absolute inset-0 flex items-center justify-center bg-white/70"
               style={{ zIndex: 1 }}
             >
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+              <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
             </div>
           )}
           {mapUnavailable && (
@@ -519,7 +519,7 @@ export default function DeliveryZonesPanel() {
             <select
               value={kind}
               onChange={(event) => setKind(event.target.value as any)}
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
             >
               <option value="neighbourhood">Neighbourhood</option>
               <option value="pincode">PIN code</option>
@@ -531,7 +531,7 @@ export default function DeliveryZonesPanel() {
               value={value}
               onChange={(event) => setValue(event.target.value)}
               placeholder={kind === "pincode" ? "e.g. 122001" : "e.g. Sector 14"}
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
             />
           </Field>
 
@@ -544,7 +544,7 @@ export default function DeliveryZonesPanel() {
                   key={item.id}
                   type="button"
                   onClick={() => applySuggestion(item)}
-                  className="text-xs px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  className="text-xs px-2 py-1 rounded-full bg-primary-50 text-primary-700 hover:bg-primary-100"
                   title={
                     item.has_boundary
                       ? "Drawn area - the map moves to its centre"
@@ -564,7 +564,7 @@ export default function DeliveryZonesPanel() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Shown on the customer map"
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
             />
           </Field>
 
@@ -573,7 +573,7 @@ export default function DeliveryZonesPanel() {
               value={priority}
               onChange={(event) => setPriority(event.target.value)}
               inputMode="numeric"
-              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
             />
           </Field>
 
@@ -670,7 +670,7 @@ export default function DeliveryZonesPanel() {
 
       <div className="lg:col-span-3 bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200 flex items-center gap-2">
-          <MapPinned className="h-4 w-4 text-indigo-600" />
+          <MapPinned className="h-4 w-4 text-primary-600" />
           <h3 className="text-sm font-semibold text-gray-900">
             Delivery areas and what they cover
           </h3>
@@ -703,7 +703,7 @@ export default function DeliveryZonesPanel() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {zones.map((zone) => (
-                <tr key={zone.id} className={editingId === zone.id ? "bg-indigo-50" : ""}>
+                <tr key={zone.id} className={editingId === zone.id ? "bg-primary-50" : ""}>
                   <td className="px-6 py-3 font-medium text-gray-900">{zone.label}</td>
                   <td className="px-6 py-3 text-gray-600">{zone.kind}</td>
                   <td className="px-6 py-3 text-gray-600">{zone.priority}</td>
@@ -745,7 +745,7 @@ export default function DeliveryZonesPanel() {
                   <td className="px-6 py-3 text-right">
                     <button
                       onClick={() => startEdit(zone)}
-                      className="text-indigo-600 hover:underline mr-3"
+                      className="text-primary-600 hover:underline mr-3"
                     >
                       Edit
                     </button>
@@ -799,7 +799,7 @@ function RupeeInput({ value, onChange }: { value: string; onChange: (next: strin
       onChange={(event) => onChange(event.target.value)}
       inputMode="decimal"
       placeholder="—"
-      className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-indigo-500"
+      className="w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-primary-500"
     />
   );
 }

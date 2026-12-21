@@ -87,6 +87,10 @@ export default function AuditPage() {
     }
   }, [filters, supabase]);
 
+  useEffect(() => {
+    void fetchLogs();
+  }, [fetchLogs]);
+
   const fetchEntityTypes = useCallback(async () => {
     const { data } = await supabase
       .from("audit_logs")
@@ -205,7 +209,7 @@ export default function AuditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center flex-wrap justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Audit Log</h1>
           <p className="text-gray-500">Track all system changes and user actions</p>
@@ -227,7 +231,7 @@ export default function AuditPage() {
               type="date"
               value={filters.start_date || ""}
               onChange={(e) => handleFilterChange("start_date", e.target.value || null)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             />
           </div>
           <div>
@@ -236,7 +240,7 @@ export default function AuditPage() {
               type="date"
               value={filters.end_date || ""}
               onChange={(e) => handleFilterChange("end_date", e.target.value || null)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             />
           </div>
           <div>
@@ -244,7 +248,7 @@ export default function AuditPage() {
             <select
               value={filters.entity_type || ""}
               onChange={(e) => handleFilterChange("entity_type", e.target.value || null)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             >
               <option value="">All Types</option>
               {entityTypes.map((type) => (
@@ -259,7 +263,7 @@ export default function AuditPage() {
             <select
               value={filters.actor_id || ""}
               onChange={(e) => handleFilterChange("actor_id", e.target.value || null)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
             >
               <option value="">All Actors</option>
               {actors.map((actor) => (
@@ -334,7 +338,7 @@ export default function AuditPage() {
               {loading && (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center">
-                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-indigo-600" />
+                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary-600" />
                     <span className="sr-only">Loading audit logs</span>
                   </td>
                 </tr>
@@ -351,8 +355,8 @@ export default function AuditPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center">
-                            <span className="text-xs font-medium text-indigo-700">
+                          <div className="w-6 h-6 rounded-full bg-primary-100 flex items-center justify-center">
+                            <span className="text-xs font-medium text-primary-700">
                               {log.actor_name?.charAt(0) ||
                                 (log.actor_id || "?").slice(0, 2).toUpperCase()}
                             </span>
@@ -376,7 +380,7 @@ export default function AuditPage() {
                                 : log.action === "DELETE"
                                   ? "bg-red-100 text-red-800"
                                   : log.action === "ASSIGN_ORDER"
-                                    ? "bg-indigo-100 text-indigo-800"
+                                    ? "bg-primary-100 text-primary-800"
                                     : log.action === "REMOVE_ORDER_ITEM"
                                       ? "bg-orange-100 text-orange-800"
                                       : log.action === "ADJUST_STOCK"
@@ -388,7 +392,7 @@ export default function AuditPage() {
                                             : log.action === "SET_RIDER_ACTIVE"
                                               ? "bg-teal-100 text-teal-800"
                                               : log.action === "ASSIGN_ORDER"
-                                                ? "bg-indigo-100 text-indigo-800"
+                                                ? "bg-primary-100 text-primary-800"
                                                 : "bg-gray-100 text-gray-800",
                           )}
                         >
@@ -455,7 +459,7 @@ export default function AuditPage() {
       </div>
 
       {/* Pagination */}
-      <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+      <div className="px-4 py-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-gray-500">
           {totalCount === 0
             ? "No results"
