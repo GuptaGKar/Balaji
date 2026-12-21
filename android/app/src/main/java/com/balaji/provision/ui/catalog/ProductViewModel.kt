@@ -235,7 +235,7 @@ class ProductViewModel @Inject constructor(
         )
 
         _products.value = filtered
-        _variantGroups.value = filtered.toVariantGroups()
+        _variantGroups.value = filtered.toVariantGroups(keepOrder = query.isNotBlank())
     }
 
     /** Finds a variant group by the id of any product in the group. */

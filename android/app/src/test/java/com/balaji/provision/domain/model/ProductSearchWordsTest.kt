@@ -51,6 +51,15 @@ class ProductSearchWordsTest {
     }
 
     @Test
+    fun `the listing keeps the best match on top`() {
+        val found = ProductSearch.search(products, emptyList(), "chini", words)
+        assertEquals(
+            listOf("Sugar Loose", "Dalchini"),
+            found.toVariantGroups(keepOrder = true).map { it.baseName }
+        )
+    }
+
+    @Test
     fun `a phrase is understood as a whole`() {
         assertEquals("Rice Flour", find("chawal ka atta").first())
         assertEquals("Rice Flour", find("चावल का आटा").first())

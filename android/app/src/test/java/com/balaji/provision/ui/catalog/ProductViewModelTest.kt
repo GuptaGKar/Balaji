@@ -111,6 +111,25 @@ class ProductViewModelTest {
     }
 
     @Test
+    fun `the listing shows the best match first and is by name without a search`() = runTest(dispatcher) {
+        stubApi(
+            categories = emptyList(),
+            products = listOf(
+                productResponse("p-1", "A-1", "Dalrice Mix", "cat-1"),
+                productResponse("p-2", "R-1", "Rice Loose", "cat-1")
+            )
+        )
+
+        val viewModel = ProductViewModel(mockApi, CatalogRepository())
+        advanceUntilIdle()
+        assertEquals(listOf("p-1", "p-2"), viewModel.variantGroups.value.map { it.defaultVariant.id })
+
+        viewModel.setSearchQuery("rice")
+        advanceUntilIdle()
+        assertEquals(listOf("p-2", "p-1"), viewModel.variantGroups.value.map { it.defaultVariant.id })
+    }
+
+    @Test
     fun `search matches category names and slugs`() = runTest(dispatcher) {
         stubApi(
             categories = listOf(

@@ -431,11 +431,14 @@ data class ProductVariantGroup(
  * own id, so the rest of the app can treat every listing uniformly. The default
  * variant prefers an in-stock, active, available row and otherwise falls back to
  * the cheapest option so a card never defaults to an unbuyable pack.
+ *
+ * Groups are listed by name. With [keepOrder] they stay in the order of this list instead,
+ * each at its first product, so search results keep their best match on top.
  */
-fun List<Product>.toVariantGroups(): List<ProductVariantGroup> {
+fun List<Product>.toVariantGroups(keepOrder: Boolean = false): List<ProductVariantGroup> {
     val active = filter { it.active }
     val grouped = active.groupBy { it.variantGroupId ?: "solo:${it.id}" }
-    return grouped.mapNotNull { (key, members) ->
+    val groups = grouped.mapNotNull { (key, members) ->
         val ordered = members.sortedWith(
             compareByDescending<Product> { it.isInStock }
                 .thenBy { it.pricePaise }
@@ -451,7 +454,8 @@ fun List<Product>.toVariantGroups(): List<ProductVariantGroup> {
             variants = ordered,
             defaultVariant = default
         )
-    }.sortedBy { it.baseName.lowercase() }
+    }
+    return if (keepOrder) groups else groups.sortedBy { it.baseName.lowercase() }
 }
 
 /**
