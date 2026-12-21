@@ -8,4 +8,27 @@
     <uses-permission
         android:name="android.permission.ACCESS_FINE_LOCATION"
         tools:node="remove" />
+
+    <!--
+      Barcode label printing over classic Bluetooth SPP (RFCOMM).
+      * pre-Android 12: BLUETOOTH / BLUETOOTH_ADMIN are install-time permissions.
+      * Android 12+: BLUETOOTH_CONNECT and BLUETOOTH_SCAN are runtime permissions.
+        SCAN is declared neverForLocation, so the app still does not ask for
+        location and the staff build keeps its location-free manifest.
+      Printing to an already-paired printer only needs CONNECT.
+    -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
 </manifest>

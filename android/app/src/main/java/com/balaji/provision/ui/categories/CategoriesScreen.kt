@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.categories
 
+import com.balaji.provision.ui.theme.BalajiDesign
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -329,10 +330,10 @@ private fun CatalogueSearchHeader(
                     .fillMaxWidth()
                     .height(48.dp)
                     .liquidGlass(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                 color = Color.Transparent
             ) {
                 Row(
@@ -627,7 +628,7 @@ private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(112.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BalajiDesign.RadiusCard))
             .clickable(onClickLabel = tr("Open ${product.name}"), role = Role.Button, onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.Start
@@ -636,7 +637,7 @@ private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(84.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -687,7 +688,7 @@ private fun CatalogueCategoryTile(
 
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(BalajiDesign.RadiusCard))
             .clickable(
                 onClickLabel = tr("Open ${category.name}"),
                 role = Role.Button,
@@ -700,7 +701,7 @@ private fun CatalogueCategoryTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(TILE_ASPECT_RATIO)
-                .liquidGlass(RoundedCornerShape(18.dp), containerColor),
+                .liquidGlass(RoundedCornerShape(BalajiDesign.RadiusCard), containerColor),
             contentAlignment = Alignment.Center
         ) {
             if (imageUrl != null) {
@@ -713,7 +714,7 @@ private fun CatalogueCategoryTile(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(7.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
                 )
             } else {
                 CatalogueCategoryFallback(category.slug, contentColor)
@@ -789,10 +790,10 @@ private fun CatalogueRefreshBanner(
             .fillMaxWidth()
             .padding(bottom = 4.dp)
             .liquidGlass(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                 fill = MaterialTheme.colorScheme.surfaceVariant
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusControl),
         color = Color.Transparent
     ) {
         Row(
@@ -848,7 +849,7 @@ private fun CatalogueLoadingState(metrics: CatalogueGridMetrics) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(TILE_ASPECT_RATIO)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(BalajiDesign.RadiusCard))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -856,7 +857,7 @@ private fun CatalogueLoadingState(metrics: CatalogueGridMetrics) {
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .height(13.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
                         .background(MaterialTheme.colorScheme.outlineVariant)
                 )
             }
@@ -882,7 +883,7 @@ private fun CatalogueMessageState(
         Box(
             modifier = Modifier
                 .size(76.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(BalajiDesign.RadiusHero))
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {

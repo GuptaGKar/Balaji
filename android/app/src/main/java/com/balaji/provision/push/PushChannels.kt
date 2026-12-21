@@ -25,6 +25,7 @@ object PushChannels {
     const val ORDERS = "orders"
     const val ORDER_STATUS = "order_status"
     const val STOCK_ALERTS = "stock_alerts"
+    const val ANNOUNCEMENTS = "announcements"
 
     fun ensure(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -48,9 +49,17 @@ object PushChannels {
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply { description = "Products you asked to be told about are back" }
 
+        val announcements = NotificationChannel(
+            ANNOUNCEMENTS,
+            "Store announcements",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "Offers and news typed by the store" }
+
         manager.createNotificationChannel(orders)
         manager.createNotificationChannel(status)
         manager.createNotificationChannel(restock)
+        // Announcements go to customers only.
+        if (!BuildConfig.IS_STAFF) manager.createNotificationChannel(announcements)
     }
 
     fun audienceChannel(): String = if (BuildConfig.IS_STAFF) ORDERS else ORDER_STATUS
@@ -62,7 +71,8 @@ object PushChannels {
         ) return
 
         val channel = data["channel"]?.takeIf {
-            it == ORDERS || it == ORDER_STATUS || it == STOCK_ALERTS
+            it == ORDERS || it == ORDER_STATUS || it == STOCK_ALERTS ||
+                (it == ANNOUNCEMENTS && !BuildConfig.IS_STAFF)
         } ?: audienceChannel()
 
         // One notification per order, not one per message: a later status replaces the

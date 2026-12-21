@@ -197,10 +197,28 @@ class ManagerRepositoryTest {
 
         val result = repository.removeOrderItem("order-1", "item-1", "  out of stock  ")
 
-        assertEquals(ManagerResult.Success(true), result)
+        assertEquals(
+            ManagerResult.Success(RemoveItemOutcome(orderCancelled = true, couponRemoved = false)),
+            result
+        )
         val captor = argumentCaptor<RemoveOrderItemRequest>()
         verify(api).removeOrderItem(any(), any(), any(), captor.capture())
         assertEquals("out of stock", captor.firstValue.p_reason)
+    }
+
+    @Test
+    fun `remove unavailable item reports a coupon the server took off`() = runTest {
+        signIn()
+        whenever(api.removeOrderItem(any(), any(), any(), any())).thenReturn(
+            Response.success(RemoveOrderItemResponse(success = true, coupon_removed = true))
+        )
+
+        val result = repository.removeOrderItem("order-1", "item-1", "out of stock")
+
+        assertEquals(
+            ManagerResult.Success(RemoveItemOutcome(orderCancelled = false, couponRemoved = true)),
+            result
+        )
     }
 
     @Test

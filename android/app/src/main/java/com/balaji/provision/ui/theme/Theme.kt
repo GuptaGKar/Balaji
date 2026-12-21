@@ -1,6 +1,7 @@
 package com.balaji.provision.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -41,15 +42,17 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFFFB547),
-    onPrimary = Color(0xFF3A1500),
-    primaryContainer = Color(0xFF8A3B00),
-    onPrimaryContainer = Color(0xFFFFDCC2),
+    // Orange, not amber: amber read as yellow and the store lost its colour in dark mode.
+    primary = BrandOrangeOnDark,
+    onPrimary = Color(0xFF2A1000),
+    primaryContainer = Color(0xFF5C2800),
+    onPrimaryContainer = Color(0xFFFFDCC7),
     inversePrimary = BrandOrange,
-    secondary = Color(0xFFF5C518),
-    onSecondary = Color(0xFF2B2200),
-    secondaryContainer = Color(0xFF4A3A00),
-    onSecondaryContainer = Color(0xFFFFE08A),
+    secondary = BrandAmber,
+    onSecondary = Color(0xFF2B1C00),
+    // Warm brown from the brand orange; the former dark yellow rendered as olive green.
+    secondaryContainer = Color(0xFF4A2B14),
+    onSecondaryContainer = Color(0xFFFFDCC2),
     tertiary = Color(0xFF93C5FD),
     onTertiary = Color(0xFF0B1F45),
     tertiaryContainer = Color(0xFF1E3A8A),
@@ -66,8 +69,8 @@ private val DarkColorScheme = darkColorScheme(
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    inverseSurface = Color(0xFFE5E9EF),
-    inverseOnSurface = Color(0xFF2A313A),
+    inverseSurface = Color(0xFFF3EAE3),
+    inverseOnSurface = Color(0xFF2B241E),
     scrim = Color(0xFF000000)
 )
 
@@ -86,7 +89,14 @@ fun BalajiTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val appColors = if (darkTheme) DarkAppColors else LightAppColors
 
-    CompositionLocalProvider(LocalAppColors provides appColors) {
+    CompositionLocalProvider(
+        LocalAppColors provides appColors,
+        // Material's default LocalContentColor is black. Without a Surface around the
+        // root, every Text that did not state its own colour (loading gates, error copy)
+        // rendered black-on-dark after switching to the dark theme. Seeding it from the
+        // scheme fixes that once for the whole tree; Surfaces still override it locally.
+        LocalContentColor provides colorScheme.onBackground
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = BalajiTypography,

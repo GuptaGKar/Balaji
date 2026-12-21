@@ -2,9 +2,10 @@
 <!--
   Staff Play variant (-Pbalaji.play=true).
 
-  Merges the staff rules (never request device location) with the Play rules
-  (no in-app APK updater, so no REQUEST_INSTALL_PACKAGES). Play distributes
-  updates itself; see docs/PLAY_STORE_RELEASE.md.
+  Merges the staff rules (never request device location, Bluetooth label
+  printing) with the Play rules (no in-app APK updater, so no
+  REQUEST_INSTALL_PACKAGES). Play distributes updates itself; see
+  docs/PLAY_STORE_RELEASE.md.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -16,6 +17,26 @@
     <uses-permission
         android:name="android.permission.ACCESS_FINE_LOCATION"
         tools:node="remove" />
+
+    <!--
+      Barcode label printing over classic Bluetooth SPP (RFCOMM).
+      BLUETOOTH_SCAN is neverForLocation, so the location-free rule above stays
+      intact. Printing to a paired printer only needs BLUETOOTH_CONNECT.
+    -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
 
     <!-- The updater does not ship in Play builds; the permission is restricted. -->
     <uses-permission

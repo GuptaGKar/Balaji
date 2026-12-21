@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -137,6 +137,10 @@ fun AnimatedAddQuantityControl(
     enabled: Boolean = true,
     canIncrease: Boolean = true,
     stepQty: Long = 1L,
+    /** False where the line may not go lower; the minus stays visible and disabled. */
+    canDecrease: Boolean = true,
+    /** Shown instead of the step count, e.g. "250 g" for a weighted item. */
+    valueLabel: String? = null,
     /**
      * Horizontal inset behind the ADD label. Narrow browse cards pass a smaller value so the
      * pill fits on the same 128 dp line as the price; wide rows keep the default.
@@ -244,22 +248,27 @@ fun AnimatedAddQuantityControl(
                     ) {
                         IconButton(
                             onClick = onDecrement,
+                            enabled = canDecrease,
                             modifier = Modifier.size(BalajiDesign.MinTouchTarget)
                         ) {
                             Icon(
                                 Icons.Default.Remove,
                                 contentDescription = tr("Remove one from ${productName}"),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (canDecrease) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                },
                                 modifier = Modifier.size(16.dp)
                             )
                         }
 
                         Box(
-                            modifier = Modifier.width(28.dp),
+                            modifier = Modifier.widthIn(min = 28.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             AnimatedContent(
-                                targetState = digit,
+                                targetState = valueLabel ?: digit.toString(),
                                 transitionSpec = {
                                     if (reduceMotion) {
                                         fadeIn(tween(0)) togetherWith fadeOut(tween(0))
@@ -280,7 +289,7 @@ fun AnimatedAddQuantityControl(
                                 label = "quantityDigit"
                             ) { quantity ->
                                 Text(
-                                    text = quantity.toString(),
+                                    text = quantity,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,

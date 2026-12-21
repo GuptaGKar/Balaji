@@ -57,7 +57,8 @@ class AppStringsTest {
         assertEquals("आपका कार्ट (3)", hindi.text("Your Cart (3)"))
         assertEquals("स्टॉक में (7)", hindi.text("In stock (7)"))
         assertEquals("मुफ़्त डिलीवरी के लिए ₹40.00 और जोड़ें", hindi.text("Add ₹40.00 more for free delivery"))
-        assertEquals("25% छूट", hindi.text("25% OFF"))
+        assertEquals("₹25 छूट", hindi.text("₹25 OFF"))
+        assertEquals("आपने ₹1,250.50 बचाए", hindi.text("You saved ₹1,250.50"))
         assertEquals("ऑर्डर #1042", hindi.text("Order #1042"))
         assertEquals("दूध, आटा, स्नैक्स खोजें…", hindi.text("Search for milk, atta, snacks…"))
         // The address header and the map's pin label embed a customer/store value that
@@ -70,7 +71,7 @@ class AppStringsTest {
         assertEquals("विविध\nविकल्प", hindi.text("Wide\nRange"))
         assertEquals("स्थानीय\nडिलीवरी", hindi.text("Local\nDelivery"))
         assertEquals("सुरक्षित\nऑर्डर", hindi.text("Secure\nOrders"))
-        assertEquals("आसान\nदोबारा ऑर्डर", hindi.text("Easy\nReorder"))
+        assertEquals("गुणवत्ता\nआश्वासन", hindi.text("Quality\nAssured"))
         // The product hero's accessible name embeds the store's product name verbatim.
         assertEquals(
             "Amulya Dairy Whitener की तस्वीर",

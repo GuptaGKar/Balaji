@@ -17,6 +17,14 @@ fun formatRupeesWhole(paise: Long?): String {
 }
 
 /**
+ * The offer badge: what the customer saves in money, never a percentage. Whole rupees drop the
+ * paise; anything else keeps them, so the badge never claims more than the price difference.
+ */
+fun formatSaving(savedPaise: Long): String =
+    if (savedPaise % 100L == 0L) "₹" + groupIndian(savedPaise / 100L) + " OFF"
+    else "₹" + groupIndian(savedPaise / 100L) + "." + (savedPaise % 100L).toString().padStart(2, '0') + " OFF"
+
+/**
  * Indian digit grouping: 1234567 becomes "12,34,567" - last three, then pairs.
  *
  * Deliberately not `String.format("%,d")` with a locale: the grouping that produces depends on

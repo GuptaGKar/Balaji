@@ -6,12 +6,14 @@ import com.balaji.provision.data.network.AddressRequest
 import com.balaji.provision.data.repository.CartRepository
 import com.balaji.provision.data.repository.CatalogRepository
 import com.balaji.provision.data.repository.PlaceOrderResult
+import com.balaji.provision.domain.model.AvailableCoupon
 import com.balaji.provision.domain.model.Cart
 import com.balaji.provision.domain.model.CartItem
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.QuoteBreakdown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,14 @@ sealed interface OrderPlacementState {
     data class Placed(val orderNumber: String, val orderId: String = "") : OrderPlacementState
     data class Failed(val message: String) : OrderPlacementState
 }
+
+/** State of the "available coupons" list shown inside the basket's coupon card. */
+data class AvailableCouponsUiState(
+    val isLoading: Boolean = false,
+    val hasLoaded: Boolean = false,
+    val coupons: List<AvailableCoupon> = emptyList(),
+    val error: String? = null
+)
 
 @HiltViewModel
 class CartViewModel @Inject constructor(
@@ -47,6 +57,9 @@ class CartViewModel @Inject constructor(
     /** The raw text the user typed in the coupon field (before Apply). */
     private val _couponInput = MutableStateFlow("")
     val couponInput: StateFlow<String> = _couponInput.asStateFlow()
+
+    private val _availableCoupons = MutableStateFlow(AvailableCouponsUiState())
+    val availableCoupons: StateFlow<AvailableCouponsUiState> = _availableCoupons.asStateFlow()
     
     fun addItem(productId: String, qtyBase: Long = 1) {
         viewModelScope.launch {
@@ -86,16 +99,61 @@ class CartViewModel @Inject constructor(
         cartRepository.refreshQuote()
     }
 
-    /** Update the typed coupon code without applying it yet. */
+    /** Update the typed coupon code without applying it yet. Clearing it drops any pending code. */
     fun onCouponInputChange(value: String) {
+        val wasBlank = _couponInput.value.isBlank()
         _couponInput.value = value
+        if (value.isBlank() && !wasBlank) {
+            cartRepository.removeCoupon()
+        }
     }
 
     /** Apply the current coupon input and trigger a re-quote. */
     fun applyCoupon() {
         val code = _couponInput.value.trim()
-        if (code.isNotEmpty()) {
+        if (code.isEmpty()) {
+            removeCoupon()
+        } else {
             cartRepository.applyCoupon(code)
+        }
+    }
+
+    /** Apply a code picked from the available coupons list. */
+    fun applyCouponCode(code: String) {
+        val clean = code.trim()
+        if (clean.isEmpty()) {
+            removeCoupon()
+            return
+        }
+        _couponInput.value = clean
+        cartRepository.applyCoupon(clean)
+    }
+
+    private var couponsJob: Job? = null
+
+    /**
+     * Load the signed-in customer's coupons for the current basket. A newer call replaces one
+     * still running, because eligibility is per basket and the older answer is already wrong.
+     */
+    fun loadAvailableCoupons() {
+        couponsJob?.cancel()
+        _availableCoupons.value = _availableCoupons.value.copy(isLoading = true, error = null)
+        couponsJob = viewModelScope.launch {
+            val result = try {
+                cartRepository.fetchAvailableCoupons()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.balaji.provision.domain.model.AvailableCouponsResult(
+                    error = "Could not load coupons. Please try again."
+                )
+            }
+            _availableCoupons.value = AvailableCouponsUiState(
+                isLoading = false,
+                hasLoaded = true,
+                coupons = result.coupons,
+                error = result.error
+            )
         }
     }
 

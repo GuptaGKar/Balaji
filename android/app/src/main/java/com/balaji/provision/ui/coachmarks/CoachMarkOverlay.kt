@@ -167,9 +167,12 @@ object CoachTipCatalog {
         "product" to listOf(
             CoachTip(
                 targetId = "product-buy",
-                title = "Pick the pack you want",
-                body = "Choose a pack size here and the price and stock update as you switch. " +
-                    "Loose items are sold by weight, so pick the grams you need."
+                // Targets the purchase bar, which every product has. The old copy told the
+                // customer to pick a pack size even on single-pack products where no pack
+                // selector is rendered (device screenshot 2026-12-18).
+                title = "Add it to your basket",
+                body = "Check the price and stock, choose your quantity, then add it here. " +
+                    "You pay cash on delivery."
             )
         ),
         "shopping-list" to listOf(

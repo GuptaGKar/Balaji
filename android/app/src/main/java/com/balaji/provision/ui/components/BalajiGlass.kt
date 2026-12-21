@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.toRect
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.balaji.provision.ui.theme.BalajiDesign
@@ -59,8 +61,15 @@ import com.balaji.provision.ui.theme.BalajiDesign
 fun Modifier.liquidGlass(
     shape: RoundedCornerShape,
     fill: Color? = null
-): Modifier = this.drawWithContent {
+): Modifier = composed {
+    // `composed` (not a @Composable modifier factory) keeps lint's ComposableModifierFactory
+    // check clean; it is how coachMarkTarget reads composition locals too.
     val glass = BalajiDesign.LiquidGlass
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val rimStops = if (darkTheme) glass.DarkRimStops else glass.RimStops
+    val specularAlpha = if (darkTheme) 0.14f else glass.SpecularAlpha
+    val shadeAlpha = if (darkTheme) 0.28f else glass.ShadeAlpha
+    drawWithContent {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply {
         when (outline) {
@@ -92,7 +101,7 @@ fun Modifier.liquidGlass(
         drawPath(
             path = path,
             brush = Brush.linearGradient(
-                colorStops = glass.RimStops.toTypedArray(),
+                colorStops = rimStops.toTypedArray(),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             ),
@@ -100,7 +109,7 @@ fun Modifier.liquidGlass(
         )
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = glass.SpecularAlpha), Color.Transparent),
+                colors = listOf(Color.White.copy(alpha = specularAlpha), Color.Transparent),
                 startY = 0f,
                 endY = glass.SpecularHeight.toPx()
             )
@@ -108,11 +117,12 @@ fun Modifier.liquidGlass(
         val shadeTop = (size.height - glass.ShadeHeight.toPx()).coerceAtLeast(0f)
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = glass.ShadeAlpha)),
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = shadeAlpha)),
                 startY = shadeTop,
                 endY = size.height
             )
         )
+    }
     }
 }
 

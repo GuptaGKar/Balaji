@@ -1,5 +1,9 @@
 package com.balaji.provision.ui.catalog
 
+import com.balaji.provision.ui.components.formatSaving
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.padding
@@ -26,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -83,6 +89,7 @@ import com.balaji.provision.ui.components.StatusPill
 import com.balaji.provision.ui.components.StickyBottomBar
 import com.balaji.provision.ui.components.WeightedQuantityDialog
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.components.rememberReduceMotion
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
@@ -134,6 +141,36 @@ fun ProductDetailsScreen(
     val isWeighted = selected.quantityType == QuantityType.WEIGHTED
     var showWeightDialog by remember { mutableStateOf(false) }
     var pendingQty by remember(selected.id) { mutableStateOf(selected.minQty) }
+
+    // Entrance: the page reads as the tapped card expanding into place rather than as a new
+    // screen cutting in. The image grows from the card's scale at the top edge, the content
+    // column rises and fades in behind it, and the purchase bar lifts last - one staged
+    // sequence, played once per navigation entry (not per variant switch), and reduced to
+    // nothing when the platform asks for less motion. Navigation architecture, routes and
+    // scroll restoration are untouched; this is presentation only.
+    val reduceMotion = rememberReduceMotion()
+    var entranceStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entranceStarted = true }
+    fun entranceSpec(delayMillis: Int) = tween<Float>(
+        durationMillis = if (reduceMotion) 0 else 350,
+        delayMillis = if (reduceMotion) 0 else delayMillis,
+        easing = FastOutSlowInEasing
+    )
+    val imageProgress by animateFloatAsState(
+        targetValue = if (entranceStarted) 1f else 0f,
+        animationSpec = entranceSpec(0),
+        label = "productImageEntrance"
+    )
+    val contentProgress by animateFloatAsState(
+        targetValue = if (entranceStarted) 1f else 0f,
+        animationSpec = entranceSpec(90),
+        label = "productContentEntrance"
+    )
+    val barProgress by animateFloatAsState(
+        targetValue = if (entranceStarted) 1f else 0f,
+        animationSpec = entranceSpec(170),
+        label = "productBarEntrance"
+    )
 
     if (showWeightDialog && isWeighted) {
         WeightedQuantityDialog(
@@ -196,12 +233,29 @@ fun ProductDetailsScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
         ) {
-            ProductImage(product = selected)
+            // The image grows down from the top edge - the card's own scale, expanding.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = imageProgress
+                        val scale = 0.94f + 0.06f * imageProgress
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    }
+            ) {
+                ProductImage(product = selected)
+            }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .graphicsLayer {
+                        alpha = contentProgress
+                        translationY = (1f - contentProgress) * 24.dp.toPx()
+                    },
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -272,12 +326,12 @@ fun ProductDetailsScreen(
                 AttributeBlock(product = selected)
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     color = Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                             fill = MaterialTheme.colorScheme.primaryContainer
                         )
                 ) {
@@ -321,7 +375,12 @@ fun ProductDetailsScreen(
                 stockAlertState.productId == selected.id
             },
             onToggleStockAlert = { stockAlertViewModel.toggle(selected.id) },
-            modifier = Modifier.coachMarkTarget("product-buy")
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = barProgress
+                    translationY = (1f - barProgress) * 48.dp.toPx()
+                }
+                .coachMarkTarget("product-buy")
         )
     }
 }
@@ -394,7 +453,17 @@ private fun ProductImage(product: Product) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .background(
+                // Soft wash instead of a flat grey slab: the hero fades into the page and
+                // frames the branded medallion shown when a product has no photo.
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.10f),
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
             .aspectRatio(1.25f),
         contentAlignment = Alignment.Center
     ) {
@@ -472,20 +541,14 @@ private fun GalleryImage(
 
 
 /**
- * The saving, stated in money. "15% OFF" on its own is a ratio a customer has to multiply; the
- * rupee figure is the thing they care about, and both come from the two server prices rather than
- * from a promo field. Null when the maths shows no saving, so this chip can never be the reason a
- * page claims a discount the bill will not honour.
- *
- * The percentage truncates, the same way `Product.discountPercent` does. Two surfaces showing 16%
- * and 17% for one product is the kind of disagreement a customer notices and a store has to
- * explain on the phone.
+ * The saving, stated in money. A percentage is a sum the customer has to do; the rupee figure
+ * comes straight from the two server prices. Null when there is no saving.
  */
 internal fun savingsChipLabel(mrpPaise: Long?, pricePaise: Long): String? {
     val list = mrpPaise ?: return null
     val saved = list - pricePaise
-    if (saved <= 0L || list <= 0L) return null
-    return "Save ${formatPaise(saved)} (${(saved * 100L / list).toInt()}%)"
+    if (saved <= 0L) return null
+    return formatSaving(saved)
 }
 
 @Composable
@@ -511,7 +574,7 @@ private fun PriceBlock(product: Product) {
                 // Green, not orange: orange means "press this to buy" in this app, and a saving is
                 // a fact about the price, not an action.
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusSmall),
                     color = MaterialTheme.appColors.successContainer,
                     modifier = Modifier.padding(bottom = 3.dp)
                 ) {
@@ -585,7 +648,7 @@ private fun PackSelector(
                 val selected = variant.id == selectedVariantId
                 Surface(
                     onClick = { onSelected(variant.id) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                     color = Color.Transparent,
                     // The selected pack keeps its orange outline because that border says which
                     // pack is chosen; the others trade the grey hairline for the liquid rim.
@@ -595,7 +658,7 @@ private fun PackSelector(
                         null
                     },
                     modifier = Modifier.liquidGlass(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                         fill = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -729,13 +792,13 @@ private fun AttributeBlock(product: Product) {
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                 fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
             ),
         colors = CardDefaults.cardColors(
             containerColor = Color.Transparent
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(BalajiDesign.RadiusControl)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -828,7 +891,7 @@ private fun PurchaseBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (stockAlertSubscribed) {
                                     MaterialTheme.colorScheme.secondaryContainer
@@ -883,7 +946,7 @@ private fun PurchaseBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     )

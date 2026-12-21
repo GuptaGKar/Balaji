@@ -56,6 +56,64 @@ interface SupabaseApi {
         @Body body: PlaceOrderRequest
     ): Response<PlaceOrderResponse>
 
+    /**
+     * Coupons the signed-in customer can apply. The server already filters exhausted
+     * codes and other customers' personal rewards, and computes the rupee preview for
+     * low-percentage coupons (`show_as_rupees` / `display_amount_paise`).
+     */
+    @POST("rest/v1/rpc/list_available_coupons")
+    suspend fun listAvailableCoupons(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: ListAvailableCouponsRequest
+    ): Response<AvailableCouponsResponse>
+
+    /** Customer's referral share code, entry state, counts and issued rewards. */
+    @POST("rest/v1/rpc/get_my_referral_summary")
+    suspend fun getMyReferralSummary(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: Map<String, String> = emptyMap()
+    ): Response<ReferralSummaryResponse>
+
+    /** Enter a friend's referral code (allowed only before the first delivered order). */
+    @POST("rest/v1/rpc/enter_referral_code")
+    suspend fun enterReferralCode(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: EnterReferralCodeRequest
+    ): Response<EnterReferralCodeResponse>
+
+    /** Customer's scratch card progress and cards (available + revealed). */
+    @POST("rest/v1/rpc/get_my_scratch_cards")
+    suspend fun getMyScratchCards(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: Map<String, String> = emptyMap()
+    ): Response<ScratchCardsResponse>
+
+    /** Reveal one scratch card and issue its reward coupon (idempotent server-side). */
+    @POST("rest/v1/rpc/scratch_my_card")
+    suspend fun scratchMyCard(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: ScratchMyCardRequest
+    ): Response<ScratchMyCardResponse>
+
+    /** Edit quantities/items of a pending_review order as its owner or staff/manager. */
+    @POST("rest/v1/rpc/modify_order_items")
+    suspend fun modifyOrderItems(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: ModifyOrderItemsRequest
+    ): Response<ModifyOrderItemsResponse>
+
     @POST("rest/v1/rpc/cancel_my_order")
     suspend fun cancelMyOrder(
         @Header("apikey") apiKey: String,
@@ -78,10 +136,30 @@ interface SupabaseApi {
         @Header("apikey") apiKey: String,
         @Header("Authorization") auth: String,
         @Query("customer_id") customerId: String? = null,
-        @Query("select") select: String = "id,public_order_number,status,payment_method,payment_status,item_subtotal_paise,delivery_fee_paise,tax_paise,grand_total_paise,created_at,accepted_at,delivered_at,order_items(id,product_id,sku_snapshot,name_snapshot,quantity_type_snapshot,unit_label_snapshot,price_basis_qty_snapshot,qty_base,unit_price_paise,line_total_paise,removed_at,removed_reason,products(image_path))",
+        @Query("select") select: String = "id,public_order_number,status,payment_method,payment_status,item_subtotal_paise,discount_paise,delivery_fee_paise,tax_paise,grand_total_paise,coupon_code,created_at,accepted_at,delivered_at,order_items(id,product_id,sku_snapshot,name_snapshot,quantity_type_snapshot,unit_label_snapshot,price_basis_qty_snapshot,qty_base,unit_price_paise,line_total_paise,is_free_item,removed_at,removed_reason,products(image_path))",
         @Query("order") order: String = "created_at.desc",
         @Query("limit") limit: Int = 100
     ): Response<List<OrderResponse>>
+
+    /** Product rules for editing an order's item quantities (min/step/max/stock). */
+    @GET("rest/v1/products")
+    suspend fun getProductRulesByIds(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("id") idFilter: String,
+        @Query("select") select: String = "id,sku,name,quantity_type,price_paise,price_basis_qty,unit_label,pack_size_label,step_qty,min_qty,max_qty,stock_qty,low_stock_threshold,active,available"
+    ): Response<List<ProductResponse>>
+
+    /** Active catalogue for adding items while editing a pending order. */
+    @GET("rest/v1/products")
+    suspend fun getEditableOrderProducts(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("active") active: String = "eq.true",
+        @Query("select") select: String = "id,sku,name,quantity_type,price_paise,price_basis_qty,unit_label,pack_size_label,step_qty,min_qty,max_qty,stock_qty,low_stock_threshold,active,available",
+        @Query("order") order: String = "name.asc",
+        @Query("limit") limit: Int = 500
+    ): Response<List<ProductResponse>>
 
     // Rider delivery workflow
     @POST("rest/v1/rpc/get_rider_orders")
@@ -180,6 +258,41 @@ interface SupabaseApi {
         @Body body: UpdateProductPriceRpcRequest
     ): Response<JsonObject>
 
+    // Barcode labels (staff/manager)
+    @POST("rest/v1/rpc/ensure_product_barcodes")
+    suspend fun ensureProductBarcodes(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: EnsureProductBarcodesRequest
+    ): Response<List<ProductBarcodeResponse>>
+
+    @POST("rest/v1/rpc/start_label_print_job")
+    suspend fun startLabelPrintJob(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: StartLabelPrintJobRequest
+    ): Response<String>
+
+    @POST("rest/v1/rpc/finish_label_print_job")
+    suspend fun finishLabelPrintJob(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String = "application/json",
+        @Body body: FinishLabelPrintJobRequest
+    ): Response<Unit>
+
+    @GET("rest/v1/label_print_jobs")
+    suspend fun getLabelPrintJobs(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("select") select: String =
+            "id,status,protocol,label_count,printed_count,printer_name,error,created_at,finished_at," +
+                "label_print_job_items(product_id,product_name,variant_label,barcode,unit_price_paise,mrp_paise,copies,sort_order)",
+        @Query("order") order: String = "created_at.desc",
+        @Query("limit") limit: Int = 50
+    ): Response<List<LabelPrintJobResponse>>
     // Store settings (public read)
     @GET("rest/v1/store_settings")
     suspend fun getStoreSettings(
@@ -291,6 +404,18 @@ interface SupabaseApi {
         @Body body: Map<String, String> = mapOf("p_audience" to "customer")
     ): Response<AppReleaseResponse?>
     
+    /**
+     * "You saved" per order, asked for on its own: a server without the savings migration rejects
+     * the computed column, and that must not take the order list down with it.
+     */
+    @GET("rest/v1/orders")
+    suspend fun getOrderSavings(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Query("customer_id") customerId: String,
+        @Query("select") select: String = "id,saved_paise"
+    ): Response<List<OrderSavingsResponse>>
+
     @GET("rest/v1/orders")
     suspend fun getOrderById(
         @Header("apikey") apiKey: String,
@@ -425,6 +550,20 @@ interface SupabaseApi {
 
     @POST("storage/v1/object/order-proofs/{path}")
     suspend fun uploadOrderProof(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Header("Content-Type") contentType: String,
+        @Header("x-upsert") upsert: String = "false",
+        @Path(value = "path", encoded = true) path: String,
+        @Body body: okhttp3.RequestBody
+    ): Response<Unit>
+
+    /**
+     * Product-request photos live in the same bucket the admin reads them from
+     * (`order-images`, owner-insert policy: the path must start with the caller's uid).
+     */
+    @POST("storage/v1/object/order-images/{path}")
+    suspend fun uploadRequestPhoto(
         @Header("apikey") apiKey: String,
         @Header("Authorization") auth: String,
         @Header("Content-Type") contentType: String,
@@ -638,6 +777,8 @@ data class ProductResponse(
     val description: String? = null,
     val category_id: String? = null,
     val image_path: String? = null,
+    /** Persistent barcode (migration 20261214000001); null until first printed/imported. */
+    val barcode: String? = null,
     /** Ordered gallery rows, embedded from `product_images` (migration 20261203000001). */
     val product_images: List<ProductImageResponse>? = null,
     val quantity_type: String,
@@ -684,7 +825,11 @@ data class DeviceTokenBody(
 data class StoreOpenResponse(
     // The RPC returns snake_case; the property matches so no SerialName is needed here.
     val store_open: Boolean = true,
-    val previous: Boolean? = null
+    val previous: Boolean? = null,
+    val auto_open_close: Boolean = false,
+    val opens_at: String? = null,
+    val closes_at: String? = null,
+    val hours_valid: Boolean = false
 )
 
 @Serializable
@@ -837,6 +982,169 @@ data class CartItemRequest(
 )
 
 @Serializable
+data class ListAvailableCouponsRequest(
+    val p_items: List<CartItemRequest> = emptyList(),
+    val p_pin_code: String? = null,
+    val p_lat: Double? = null,
+    val p_lng: Double? = null
+)
+
+@Serializable
+data class AvailableCouponsResponse(
+    val coupons: List<AvailableCouponResponse> = emptyList(),
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class AvailableCouponResponse(
+    val code: String,
+    val description: String = "",
+    val discount_type: String = "",
+    val discount_value: Long = 0,
+    val min_order_paise: Long = 0,
+    val max_discount_paise: Long? = null,
+    val expires_at: String? = null,
+    val owner_only: Boolean = false,
+    val source: String = "manual",
+    val eligible: Boolean = false,
+    val discount_paise: Long = 0,
+    val display_amount_paise: Long = 0,
+    val delivery_savings_paise: Long = 0,
+    val show_as_rupees: Boolean = false,
+    val reason: String? = null,
+    val free_item_options: List<FreeItemOptionResponse> = emptyList()
+)
+
+@Serializable
+data class EnterReferralCodeRequest(
+    val p_code: String
+)
+
+@Serializable
+data class EnterReferralCodeResponse(
+    val success: Boolean? = null,
+    val redemption_id: String? = null,
+    val status: String? = null,
+    val message: String? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class ReferralSummaryResponse(
+    val enabled: Boolean = false,
+    val code: String? = null,
+    val can_enter_code: Boolean = false,
+    val has_delivered_order: Boolean = false,
+    val entered_code: String? = null,
+    val redemption_status: String? = null,
+    val entered_at: String? = null,
+    val rewarded_at: String? = null,
+    val pending_referrals: Int = 0,
+    val rewarded_referrals: Int = 0,
+    val referrer_reward_issued: Boolean = false,
+    val referee_reward_issued: Boolean = false,
+    val rewards: List<ReferralRewardResponse> = emptyList(),
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class ReferralRewardResponse(
+    val role: String = "",
+    val coupon_code: String? = null,
+    val description: String? = null,
+    val discount_type: String? = null,
+    // Nullable because a reward whose coupon row was deleted comes back as JSON null.
+    val discount_value: Long? = null,
+    val min_order_paise: Long? = null,
+    val max_discount_paise: Long? = null,
+    val expires_at: String? = null,
+    val times_used: Int? = null,
+    val usage_limit: Int? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class ScratchMyCardRequest(
+    val p_card_id: String
+)
+
+@Serializable
+data class ScratchCardResponse(
+    val id: String,
+    val earned_at: String? = null,
+    val status: String = "available",
+    val revealed_at: String? = null,
+    val reward_title: String? = null,
+    val reward_discount_type: String? = null,
+    // Unrevealed cards return every reward/coupon field as JSON null; defaults do
+    // not apply when the key is present, so these must be nullable.
+    val reward_discount_value: Long? = null,
+    val reward_min_order_paise: Long? = null,
+    val reward_max_discount_paise: Long? = null,
+    val coupon_code: String? = null,
+    val coupon_description: String? = null,
+    val coupon_expires_at: String? = null,
+    val coupon_times_used: Int? = null,
+    val coupon_usage_limit: Int? = null
+)
+
+@Serializable
+data class ScratchCardsResponse(
+    val enabled: Boolean = false,
+    val orders_per_card: Int = 5,
+    val reward_expiry_days: Int = 30,
+    val delivered_count: Int = 0,
+    val available_count: Int = 0,
+    val orders_until_next: Int? = null,
+    val cards: List<ScratchCardResponse> = emptyList(),
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class ScratchMyCardResponse(
+    val success: Boolean? = null,
+    val already_revealed: Boolean = false,
+    val card_id: String? = null,
+    val coupon_code: String? = null,
+    val coupon_expires_at: String? = null,
+    val reward_title: String? = null,
+    val reward_discount_type: String? = null,
+    val reward_discount_value: Long? = null,
+    val reward_min_order_paise: Long? = null,
+    val reward_max_discount_paise: Long? = null,
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class ModifyOrderItemsRequest(
+    val p_order_id: String,
+    val p_items: List<CartItemRequest>,
+    val p_reason: String? = null
+)
+
+@Serializable
+data class ModifyOrderItemsResponse(
+    val success: Boolean? = null,
+    val order_id: String? = null,
+    val item_subtotal_paise: Long? = null,
+    val discount_paise: Long? = null,
+    val delivery_fee_paise: Long? = null,
+    val tax_paise: Long? = null,
+    val grand_total_paise: Long? = null,
+    val coupon_code: String? = null,
+    val coupon_applied: Boolean = false,
+    val free_item_product_id: String? = null,
+    val warning: String? = null,
+    val payment_status: String? = null,
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
 data class QuoteCartResponse(
     val lines: List<QuoteLine>,
     val item_subtotal_paise: Long,
@@ -853,7 +1161,8 @@ data class QuoteCartResponse(
     val free_item_options: List<FreeItemOptionResponse> = emptyList(),
     val free_item_selected_id: String? = null,
     val free_item_selection_required: Boolean = false,
-    val free_item_error: String? = null
+    val free_item_error: String? = null,
+    val saved_paise: Long = 0
 )
 
 /** One claimable gift in a free-item coupon's pool. */
@@ -877,7 +1186,9 @@ data class QuoteLine(
     val line_total_paise: Long,
     val available: Boolean,
     val error: String? = null,
-    val is_free_item: Boolean = false
+    val is_free_item: Boolean = false,
+    /** 0 from a server without the savings migration. */
+    val mrp_savings_paise: Long = 0
 )
 
 @Serializable
@@ -957,9 +1268,11 @@ data class OrderResponse(
     val public_order_number: String,
     val status: String,
     val item_subtotal_paise: Long? = null,
+    val discount_paise: Long? = null,
     val delivery_fee_paise: Long? = null,
     val tax_paise: Long? = null,
     val grand_total_paise: Long,
+    val coupon_code: String? = null,
     val created_at: String,
     val accepted_at: String? = null,
     val delivered_at: String? = null,
@@ -975,6 +1288,9 @@ data class OrderItemResponse(
     val product_id: String? = null,
     val quantity_type_snapshot: String? = null,
     val unit_label_snapshot: String? = null,
+    val price_basis_qty_snapshot: Long? = null,
+    val unit_price_paise: Long? = null,
+    val is_free_item: Boolean = false,
     val removed_at: String? = null,
     val removed_reason: String? = null,
     val products: OrderItemProductResponse? = null
@@ -1231,7 +1547,8 @@ fun ProductResponse.toDomain(): Product = Product(
     active = active,
     available = available,
     variantGroupId = variant_group_id,
-    variantLabel = variant_label
+    variantLabel = variant_label,
+    barcode = barcode
 )
 @Serializable
 data class ManagerOrderResponse(
@@ -1302,6 +1619,7 @@ data class RemoveOrderItemRequest(
 data class RemoveOrderItemResponse(
     val success: Boolean? = null,
     val order_cancelled: Boolean? = null,
+    val coupon_removed: Boolean? = null,
     val item_subtotal_paise: Long? = null,
     val delivery_fee_paise: Long? = null,
     val tax_paise: Long? = null,
@@ -1340,6 +1658,66 @@ data class UpdateProductPriceRpcRequest(
 )
 
 @Serializable
+data class EnsureProductBarcodesRequest(
+    val p_product_ids: List<String>
+)
+
+@Serializable
+data class ProductBarcodeResponse(
+    val product_id: String,
+    val barcode: String
+)
+
+@Serializable
+data class LabelPrintItemRequest(
+    val product_id: String,
+    val copies: Int
+)
+
+@Serializable
+data class StartLabelPrintJobRequest(
+    val p_items: List<LabelPrintItemRequest>,
+    val p_printer_name: String? = null,
+    val p_printer_address: String? = null,
+    val p_protocol: String
+)
+
+@Serializable
+data class FinishLabelPrintJobRequest(
+    val p_job_id: String,
+    val p_status: String,
+    val p_printed_count: Int,
+    val p_error: String? = null
+)
+
+@Serializable
+data class LabelPrintJobResponse(
+    val id: String,
+    val status: String,
+    val protocol: String = "escpos",
+    val label_count: Int = 0,
+    val printed_count: Int = 0,
+    val printer_name: String? = null,
+    val error: String? = null,
+    val created_at: String = "",
+    val finished_at: String? = null,
+    val label_print_job_items: List<LabelPrintJobItemResponse> = emptyList()
+)
+
+@Serializable
+data class LabelPrintJobItemResponse(
+    val product_id: String? = null,
+    val product_name: String = "",
+    val variant_label: String? = null,
+    val barcode: String = "",
+    val unit_price_paise: Long = 0L,
+    val mrp_paise: Long? = null,
+    val copies: Int = 1,
+    val sort_order: Int = 0
+)
+
+
+@Serializable
 data class AdjustStockResponse(
     val success: Boolean? = null,
     val product_id: String? = null,
@@ -1361,3 +1739,6 @@ data class ManagerActionResponse(
     val error: String? = null,
     val message: String? = null
 )
+
+@Serializable
+data class OrderSavingsResponse(val id: String, val saved_paise: Long = 0)

@@ -36,7 +36,7 @@ sealed interface ManagerResult<out T> {
 }
 
 interface ManagerRepository {
-    suspend fun storeStatus(): ManagerResult<Boolean>
+    suspend fun storeStatus(): ManagerResult<StoreStatus>
 
     suspend fun setStoreOpen(open: Boolean): ManagerResult<Boolean>
 
@@ -45,7 +45,7 @@ interface ManagerRepository {
     suspend fun loadRiders(): ManagerResult<List<RiderOption>>
     suspend fun loadLowStock(): ManagerResult<List<LowStockProduct>>
     suspend fun loadAllProducts(): ManagerResult<List<com.balaji.provision.domain.model.Product>>
-    suspend fun removeOrderItem(orderId: String, itemId: String, reason: String): ManagerResult<Boolean>
+    suspend fun removeOrderItem(orderId: String, itemId: String, reason: String): ManagerResult<RemoveItemOutcome>
     suspend fun transitionOrder(orderId: String, toStatus: String, reason: String?): ManagerResult<Unit>
     suspend fun assignOrder(orderId: String, riderId: String): ManagerResult<Unit>
     suspend fun adjustStock(
@@ -60,6 +60,16 @@ interface ManagerRepository {
         mrpPaise: Long?
     ): ManagerResult<Unit>
 }
+
+/** Open or closed now, and the web hours the server opens and closes it by. */
+data class StoreStatus(
+    val open: Boolean,
+    val autoHours: Boolean = false,
+    val opensAt: String? = null,
+    val closesAt: String? = null
+)
+
+data class RemoveItemOutcome(val orderCancelled: Boolean, val couponRemoved: Boolean)
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -80,13 +90,21 @@ class ManagerRepositoryImpl @Inject constructor(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun storeStatus(): ManagerResult<Boolean> = call { token ->
+    override suspend fun storeStatus(): ManagerResult<StoreStatus> = call { token ->
         val response = api.staffStoreStatus(
             apiKey = BuildConfig.SUPABASE_ANON_KEY,
             auth = "Bearer $token"
         )
         if (response.isSuccessful) {
-            ManagerResult.Success(response.body()?.store_open ?: true)
+            val body = response.body()
+            ManagerResult.Success(
+                StoreStatus(
+                    open = body?.store_open ?: true,
+                    autoHours = body?.auto_open_close == true && body.hours_valid,
+                    opensAt = body?.opens_at,
+                    closesAt = body?.closes_at
+                )
+            )
         } else {
             ManagerResult.Failure(
                 response.errorBody()?.string() ?: "Could not read the store status"
@@ -145,7 +163,9 @@ class ManagerRepositoryImpl @Inject constructor(
                 itemSubtotalPaise = order.item_subtotal_paise,
                 deliveryFeePaise = order.delivery_fee_paise,
                 taxPaise = order.tax_paise,
-                couponCode = order.coupon_code
+                couponCode = order.coupon_code,
+                lat = order.address_snapshot?.lat,
+                lng = order.address_snapshot?.lng
             )
         })
     }
@@ -201,7 +221,7 @@ class ManagerRepositoryImpl @Inject constructor(
         orderId: String,
         itemId: String,
         reason: String
-    ): ManagerResult<Boolean> = call { token ->
+    ): ManagerResult<RemoveItemOutcome> = call { token ->
         val response = api.removeOrderItem(
             apiKey = BuildConfig.SUPABASE_ANON_KEY,
             auth = "Bearer $token",
@@ -218,7 +238,12 @@ class ManagerRepositoryImpl @Inject constructor(
             ?: return@call ManagerResult.Failure("Could not remove this item.")
         val message = body.errorMessage()
         if (message != null) return@call ManagerResult.Failure(message)
-        ManagerResult.Success(body.order_cancelled == true)
+        ManagerResult.Success(
+            RemoveItemOutcome(
+                orderCancelled = body.order_cancelled == true,
+                couponRemoved = body.coupon_removed == true
+            )
+        )
     }
 
     override suspend fun transitionOrder(

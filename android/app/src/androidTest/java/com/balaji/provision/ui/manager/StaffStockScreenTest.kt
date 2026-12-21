@@ -27,7 +27,7 @@ class StaffStockScreenTest {
                 StockTab(
                     state = ManagerUiState(products = listOf(product())),
                     onSearchChange = {}, onRetryProducts = {},
-                    onAdjust = { selected = it }
+                    onAdjust = { selected = it }, onOpenLabels = {}
                 )
             }
         }
@@ -48,7 +48,7 @@ class StaffStockScreenTest {
                 StockTab(
                     state = state.value,
                     onSearchChange = { state.value = state.value.copy(stockSearchQuery = it) },
-                    onRetryProducts = {}, onAdjust = {}
+                    onRetryProducts = {}, onAdjust = {}, onOpenLabels = {}
                 )
             }
         }
@@ -65,7 +65,7 @@ class StaffStockScreenTest {
             MaterialTheme {
                 StockTab(
                     state = ManagerUiState(products = listOf(product())),
-                    onSearchChange = {}, onRetryProducts = {}, onAdjust = {}
+                    onSearchChange = {}, onRetryProducts = {}, onAdjust = {}, onOpenLabels = {}
                 )
             }
         }

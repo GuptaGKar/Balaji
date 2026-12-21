@@ -19,6 +19,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -30,7 +31,7 @@ class ProductViewModel @Inject constructor(
     private val api: SupabaseApi,
     private val catalogRepository: CatalogRepository
 ) : ViewModel() {
-    
+
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
     val categories = _categories.asStateFlow()
     
@@ -55,6 +56,9 @@ class ProductViewModel @Inject constructor(
     val error = _error.asStateFlow()
 
     private var loadJob: Job? = null
+
+    /** Cancels the pending debounced filter when a new query arrives. */
+    private var searchJob: Job? = null
 
     init {
         // Show the last live catalogue immediately when returning to the tab,
@@ -176,7 +180,15 @@ class ProductViewModel @Inject constructor(
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
-        filterProducts()
+        // Debounce: filtering runs ~200 ms after the last keystroke instead of once per
+        // character. The list still updates within one typing beat, but a fast query over a
+        // full catalogue no longer recomputes on every key. The previous job is cancelled so
+        // only the latest query ever lands; tests advance virtual time past the delay.
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            filterProducts()
+        }
     }
 
     private fun filterProducts() {
@@ -213,6 +225,9 @@ class ProductViewModel @Inject constructor(
     }
 
     private companion object {
+        /** Keystroke-to-filter delay; long enough to skip intermediate queries, short enough to feel live. */
+        const val SEARCH_DEBOUNCE_MS = 200L
+
         /** Column list used before the category-images migration is applied. */
         const val LEGACY_CATEGORY_SELECT = "id,name,slug,sort_order,active"
 

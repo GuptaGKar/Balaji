@@ -87,6 +87,16 @@ object ProductSearch {
                 words.any { it.startsWith(term) } -> 80
                 term.length >= 2 && name.contains(term) -> NAME_MATCH_SCORE
                 compactTerm.length >= 3 && compactName.contains(compactTerm) -> 55
+                // Typo tolerance: "Colget" -> Colgate, "exel" -> Excel, "Aashirvad" ->
+                // Aashirvaad. One edit for short words, two from six characters up - "colget"
+                // is two edits from "colgate" (a dropped letter plus the shifted pair), and
+                // two edits on a word that long still cannot reach an unrelated word. Scored
+                // just under a real substring match, so a correct spelling always outranks a
+                // fuzzy one.
+                term.length >= 4 && words.any { word ->
+                    word.length >= 3 && boundedEditDistance(word, term, fuzzyBudget(term)) <=
+                        fuzzyBudget(term)
+                } -> 50
                 term.length >= 2 &&
                     (product.packLabel.lowercase().contains(term) ||
                         (compactTerm.length >= 2 &&
@@ -111,10 +121,80 @@ object ProductSearch {
         return best
     }
 
+    /**
+     * How many edits a typed word may be away from a catalogue word and still count as the
+     * same word: one for 4-5 characters, two from six up. See the fuzzy branch in
+     * [tokenScore] for why six is the step.
+     */
+    private fun fuzzyBudget(term: String): Int = if (term.length >= 6) 2 else 1
+
+    /**
+     * Levenshtein distance with an early exit: returns as soon as the running row minimum
+     * exceeds [maxDistance], so a word that is nothing alike costs O(1) rather than the full
+     * matrix. Used only for typo tolerance on short customer queries over an in-memory
+     * catalogue - no network, no index, and never on a money or stock decision.
+     */
+    private fun boundedEditDistance(a: String, b: String, maxDistance: Int): Int {
+        if (a == b) return 0
+        if (kotlin.math.abs(a.length - b.length) > maxDistance) return maxDistance + 1
+        var prev = IntArray(b.length + 1) { it }
+        var curr = IntArray(b.length + 1)
+        for (i in a.indices) {
+            curr[0] = i + 1
+            var rowMin = curr[0]
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                // delete a[i] (prev[j+1] + 1), insert b[j] (curr[j] + 1), or match/substitute
+                // (prev[j] + cost) - the standard three-way recurrence.
+                curr[j + 1] = minOf(prev[j + 1] + 1, curr[j] + 1, prev[j] + cost)
+                if (curr[j + 1] < rowMin) rowMin = curr[j + 1]
+            }
+            if (rowMin > maxDistance) return maxDistance + 1
+            val swap = prev
+            prev = curr
+            curr = swap
+        }
+        return prev[b.length]
+    }
+
     private fun termsFor(token: String): Set<String> = buildSet {
         add(token)
         SEARCH_ALIASES[token]?.let { addAll(it) }
+        addAll(unitEquivalents(token))
     }
+
+    /**
+     * Unit spellings of the same amount, so "1 kg", "1kg" and "1000 g" all find the same
+     * pack. Only exact number+unit tokens are converted ("1kg" -> "1000g", "500ml" ->
+     * "0.5l"); a bare number or word is returned unchanged, and the equivalents are matched
+     * by the same scoring path as any other term, so a real name match still outranks a
+     * unit-only match. Search-only: this never converts a price, a quantity or any server
+     * value.
+     */
+    private fun unitEquivalents(token: String): Set<String> {
+        val match = UNIT_TOKEN.matchEntire(token) ?: return emptySet()
+        val amount = match.groupValues[1].toDoubleOrNull() ?: return emptySet()
+        val unit = match.groupValues[2]
+        val (baseUnit, perBase) = when (unit) {
+            "kg" -> "g" to 1000.0
+            "g" -> "kg" to 0.001
+            "ml" -> "l" to 0.001
+            "l" -> "ml" to 1000.0
+            else -> return emptySet()
+        }
+        val converted = amount * perBase
+        // Trim floating noise and drop the trailing ".0": 1000 g must read as "1 kg", never
+        // as "1.0 kg" - a decimal point the catalogue's pack labels do not contain.
+        val rounded = Math.round(converted * 1000.0) / 1000.0
+        val rendered = if (rounded % 1.0 == 0.0) {
+            rounded.toLong().toString()
+        } else {
+            rounded.toString()
+        }
+        return setOf(rendered + baseUnit, rendered + " " + baseUnit)
+    }
+
+    private val UNIT_TOKEN = Regex("^(\\d+(?:\\.\\d+)?)(kg|g|ml|l)$")
 
     private fun categoryMatches(category: Category, terms: Set<String>): Boolean {
         val name = category.name.lowercase()

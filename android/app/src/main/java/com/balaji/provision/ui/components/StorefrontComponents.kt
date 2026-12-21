@@ -7,8 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,14 +29,24 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.ripple.rememberRipple
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalCafe
@@ -67,6 +81,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -75,7 +90,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,13 +97,12 @@ import androidx.compose.ui.unit.sp
 import com.balaji.provision.domain.model.CartItem
 import com.balaji.provision.domain.model.Category
 import com.balaji.provision.domain.model.Product
-import com.balaji.provision.domain.model.ProductVariantGroup
-import com.balaji.provision.domain.model.QuantityType
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
 import coil.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.delay
 
 /**
  * Storefront building blocks modelled on the Balaji reference design:
@@ -129,10 +142,10 @@ fun StoreSearchBar(
                 }
             )
             .liquidGlass(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                 fill = MaterialTheme.colorScheme.surface
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusControl),
         color = Color.Transparent
     ) {
         Row(
@@ -277,7 +290,7 @@ fun AddPill(
  *   ellipsises. The picker opens either way, which is the part the customer is relying on.
  */
 @Composable
-private fun ProductPurchaseControl(
+internal fun ProductPurchaseControl(
     product: Product,
     cartItem: CartItem?,
     weighted: Boolean,
@@ -406,26 +419,37 @@ fun OutlinedQuantityStepper(
 }
 
 /**
- * Two-column listing card matching the reference product grid.
+ * The price size on a narrow browse card.
  *
- * The listing grid draws **one card per pack**: a grouped product's 180 g and 650 g are
- * separate SKUs with their own price, stock and ADD control, so each is listed rather than
- * collapsed behind one card and a summary line. The card therefore takes a [Product] and not a
- * [ProductVariantGroup]; the home rails still show one card per group with `packSummary` and
- * use [HorizontalProductCard].
+ * The card puts the price and the ADD pill on one 128 dp line, and a seven-glyph price
+ * ("â‚¹249.99") already takes about 74 dp of it at 17 sp. Past that the two collide, so the price
+ * steps down a size rather than being ellipsised - hiding a digit of the amount the customer is
+ * asked to pay is not an option. Amounts at or below seven glyphs keep the standard [BalajiText.Price].
+ */
+internal fun priceStyleFor(priceLabel: String): TextStyle = when {
+    // Device pass: "₹120.00" (7 glyphs) at 17sp still lost its final digit beside the ADD
+    // pill on a 148 dp rail card. The price column has ~66-70 dp there, so step the size down
+    // one notch earlier and keep the whole amount visible rather than ellipsising a digit.
+    priceLabel.length >= 9 -> BalajiText.Price.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    priceLabel.length == 8 -> BalajiText.Price.copy(fontSize = 13.sp, lineHeight = 17.sp)
+    priceLabel.length == 7 -> BalajiText.Price.copy(fontSize = 14.sp, lineHeight = 18.sp)
+    priceLabel.length == 6 -> BalajiText.Price.copy(fontSize = 15.sp, lineHeight = 19.sp)
+    else -> BalajiText.Price
+}
+
+/**
+ * Placeholder that mirrors [ProductGridCard] block for block: same card shape and fill, same
+ * 124 dp image well, same two-line name block, pack line, price column and a pill-sized
+ * control slot. The catalogue grid renders these in the identical grid container (same columns,
+ * spacing and content padding) while nothing has loaded, so when the real cards arrive the
+ * rows land in the same cells and the list does not jump.
+ *
+ * The blocks are deliberately static - no shimmer loop. A shimmer that keeps running through a
+ * failed request reads as "still loading" forever; these simply hand over to the error state
+ * or the real cards, whichever comes next.
  */
 @Composable
-fun ProductGridCard(
-    product: Product,
-    cartItem: CartItem?,
-    onOpenDetails: () -> Unit,
-    onAdd: () -> Unit,
-    onIncrease: () -> Unit,
-    onDecrease: () -> Unit,
-    modifier: Modifier = Modifier,
-    onWeight: (() -> Unit)? = null
-) {
-    val weighted = product.quantityType == QuantityType.WEIGHTED
+fun ProductGridCardSkeleton(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -442,345 +466,119 @@ fun ProductGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(124.dp)
-                    .clickable(onClick = onOpenDetails),
-                contentAlignment = Alignment.Center
-            ) {
-                ProductThumb(
-                    name = product.name,
-                    imageUrl = product.imagePath,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (product.hasVisibleDiscount) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(2.dp),
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color(0xFF16A34A)
-                    ) {
-                        Text(
-                            text = "${product.discountPercent}% OFF",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                Icon(
-                    Icons.Default.FavoriteBorder,
-                    contentDescription = tr("Favorite ${product.name}"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.60f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(2.dp)
-                        .size(18.dp)
-                )
-            }
-
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
             Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = product.name,
-                style = BalajiText.ProductName,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Box(
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable(onClick = onOpenDetails)
+                    .fillMaxWidth(0.85f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             )
-            Text(
-                text = product.packLabel,
-                style = BalajiText.Metadata,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             )
-
             Spacer(modifier = Modifier.height(6.dp))
-
-            // A stepper cannot share the price line. This card's content is 128-174 dp wide and
-            // the stepper needs about 124 dp of it, so the weighted price column measured zero
-            // the moment the line entered the basket and the amount the customer is agreeing to
-            // pay disappeared behind the control. Pills still share the row - the ADD pill and
-            // the weighted item's "Edit" pill both fit - because that is the state the mockup
-            // shows. This is the "row of its own" [ProductPurchaseControl] documents.
-            val stepperOnOwnRow = !weighted && cartItem != null
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // The struck MRP sits under the selling price rather than beside it. Three
-                // things on one 150 dp line - price, MRP and the ADD pill - squeezed the pill to
-                // a few dp wide and the customer was left with an unreadable control. The
-                // percentage is already on the badge over the photo, so the MRP can have a line
-                // of its own and the price keeps the full size. The price itself steps down a
-                // size once the label is long, because the ADD pill must never sit on top of
-                // the amount the customer is agreeing to pay.
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 4.dp)
-                ) {
-                    val priceLabel = formatPaise(product.pricePaise)
-                    Text(
-                        text = priceLabel,
-                        style = priceStyleFor(priceLabel),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                    if (product.hasDiscount) {
-                        Text(
-                            text = formatPaise(product.mrpPaise!!),
-                            style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-                if (!stepperOnOwnRow) {
-                    ProductPurchaseControl(
-                        product = product,
-                        cartItem = cartItem,
-                        weighted = weighted,
-                        onAdd = onAdd,
-                        onIncrease = onIncrease,
-                        onDecrease = onDecrease,
-                        onWeight = onWeight,
-                        narrow = true
-                    )
-                }
-            }
-
-            if (stepperOnOwnRow) {
-                // End-aligned so the price keeps the left column it already owns; the row itself
-                // is full width so the stepper is never squeezed by SpaceBetween.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    ProductPurchaseControl(
-                        product = product,
-                        cartItem = cartItem,
-                        weighted = weighted,
-                        onAdd = onAdd,
-                        onIncrease = onIncrease,
-                        onDecrease = onDecrease,
-                        onWeight = onWeight,
-                        narrow = true
-                    )
-                }
-            }
-
-            if (!product.isInStock) {
-                Text(
-                    text = "Out of stock",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            } else if (product.isLowStock) {
-                Text(
-                    text = "Only a few left",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.appColors.warning
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.40f)
+                    .height(17.dp)
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .width(64.dp)
+                    .height(BalajiDesign.ControlHeight)
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusPill))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
         }
     }
 }
 
 /**
- * The price size on a narrow browse card.
- *
- * The card puts the price and the ADD pill on one 128 dp line, and a seven-glyph price
- * ("â‚¹249.99") already takes about 74 dp of it at 17 sp. Past that the two collide, so the price
- * steps down a size rather than being ellipsised - hiding a digit of the amount the customer is
- * asked to pay is not an option. Amounts at or below seven glyphs keep the standard [BalajiText.Price].
+ * A rail of 148 dp placeholder cards (the horizontal product card's width) so Home's shelves
+ * keep their place while the catalogue is first loading.
  */
-private fun priceStyleFor(priceLabel: String): TextStyle = when {
-    priceLabel.length > 9 -> BalajiText.Price.copy(fontSize = 13.sp, lineHeight = 17.sp)
-    priceLabel.length > 7 -> BalajiText.Price.copy(fontSize = 15.sp, lineHeight = 19.sp)
-    else -> BalajiText.Price
-}
-
-/** Compact horizontal card used in the Home carousels. */
 @Composable
-fun HorizontalProductCard(
-    group: ProductVariantGroup,
-    product: Product,
-    cartItem: CartItem?,
-    onOpenDetails: () -> Unit,
-    onAdd: () -> Unit,
-    onIncrease: () -> Unit,
-    onDecrease: () -> Unit,
-    modifier: Modifier = Modifier,
-    onWeight: (() -> Unit)? = null,
-    wholeRupees: Boolean = false
-) {
-    // The price on a browse card is display-only. `wholeRupees` is set by the manager-composed
-    // rails, which the brief asked to read "â‚¹60" rather than "â‚¹60.00"; every other surface keeps
-    // `formatPaise`, and neither can change what the server charges - the cart, checkout and bill
-    // always show the exact paise amount.
-    val priceLabel = if (wholeRupees) formatRupeesWhole(product.pricePaise) else formatPaise(product.pricePaise)
-    val weighted = product.quantityType == QuantityType.WEIGHTED
-    Card(
-        modifier = modifier
-            .width(148.dp)
-            .liquidGlass(
-                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
-                fill = MaterialTheme.colorScheme.surface
-            ),
-        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+fun ProductRailSkeleton(modifier: Modifier = Modifier) {
+    LazyRow(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp)
-                    .clickable(onClick = onOpenDetails),
-                contentAlignment = Alignment.Center
+        items(3) {
+            Card(
+                modifier = Modifier.width(148.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                ProductThumb(
-                    name = product.name,
-                    imageUrl = product.imagePath,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (product.hasVisibleDiscount) {
-                    Surface(
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(2.dp),
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color(0xFF16A34A)
+                            .fillMaxWidth()
+                            .height(100.dp)
+                            .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.5f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "${product.discountPercent}% OFF",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        Box(
+                            modifier = Modifier
+                                .width(56.dp)
+                                .height(17.dp)
+                                .clip(RoundedCornerShape(BalajiDesign.RadiusSmall))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(BalajiDesign.ControlHeight)
+                                .clip(RoundedCornerShape(BalajiDesign.RadiusPill))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                         )
                     }
                 }
-                Icon(
-                    Icons.Default.FavoriteBorder,
-                    contentDescription = tr("Favorite ${product.name}"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.60f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(2.dp)
-                        .size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = product.name,
-                style = BalajiText.ProductName,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clickable(onClick = onOpenDetails)
-            )
-            Text(
-                text = product.packLabel,
-                style = BalajiText.Metadata,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-            if (group.hasMultipleVariants) {
-                Text(
-                    text = group.packSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            // The price and the control share one line; the struck MRP does not. A 148 dp rail
-            // card has 128 dp of content, and price + MRP + pill is more than that, so the MRP
-            // used to push the control off the card and the pill came out as a sliver. The MRP
-            // now sits on its own line under the price, which leaves the price and the pill
-            // their full widths: the price is never ellipsised (it would hide digits the
-            // customer is agreeing to pay) and the pill keeps its whole label.
-            //
-            // The stepper is the one control that cannot share that 128 dp line: at about
-            // 124 dp it left the weighted price column zero width, so the amount vanished the
-            // moment the line entered the basket. It takes a row of its own instead; pills
-            // (ADD, "Edit") still share the price line. See [ProductPurchaseControl].
-            val stepperOnOwnRow = !weighted && cartItem != null
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = priceLabel,
-                        style = priceStyleFor(priceLabel),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                    if (product.hasDiscount) {
-                        // One discount statement per card: the badge on the photo says the
-                        // percent, this says what it was before. Both would be noise.
-                        Text(
-                            text = if (wholeRupees) formatRupeesWhole(product.mrpPaise)
-                            else formatPaise(product.mrpPaise!!),
-                            style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-                if (!stepperOnOwnRow) {
-                    ProductPurchaseControl(
-                        product = product,
-                        cartItem = cartItem,
-                        weighted = weighted,
-                        onAdd = onAdd,
-                        onIncrease = onIncrease,
-                        onDecrease = onDecrease,
-                        onWeight = onWeight,
-                        narrow = true
-                    )
-                }
-            }
-
-            if (stepperOnOwnRow) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    ProductPurchaseControl(
-                        product = product,
-                        cartItem = cartItem,
-                        weighted = weighted,
-                        onAdd = onAdd,
-                        onIncrease = onIncrease,
-                        onDecrease = onDecrease,
-                        onWeight = onWeight,
-                        narrow = true
-                    )
-                }
-            }
-
-            if (!product.isInStock) {
-                Text(
-                    text = "Out of stock",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
             }
         }
     }
@@ -804,7 +602,7 @@ fun CategoryShortcut(
 ) {
     Surface(
         modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         // Theme surface: paper white in light, the dark card colour in dark. The white card with
         // the dark theme's near-white label was unreadable on device; the hairline is only
         // visible in dark because outlineVariant is near-white in the light scheme.
@@ -826,15 +624,26 @@ fun CategoryShortcut(
                 containerColor = containerColor,
                 contentColor = contentColor
             )
-            Text(
-                text = category.name,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            // Reserve the two-line label height for every tile. Without it one-line names
+            // ("Oils & Ghee", "More") made short cards beside tall two-line cards, so the
+            // Home category grid had ragged bottom edges on device.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = category.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -868,6 +677,7 @@ fun CategoryTile(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -1123,5 +933,195 @@ fun InlineLoader(modifier: Modifier = Modifier) {
             modifier = Modifier.size(28.dp),
             strokeWidth = 2.5.dp
         )
+    }
+}
+
+/**
+ * Animated expanding search bar for the Home screen.
+ *
+ * Starts as a compact icon-only pill (48 dp wide) and expands into a full search field when
+ * tapped: the pill grows, the text field and close control fade in, and the keyboard opens with
+ * the cursor active. Collapsing (close control or the caller's back handling) reverses the
+ * animation and clears the query.
+ *
+ * Expansion can be driven internally (default) or controlled by the caller through [expanded] /
+ * [onExpandedChange], which lets the hosting screen collapse the bar on the Android back button
+ * before anything else.
+ *
+ * The width animation runs between a measured maximum (from the parent constraints) and the
+ * collapsed 48 dp, so the pill grows from its left edge and never jumps.
+ */
+@Composable
+fun AnimatedSearchBar(
+    modifier: Modifier = Modifier,
+    placeholder: String = "Search for milk, atta, snacks…",
+    onSearchNavigate: () -> Unit,
+    onQueryChange: ((String) -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null
+) {
+    var internalExpanded by remember { mutableStateOf(false) }
+    val isExpanded = expanded ?: internalExpanded
+    fun setExpanded(value: Boolean) {
+        if (expanded == null) internalExpanded = value
+        onExpandedChange?.invoke(value)
+    }
+    var query by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 48 dp is the collapsed icon pill; the expanded pill takes the measured maximum.
+        val collapsedWidth = BalajiDesign.MinTouchTarget
+        val maxWidth = maxWidth
+        val targetWidth = if (isExpanded) maxWidth else collapsedWidth
+
+        val animatedWidth by animateDpAsState(
+            targetValue = targetWidth,
+            animationSpec = tween(
+                durationMillis = BalajiDesign.Motion.Expand,
+                easing = { t -> 1f - (1f - t) * (1f - t) }
+            ),
+            label = "searchWidth"
+        )
+        // Content (field + close) fades in slightly after the pill starts growing.
+        val contentAlpha by animateFloatAsState(
+            targetValue = if (isExpanded) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = BalajiDesign.Motion.NumberSlide,
+                delayMillis = if (isExpanded) BalajiDesign.Motion.NumberSlide else 0
+            ),
+            label = "searchContentAlpha"
+        )
+
+        // Request focus once the field exists, so the keyboard and cursor open with it.
+        LaunchedEffect(isExpanded) {
+            if (isExpanded) {
+                delay(BalajiDesign.Motion.NumberSlide.toLong())
+                runCatching { focusRequester.requestFocus() }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .width(animatedWidth)
+                .height(BalajiDesign.MinTouchTarget)
+                .then(
+                    if (!isExpanded) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = rememberRipple(bounded = true),
+                            onClick = { setExpanded(true) }
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .liquidGlass(
+                    shape = RoundedCornerShape(BalajiDesign.RadiusPill),
+                    fill = MaterialTheme.colorScheme.surface
+                ),
+            shape = RoundedCornerShape(BalajiDesign.RadiusPill),
+            color = Color.Transparent
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BalajiDesign.MinTouchTarget)
+                    .padding(horizontal = if (isExpanded) 0.dp else 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                if (isExpanded) {
+                    // The leading glyph becomes the collapse control. Previously the bar
+                    // also had a trailing X, so typing showed two identical X icons side by
+                    // side (clear + close). One back arrow collapses; one X clears the text.
+                    IconButton(
+                        onClick = {
+                            setExpanded(false)
+                            query = ""
+                            onQueryChange?.invoke("")
+                            onClose?.invoke()
+                        },
+                        modifier = Modifier
+                            .size(BalajiDesign.MinTouchTarget)
+                            .alpha(contentAlpha)
+                    ) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = tr("Close search"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = tr("Search"),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // The field only exists while expanded; the placeholder shows until text arrives.
+                if (isExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(BalajiDesign.MinTouchTarget)
+                            .alpha(contentAlpha),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { value ->
+                                query = value
+                                onQueryChange?.invoke(value)
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                                fontFamily = MaterialTheme.typography.bodyMedium.fontFamily
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { onSearchNavigate() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = if (query.isNotEmpty()) 48.dp else 12.dp)
+                                .focusRequester(focusRequester)
+                        )
+                        if (query.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (query.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    query = ""
+                                    onQueryChange?.invoke("")
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(BalajiDesign.MinTouchTarget)
+                            ) {
+                                Icon(
+                                    Icons.Default.Clear,
+                                    contentDescription = tr("Clear search"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

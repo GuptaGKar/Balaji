@@ -32,21 +32,29 @@ import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.balaji.provision.domain.model.SavedAddress
 import com.balaji.provision.ui.components.StatusPill
+import com.balaji.provision.ui.components.SuccessCheckMark
 import com.balaji.provision.ui.components.SummaryRow
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
+import kotlinx.coroutines.delay
 
 /**
  * The three checkout sections, moved off the separate checkout screen and into the basket.
@@ -66,10 +74,10 @@ private fun CheckoutSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.colorScheme.surface
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         // Elevation 0: under a transparent glass fill the shadow renders as a grey halo
         // around every card on device, which is what made checkout look dirty.
@@ -181,7 +189,7 @@ fun DeliveryInstructionsCard(
             placeholder = { Text("e.g., Leave at door, call on arrival…") },
             modifier = Modifier.fillMaxWidth(),
             maxLines = 2,
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(BalajiDesign.RadiusCard)
         )
     }
 }
@@ -233,12 +241,12 @@ fun PaymentMethodCard() {
         }
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
             color = Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlass(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 )
         ) {
@@ -285,7 +293,7 @@ private fun CheckoutAddressOption(
                 onClick = onSelect
             )
             .liquidGlass(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 // Selection is carried by the fill and the radio, not by a border, so the
                 // glass rim is decoration here and the tint stays the state signal.
                 fill = if (selected) {
@@ -294,7 +302,7 @@ private fun CheckoutAddressOption(
                     MaterialTheme.colorScheme.surface
                 }
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         colors = CardDefaults.cardColors(
             containerColor = Color.Transparent
         ),
@@ -361,6 +369,10 @@ private fun CheckoutAddressOption(
 /**
  * Confirmation after the store accepts the order. Not dismissible: the basket is already empty
  * by then, so the only meaningful next step is the order itself.
+ *
+ * The checkmark draws itself (ring, then tick) only now, because this dialog is rendered solely
+ * after [com.balaji.provision.data.repository.PlaceOrderResult.Success] confirmed the order with
+ * the backend - never on tap, never on a speculative state.
  */
 @Composable
 fun OrderPlacedDialog(
@@ -372,10 +384,10 @@ fun OrderPlacedDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlass(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusHero),
                     fill = MaterialTheme.colorScheme.surface
                 ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(BalajiDesign.RadiusHero),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Column(
@@ -384,21 +396,31 @@ fun OrderPlacedDialog(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.appColors.successContainer),
+                    modifier = Modifier.size(72.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.appColors.success,
-                        modifier = Modifier.size(40.dp)
+                    SuccessCheckMark(
+                        size = 72.dp,
+                        ringColor = MaterialTheme.appColors.success,
+                        checkColor = MaterialTheme.appColors.success,
+                        containerColor = MaterialTheme.appColors.successContainer,
+                        play = true
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // The confirmation copy fades in once the check has had a moment to draw,
+                // so the sequence reads as: mark first, meaning second.
+                var copyVisible by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(BalajiDesign.Motion.Success.toLong())
+                    copyVisible = true
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (copyVisible) 1f else 0f
+                    }
+                ) {
                     Text(
                         "Order placed!",
                         style = MaterialTheme.typography.headlineSmall,
@@ -413,12 +435,12 @@ fun OrderPlacedDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     color = Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                             fill = MaterialTheme.colorScheme.surfaceVariant
                         )
                 ) {

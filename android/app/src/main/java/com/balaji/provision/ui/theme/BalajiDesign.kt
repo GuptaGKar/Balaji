@@ -89,6 +89,17 @@ object BalajiDesign {
             1.00f to BrandOrange.copy(alpha = 0.35f)
         )
 
+        /**
+         * Softer rim for the dark theme. The light rim's 0.90 white stop turned every dark
+         * card into a bright outlined box on device; on a dark page the edge should catch a
+         * little light, not draw a white frame. Same geometry, lower alphas.
+         */
+        val DarkRimStops = listOf(
+            0.00f to Color.White.copy(alpha = 0.22f),
+            0.45f to Color(0xFFB9B3AD).copy(alpha = 0.16f),
+            1.00f to BrandOrange.copy(alpha = 0.26f)
+        )
+
         /** Alpha of the specular band along the top edge, fading to transparent over [SpecularHeight]. */
         const val SpecularAlpha = 0.55f
 
@@ -128,12 +139,26 @@ object BalajiDesign {
     /** Elevation of a glass card. Kept low: tall shadows on every list row read as mush. */
     val CardElevation = 3.dp
 
+    /** Badges and other small marks. */
+    val RadiusSmall = 6.dp
+    /** Thumbnails, fields, banners and rows nested inside a card. */
+    val RadiusControl = 12.dp
+    /** Every card and tile. */
     val RadiusCard = 16.dp
     val RadiusHero = 20.dp
     val RadiusPill = 999.dp
 
     /** Page gutter. Every screen in the customer app uses this one value. */
     val ScreenPadding = 16.dp
+
+    /** Padding inside a full-width card, and inside a narrow product card. */
+    val CardPadding = 16.dp
+    val CardPaddingCompact = 10.dp
+
+    /** Product photo height, so every card in a grid or a rail crops the same way. */
+    val GridImageHeight = 124.dp
+    val RailImageHeight = 104.dp
+    val RailCardWidth = 148.dp
 
     /** Rhythm between sections. */
     val SectionGap = 22.dp
@@ -160,6 +185,9 @@ object BalajiDesign {
 
         /** The stepper collapsing back to ADD at zero. */
         const val Collapse = 220
+
+        /** A confirmed result drawing its ring and checkmark (see SuccessCheckMark). */
+        const val Success = 500
 
         /** The selected capsule travelling between navigation destinations. */
         const val NavSlide = 260

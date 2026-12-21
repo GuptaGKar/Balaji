@@ -1,5 +1,7 @@
 package com.balaji.provision.ui.manager
 
+import com.balaji.provision.data.repository.RemoveItemOutcome
+import com.balaji.provision.data.repository.StoreStatus
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.balaji.provision.data.repository.ManagerRepository
@@ -38,6 +40,8 @@ data class ManagerUiState(
     val stockSearchQuery: String = "",
     val priceSearchQuery: String = "",
     val storeOpen: Boolean = true,
+    /** Set when the server opens and closes the store at the web hours. */
+    val storeHoursLabel: String? = null,
     val isStoreToggleInProgress: Boolean = false,
     val updatingPriceProductId: String? = null,
     val message: String? = null,
@@ -106,15 +110,27 @@ class ManagerViewModel @Inject constructor(
         refresh()
     }
 
+    /** Re-read open/closed; the screen calls this once a minute while it is showing. */
+    fun refreshStoreStatus() {
+        viewModelScope.launch { loadStoreStatus() }
+    }
+
+    private suspend fun loadStoreStatus() {
+        when (val status = repository.storeStatus()) {
+            is ManagerResult.Success -> _state.update {
+                it.copy(
+                    storeOpen = status.value.open,
+                    storeHoursLabel = storeHoursLabel(status.value)
+                )
+            }
+            is ManagerResult.Failure -> Unit
+        }
+    }
+
     fun refresh() {
         loadProducts()
         // Keep the header switch honest even when another device changed the status.
-        viewModelScope.launch {
-            when (val status = repository.storeStatus()) {
-                is ManagerResult.Success -> _state.update { it.copy(storeOpen = status.value) }
-                is ManagerResult.Failure -> Unit
-            }
-        }
+        viewModelScope.launch { loadStoreStatus() }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val hasData = _state.value.orders.isNotEmpty() || _state.value.lowStock.isNotEmpty()
@@ -277,11 +293,7 @@ class ManagerViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             isActionInProgress = false,
-                            message = if (result.value) {
-                                "Item removed. No items remain, so the order was cancelled."
-                            } else {
-                                "${item.name} removed and the order total was recalculated."
-                            }
+                            message = removedItemMessage(item.name, result.value)
                         )
                     }
                     refresh()
@@ -438,4 +450,22 @@ class ManagerViewModel @Inject constructor(
         "cancelled" -> "Order cancelled and stock restored."
         else -> "Order updated."
     }
+}
+
+/** What staff are told after removing a line. The server decides both outcomes. */
+internal fun removedItemMessage(itemName: String, outcome: RemoveItemOutcome): String = when {
+    outcome.orderCancelled -> "Item removed. No items remain, so the order was cancelled."
+    outcome.couponRemoved ->
+        "$itemName removed. The order no longer qualifies for its coupon, so the coupon was " +
+            "taken off and returned to the customer. Tell them the new total."
+    else -> "$itemName removed and the order total was recalculated."
+}
+
+/** "Opens 08:00 AM · closes 08:00 PM automatically", or null when hours are not automatic. */
+internal fun storeHoursLabel(status: StoreStatus): String? {
+    if (!status.autoHours) return null
+    val opens = status.opensAt?.trim().orEmpty()
+    val closes = status.closesAt?.trim().orEmpty()
+    if (opens.isEmpty() || closes.isEmpty()) return null
+    return "Opens $opens · closes $closes automatically"
 }

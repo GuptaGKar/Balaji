@@ -16,7 +16,9 @@ data class ManagerOrder(
     val itemSubtotalPaise: Long,
     val deliveryFeePaise: Long,
     val taxPaise: Long,
-    val couponCode: String? = null
+    val couponCode: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null
 ) {
     val statusLabel: String
         get() = status.replace('_', ' ').replaceFirstChar { it.uppercase() }

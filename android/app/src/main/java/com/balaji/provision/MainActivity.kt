@@ -8,9 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +40,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -60,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -69,6 +76,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.balaji.provision.ui.components.NavPill
 import com.balaji.provision.ui.components.NAV_PILL_BOTTOM_MARGIN_DP
+import com.balaji.provision.ui.components.rememberReduceMotion
 import com.balaji.provision.ui.account.AccountViewModel
 import com.balaji.provision.ui.auth.AuthViewModel
 import com.balaji.provision.ui.auth.LoginScreen
@@ -86,6 +94,7 @@ import com.balaji.provision.ui.i18n.LanguageViewModel
 import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.navigation.shouldConfirmExitBeforeClosing
 import com.balaji.provision.ui.onboarding.CustomerDetailsScreen
+import com.balaji.provision.ui.orders.ModifyOrderScreen
 import com.balaji.provision.ui.orders.OrderTrackingScreen
 import com.balaji.provision.ui.orders.OrdersScreen
 import com.balaji.provision.ui.swipe.SwipeShopScreen
@@ -97,7 +106,10 @@ import com.balaji.provision.ui.splash.SplashScreen
 import com.balaji.provision.ui.staff.StaffApp
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiTheme
+import com.balaji.provision.ui.theme.ThemeTransitionHost
 import com.balaji.provision.ui.theme.ThemeViewModel
+import com.balaji.provision.ui.theme.effectiveDarkTheme
+import com.balaji.provision.ui.theme.rememberThemeTransitionController
 import com.balaji.provision.ui.update.UpdateSurface
 import com.balaji.provision.ui.coachmarks.CoachMarksOverlay
 import com.balaji.provision.ui.coachmarks.CoachMarkRegistry
@@ -126,7 +138,10 @@ class MainActivity : ComponentActivity() {
                 }
             } else {
                 val themeViewModel: ThemeViewModel = hiltViewModel()
-                val darkTheme by themeViewModel.darkTheme.collectAsState()
+                val storedDarkTheme by themeViewModel.storedDarkTheme.collectAsState()
+                // Follow the system until the customer chooses on Profile; from then on the
+                // stored value wins (and only the switch changes it).
+                val darkTheme = effectiveDarkTheme(storedDarkTheme, isSystemInDarkTheme())
                 val languageViewModel: LanguageViewModel = hiltViewModel()
                 val language by languageViewModel.language.collectAsState()
                 val strings = remember(language) { AppStrings(language) }
@@ -153,11 +168,14 @@ fun MainAppScreen(
     onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
     // Overlay splash over the live app; startup work continues underneath so
-    // this never adds an artificial delay to first interaction.
+    // this never adds an artificial delay to first interaction. The duration is
+    // the splash's own entrance sequence (~900 ms), not a gate on the app: with
+    // reduced motion enabled the overlay drops to a brief fade instead.
     var splashVisible by rememberSaveable { mutableStateOf(true) }
+    val reduceMotion = rememberReduceMotion()
 
-    LaunchedEffect(Unit) {
-        delay(1100)
+    LaunchedEffect(reduceMotion) {
+        delay(if (reduceMotion) 300L else 900L)
         splashVisible = false
     }
 
@@ -218,7 +236,11 @@ fun MainAppScreen(
 
         AnimatedVisibility(
             visible = splashVisible,
-            exit = fadeOut(animationSpec = tween(durationMillis = 320))
+            exit = fadeOut(
+                animationSpec = tween(
+                    durationMillis = if (reduceMotion) 0 else 320
+                )
+            )
         ) {
             SplashScreen()
         }
@@ -327,31 +349,48 @@ private fun CustomerApp(
             )
 
         else -> Box(modifier = Modifier.fillMaxSize()) {
-            CustomerShell(
-                accountViewModel = accountViewModel,
-                coachMarksViewModel = coachMarksViewModel,
-                isDarkTheme = isDarkTheme,
-                onToggleTheme = onToggleTheme,
-                language = language,
-                onLanguageChange = onLanguageChange,
-                onBrandStatusBarChange = onBrandStatusBarChange
-            )
+            ThemeTransitionHost {
+                CustomerShell(
+                    accountViewModel = accountViewModel,
+                    coachMarksViewModel = coachMarksViewModel,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    language = language,
+                    onLanguageChange = onLanguageChange,
+                    onBrandStatusBarChange = onBrandStatusBarChange
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun CustomerLoadingScreen() {
-    Box(
+    // A Surface is required for the text colour to follow the theme: without one the
+    // default LocalContentColor stayed black, so this gate rendered black-on-dark after
+    // a dark-theme launch (device screenshot 2026-12-18).
+    Surface(
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        color = MaterialTheme.colorScheme.background
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(modifier = Modifier.size(36.dp))
-            Text("Loading your account…", style = MaterialTheme.typography.bodyMedium)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(36.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "Loading your account…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -375,6 +414,7 @@ private fun CustomerAccountErrorScreen(
             Text(
                 "Could not load your account",
                 style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
             Text(
@@ -450,13 +490,15 @@ private fun CustomerShell(
         onBrandStatusBarChange(currentRoute == "home")
     }
     // The pill is drawn over the page rather than reserving a strip, so it only appears on the
-    // screens that were built to clear it: the five tabs (including Swipe to Shop, which is a tab
-    // now rather than a card on Home) and the product listing they lead to.
+    // screens that were built to clear it: the four tab destinations and the product listing
+    // they lead to.
     // Full-screen flows (product details, account, order tracking, requests, favourites, legal)
     // show no pill, which also means nothing there can end up hidden behind one. The old strip
     // reserved space on every route; an overlay cannot, so the set is deliberately narrower.
     // The basket is in this list and now also carries the checkout, so its place-order bar
     // reserves the pill itself rather than relying on the shell.
+    // "swipe-shop" stays in this set even though the tab is temporarily hidden (2026-12-19):
+    // its route is kept intact so re-enabling the feature does not need a shell change again.
     val showBottomBar = currentRoute == "home" || currentRoute == "categories" ||
         currentRoute == "orders" || currentRoute == "cart" ||
         currentRoute == "swipe-shop" ||
@@ -559,8 +601,28 @@ fun AppNavHost(
     onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
     val favouriteState by favouritesViewModel.state.collectAsState()
+    // Going back to Home after a theme toggle plays the ink reveal there. The default cross-fade
+    // would show Profile and Home on top of each other inside the opening circle, so that one
+    // return swaps screens instantly. Every other navigation keeps the default fade.
+    val themeTransition = rememberThemeTransitionController()
+    // Started from the navigation event, not from Home's own composition: the listener runs before
+    // Home is drawn, so the cover is already up in the first frame that contains it. Starting it
+    // from a LaunchedEffect in Home showed both screens uncovered for about 200 ms.
+    DisposableEffect(navController, themeTransition) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            if (destination.route == "home") themeTransition?.onHomeVisible()
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     NavHost(navController = navController, startDestination = "home") {
-        composable("home") {
+        composable(
+            route = "home",
+            popEnterTransition = {
+                if (themeTransition?.ownsReturnToHome == true) EnterTransition.None
+                else fadeIn(tween(700))
+            }
+        ) {
             HomeScreen(
                 productViewModel = productViewModel,
                 accountViewModel = accountViewModel,
@@ -585,6 +647,10 @@ fun AppNavHost(
                 onRequestItem = { navController.navigate("requests") }
             )
         }
+        // Temporarily hidden from the customer UI (debug phase, owner instruction 2026-12-19):
+        // no tab and no card links here any more. The route, screen, ViewModel and swipe logic
+        // are deliberately kept intact so the feature can be re-enabled by restoring the
+        // NavItem in NavPill.customerNavItems() - nothing else was removed.
         composable("swipe-shop") {
             SwipeShopScreen(
                 onBack = { navController.popBackStack() },
@@ -707,6 +773,9 @@ fun AppNavHost(
             OrdersScreen(
                 onOpenOrder = { orderId ->
                     navController.navigate("order/$orderId")
+                },
+                onModifyOrder = { orderId ->
+                    navController.navigate("order/$orderId/modify")
                 }
             )
         }
@@ -717,10 +786,32 @@ fun AppNavHost(
             val orderId = backStackEntry.arguments?.getString("orderId").orEmpty()
             OrderTrackingScreen(
                 orderId = orderId,
+                onModify = { navController.navigate("order/$orderId/modify") },
                 onBack = { navController.popBackStack() }
             )
         }
-        composable("account") {
+        composable(
+            route = "order/{orderId}/modify",
+            arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val orderId = backStackEntry.arguments?.getString("orderId").orEmpty()
+            ModifyOrderScreen(
+                orderId = orderId,
+                onBack = { navController.popBackStack() },
+                // Replaces this screen: Back from tracking must not return to a closed editor.
+                onTrackOrder = {
+                    navController.popBackStack()
+                    navController.navigate("order/$orderId") { launchSingleTop = true }
+                }
+            )
+        }
+        composable(
+            route = "account",
+            popExitTransition = {
+                if (themeTransition?.ownsReturnToHome == true) ExitTransition.None
+                else fadeOut(tween(700))
+            }
+        ) {
             ProfileScreen(
                 accountViewModel = accountViewModel,
                 coachMarksViewModel = coachMarksViewModel,

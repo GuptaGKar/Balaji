@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.manager
 
+import com.balaji.provision.data.repository.StoreStatus
 import com.balaji.provision.data.repository.ManagerRepository
 import com.balaji.provision.data.repository.ManagerResult
 import com.balaji.provision.domain.model.LowStockProduct
@@ -38,7 +39,7 @@ class ManagerStockViewModelTest {
     fun tearDown() { Dispatchers.resetMain() }
 
     private suspend fun stubReads() {
-        whenever(repository.storeStatus()).thenReturn(ManagerResult.Success(true))
+        whenever(repository.storeStatus()).thenReturn(ManagerResult.Success(StoreStatus(open = true)))
         whenever(repository.loadOrders()).thenReturn(ManagerResult.Success(emptyList()))
         whenever(repository.loadLowStock()).thenReturn(ManagerResult.Success(emptyList()))
         whenever(repository.loadAllProducts()).thenReturn(ManagerResult.Success(emptyList()))

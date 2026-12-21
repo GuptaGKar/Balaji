@@ -115,7 +115,7 @@ fun ClosedStorePanel(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                 color = MaterialTheme.colorScheme.errorContainer
             ) {
                 Icon(

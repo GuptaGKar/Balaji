@@ -1,5 +1,8 @@
 package com.balaji.provision.ui.catalog
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -57,6 +60,7 @@ import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.ProductVariantGroup
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.components.MiniCartBar
+import com.balaji.provision.ui.components.basketPreview
 import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
 import com.balaji.provision.ui.components.navPillReserve
 import androidx.compose.foundation.lazy.LazyRow
@@ -67,9 +71,11 @@ import com.balaji.provision.ui.components.EmptyState
 import com.balaji.provision.ui.components.ErrorState
 import com.balaji.provision.ui.components.InlineLoader
 import com.balaji.provision.ui.components.ProductGridCard
+import com.balaji.provision.ui.components.ProductGridCardSkeleton
 import com.balaji.provision.ui.components.StoreSearchBar
 import com.balaji.provision.ui.components.WeightedQuantityDialog
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 
 enum class SortOption(val label: String, val shortLabel: String) {
@@ -364,7 +370,7 @@ fun CatalogScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusPill),
                     color = if (inStockOnly) {
                         MaterialTheme.appColors.successContainer
                     } else {
@@ -403,15 +409,19 @@ fun CatalogScreen(
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
         Box(modifier = Modifier.weight(1f)) {
+            // The handoff is a crossfade inside one container: the skeleton grid and the real
+            // grid use the same columns, spacing and content padding, so rows land in the same
+            // cells and neither the scroll position nor the geometry jumps when data arrives.
+            // A failed request never reaches the skeleton arm - the error state replaces it
+            // outright, so a placeholder cannot sit there looking like it is still loading.
+            val showingSkeleton = isLoading && groups.isEmpty()
             when {
-                isLoading && groups.isEmpty() -> InlineLoader()
-
-                error != null && groups.isEmpty() -> ErrorState(
+                error != null && groups.isEmpty() && !showingSkeleton -> ErrorState(
                     message = error.orEmpty(),
                     onAction = { viewModel.loadData() }
                 )
 
-                visibleProducts.isEmpty() -> BoxWithConstraints(
+                visibleProducts.isEmpty() && !showingSkeleton -> BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Column(
@@ -466,7 +476,36 @@ fun CatalogScreen(
                     }
                 }
 
-                else -> LazyVerticalGrid(
+                else -> Crossfade(
+                    targetState = showingSkeleton,
+                    animationSpec = tween(
+                        durationMillis = BalajiDesign.Motion.NumberSlide,
+                        easing = FastOutSlowInEasing
+                    ),
+                    label = "catalogueHandoff"
+                ) { skeleton ->
+                    if (skeleton) {
+                        LazyVerticalGrid(
+                            state = rememberLazyGridState(),
+                            columns = GridCells.Fixed(
+                                (LocalConfiguration.current.screenWidthDp / 170).coerceIn(2, 5)
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = if (!imeVisible) navPillReserve() else 24.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(8, key = { "skeleton_$it" }) {
+                                ProductGridCardSkeleton()
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(
                         // 2 on phones, more on tablets, instead of two giant cards.
@@ -514,9 +553,11 @@ fun CatalogScreen(
                             onWeight = { weightDialogProduct = product }
                         )
                     }
-                }
-            }
-        }
+                    } // end real grid branch
+                } // end else branch
+                } // end skeleton / data crossfade
+            } // end when
+        } // end content box
 
         val basketHint = cartQuote
             ?.takeIf { q -> q.lines.count { !it.isFreeItem } == cart.items.size }
@@ -534,6 +575,10 @@ fun CatalogScreen(
         if (!imeVisible) {
             MiniCartBar(
                 itemCount = cart.items.size,
+                // Not from this screen's list, which only holds the category being viewed.
+                preview = remember(cart.items, groups) {
+                    basketPreview(cart.items, cartViewModel::findProduct)
+                },
                 detail = basketHint,
                 onClick = onNavigateToCart,
                 // Lifted clear of the floating pill, which is drawn over the whole window and would
@@ -547,7 +592,7 @@ fun CatalogScreen(
 @Composable
 private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(BalajiDesign.RadiusPill),
         color = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -579,14 +624,14 @@ private fun ControlPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(BalajiDesign.RadiusPill),
         color = Color.Transparent,
         // Active keeps its orange outline because that border is state, not decoration; the
         // inactive pill drops its grey hairline for the liquid rim, which carries the same
         // definition with a highlight along the top edge.
         border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.liquidGlass(
-            shape = RoundedCornerShape(50),
+            shape = RoundedCornerShape(BalajiDesign.RadiusPill),
             fill = if (active) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {

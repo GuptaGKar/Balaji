@@ -45,7 +45,9 @@ data class QuoteBreakdown(
     val freeItemOptions: List<FreeItemOption> = emptyList(),
     val freeItemSelectedId: String? = null,
     val freeItemSelectionRequired: Boolean = false,
-    val freeItemError: String? = null
+    val freeItemError: String? = null,
+    /** MRP savings plus coupon discount, as the server counted them. */
+    val savedPaise: Long = 0
 ) {
 
     @Immutable
@@ -70,9 +72,56 @@ data class QuoteBreakdown(
         val lineTotalPaise: Long,
         val available: Boolean,
         val error: String?,
-        val isFreeItem: Boolean = false
+        val isFreeItem: Boolean = false,
+        val mrpSavingsPaise: Long = 0
     )
 }
+
+/**
+ * One coupon row returned by `list_available_coupons`. Every amount is computed by
+ * the server; the app only chooses how to phrase it. Low-percentage percent coupons
+ * (`showAsRupees`) are shown as a rupee amount off rather than a small percentage.
+ */
+@Immutable
+@Serializable
+data class AvailableCoupon(
+    val code: String,
+    val description: String = "",
+    val discountType: String = "",
+    val discountValue: Long = 0,
+    val minOrderPaise: Long = 0,
+    val maxDiscountPaise: Long? = null,
+    val expiresAt: String? = null,
+    val ownerOnly: Boolean = false,
+    val source: String = "manual",
+    val eligible: Boolean = false,
+    val discountPaise: Long = 0,
+    val displayAmountPaise: Long = 0,
+    val deliverySavingsPaise: Long = 0,
+    val showAsRupees: Boolean = false,
+    val reason: String? = null,
+    val freeItemOptions: List<QuoteBreakdown.FreeItemOption> = emptyList()
+) {
+    /** Short saving label, e.g. "₹40.00 off" for a low-percentage coupon. */
+    val savingLabel: String
+        get() = when {
+            // The rupee amount is the server's own difference in delivery charge for this basket.
+            discountType == "free_delivery" && deliverySavingsPaise > 0 ->
+                "Free delivery · saves ${formatPaise(deliverySavingsPaise)}"
+            discountType == "free_delivery" -> "Free delivery"
+            discountType == "free_item" -> "Free item"
+            showAsRupees && displayAmountPaise > 0 -> "${formatPaise(displayAmountPaise)} off"
+            discountType == "percent_off" && discountValue > 0 -> "$discountValue% off"
+            discountType == "rupees_off" && discountValue > 0 -> "${formatPaise(discountValue)} off"
+            else -> description
+        }
+}
+
+/** Result of loading the customer's available coupons for the current basket. */
+data class AvailableCouponsResult(
+    val coupons: List<AvailableCoupon> = emptyList(),
+    val error: String? = null
+)
 
 @Immutable
 @Serializable
@@ -110,7 +159,12 @@ data class Product(
     val active: Boolean,
     val available: Boolean,
     val variantGroupId: String? = null,
-    val variantLabel: String? = null
+    val variantLabel: String? = null,
+    /**
+     * Persistent scannable barcode assigned by the label module. Null on a database
+     * that has not run migration 20261214000001, or before the product is first printed.
+     */
+    val barcode: String? = null
 ) {
     val displayPrice: String
         get() = formatPrice(pricePaise, priceBasisQty, quantityType)
@@ -130,6 +184,10 @@ data class Product(
 
     val hasDiscount: Boolean
         get() = mrpPaise != null && mrpPaise > pricePaise
+
+    /** MRP less the selling price, per priced pack; 0 when there is no offer. */
+    val savingPaise: Long
+        get() = if (hasDiscount) mrpPaise!! - pricePaise else 0L
 
     val displayMrp: String?
         get() = if (hasDiscount) formatPrice(mrpPaise!!, priceBasisQty, quantityType) else null
@@ -409,4 +467,134 @@ private fun commonBaseName(members: List<Product>): String {
     val shortest = sorted.first()
     if (sorted.all { it.startsWith(shortest, ignoreCase = true) }) return shortest
     return members.minByOrNull { it.pricePaise }?.name ?: shortest
+}
+@Immutable
+data class ReferralReward(
+    val role: String,
+    val couponCode: String?,
+    val description: String,
+    val discountType: String?,
+    val discountValue: Long,
+    val minOrderPaise: Long = 0,
+    val maxDiscountPaise: Long? = null,
+    val expiresAt: String?,
+    val timesUsed: Int,
+    val usageLimit: Int?,
+    val createdAt: String?
+) {
+    val roleLabel: String
+        get() = if (role == "referrer") "Shared referral reward" else "Welcome referral reward"
+    val discountLabel: String
+        get() = rewardDiscountLabel(
+            discountType,
+            discountValue,
+            maxDiscountPaise,
+            minOrderPaise
+        )
+    val isUsed: Boolean
+        get() = usageLimit != null && timesUsed >= usageLimit
+}
+
+@Immutable
+data class ReferralSummary(
+    val enabled: Boolean,
+    val code: String?,
+    val canEnterCode: Boolean,
+    val hasDeliveredOrder: Boolean,
+    val enteredCode: String?,
+    val redemptionStatus: String?,
+    val pendingReferrals: Int,
+    val rewardedReferrals: Int,
+    val referrerRewardIssued: Boolean,
+    val refereeRewardIssued: Boolean,
+    val rewards: List<ReferralReward>
+)
+
+@Immutable
+data class ScratchCard(
+    val id: String,
+    val earnedAt: String?,
+    val status: String,
+    val revealedAt: String?,
+    val rewardTitle: String?,
+    val rewardDiscountType: String?,
+    val rewardDiscountValue: Long,
+    val rewardMinOrderPaise: Long,
+    val rewardMaxDiscountPaise: Long?,
+    val couponCode: String?,
+    val couponDescription: String?,
+    val couponExpiresAt: String?,
+    val couponTimesUsed: Int,
+    val couponUsageLimit: Int?
+) {
+    val isRevealed: Boolean get() = status == "revealed"
+    val couponUsed: Boolean get() = couponUsageLimit != null && couponTimesUsed >= couponUsageLimit
+    val rewardLabel: String
+        get() = rewardDiscountLabel(
+            rewardDiscountType,
+            rewardDiscountValue,
+            rewardMaxDiscountPaise,
+            rewardMinOrderPaise
+        )
+}
+
+@Immutable
+data class ScratchCardsSummary(
+    val enabled: Boolean,
+    val ordersPerCard: Int,
+    val rewardExpiryDays: Int,
+    val deliveredCount: Int,
+    val availableCount: Int,
+    val ordersUntilNext: Int?,
+    val cards: List<ScratchCard>
+)
+
+@Immutable
+data class ScratchReveal(
+    val cardId: String?,
+    val alreadyRevealed: Boolean,
+    val couponCode: String?,
+    val couponExpiresAt: String?,
+    val rewardTitle: String?,
+    val rewardDiscountType: String?,
+    val rewardDiscountValue: Long,
+    val rewardMinOrderPaise: Long,
+    val rewardMaxDiscountPaise: Long?
+) {
+    val rewardLabel: String
+        get() = rewardDiscountLabel(
+            rewardDiscountType,
+            rewardDiscountValue,
+            rewardMaxDiscountPaise,
+            rewardMinOrderPaise
+        )
+}
+
+/**
+ * Human label for a coupon/reward. Percent coupons below 20% are shown as a rupee
+ * amount off (using the configured cap when available) instead of a small percentage,
+ * matching the server's `show_as_rupees` rule in `list_available_coupons`.
+ */
+fun rewardDiscountLabel(
+    discountType: String?,
+    discountValue: Long,
+    maxDiscountPaise: Long?,
+    minOrderPaise: Long
+): String {
+    val base = when (discountType) {
+        "percent_off" -> {
+            val cap = maxDiscountPaise?.takeIf { it > 0 }
+            when {
+                discountValue in 1..19 && cap != null -> "Up to ${formatPaise(cap)} off"
+                cap != null -> "$discountValue% off (up to ${formatPaise(cap)})"
+                else -> "$discountValue% off"
+            }
+        }
+        "rupees_off" -> "${formatPaise(discountValue)} off"
+        "free_delivery" -> "Free delivery"
+        "free_item" -> "Free item"
+        else -> ""
+    }
+    if (base.isBlank()) return ""
+    return if (minOrderPaise > 0) "$base on orders of ${formatPaise(minOrderPaise)} or more" else base
 }

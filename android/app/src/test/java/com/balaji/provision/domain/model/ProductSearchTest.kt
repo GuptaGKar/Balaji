@@ -71,6 +71,47 @@ class ProductSearchTest {
     }
 
     @Test
+    fun `a single typo still finds the product`() {
+        val products = listOf(
+            product("colgate", "Colgate Toothpaste", packSizeLabel = "100 g"),
+            product("surf", "Surf Excel Detergent", packSizeLabel = "1 kg"),
+            product("unrelated", "Amul Butter")
+        )
+
+        assertEquals(
+            listOf("colgate"),
+            ProductSearch.search(products, listOf(dairy), "colget").map { it.id }
+        )
+        assertEquals(
+            listOf("surf"),
+            ProductSearch.search(products, listOf(dairy), "surf exel").map { it.id }
+        )
+    }
+
+    @Test
+    fun `a misspelled brand word still matches alongside an exact word`() {
+        val products = listOf(
+            product("atta", "Aashirvaad Atta", packSizeLabel = "5 kg"),
+            product("milk", "Amul Toned Milk")
+        )
+
+        val results = ProductSearch.search(products, listOf(dairy), "aashirvad atta")
+
+        assertEquals(listOf("atta"), results.map { it.id })
+    }
+
+    @Test
+    fun `fuzzy matching does not reach unrelated products`() {
+        val products = listOf(
+            product("rice", "India Gate Basmati Rice"),
+            product("salt", "Tata Salt")
+        )
+
+        assertTrue(ProductSearch.search(products, listOf(dairy), "colgate").isEmpty())
+        assertTrue(ProductSearch.search(products, listOf(dairy), "zzzzzz").isEmpty())
+    }
+
+    @Test
     fun `a word that matches nothing rejects the product`() {
         val products = listOf(
             product("milk", "Amul Toned Milk"),
@@ -168,5 +209,44 @@ class ProductSearchTest {
     fun `tokens split punctuation and collapse duplicates`() {
         assertEquals(listOf("500", "ml", "milk"), ProductSearch.tokens("500 ml,  milk milk!"))
         assertEquals(listOf("500ml", "milk"), ProductSearch.tokens("500ml,  milk milk!"))
+    }
+
+    @Test
+    fun `a gram query finds the kilogram pack the store lists`() {
+        val products = listOf(product("atta", "Aashirvaad Atta", packSizeLabel = "1 kg"))
+
+        assertEquals(
+            listOf("atta"),
+            ProductSearch.search(products, listOf(dairy), "atta 1000g").map { it.id }
+        )
+    }
+
+    @Test
+    fun `a kilogram query finds the gram pack the store lists`() {
+        val products = listOf(product("paneer", "Amul Paneer", packSizeLabel = "200 g"))
+
+        assertEquals(
+            listOf("paneer"),
+            ProductSearch.search(products, listOf(dairy), "paneer 0.2kg").map { it.id }
+        )
+    }
+
+    @Test
+    fun `a millilitre query finds the litre pack the store lists`() {
+        val products = listOf(product("milk", "Amul Toned Milk", packSizeLabel = "1 L"))
+
+        assertEquals(
+            listOf("milk"),
+            ProductSearch.search(products, listOf(dairy), "milk 1000ml").map { it.id }
+        )
+    }
+
+    @Test
+    fun `a converted unit never invents a match on its own`() {
+        // The conversion only widens an already-matching line: a unit with no product behind
+        // it must return nothing rather than the whole catalogue.
+        val products = listOf(product("milk", "Amul Toned Milk", packSizeLabel = "500 ml"))
+
+        assertTrue(ProductSearch.search(products, listOf(dairy), "1000g").isEmpty())
     }
 }

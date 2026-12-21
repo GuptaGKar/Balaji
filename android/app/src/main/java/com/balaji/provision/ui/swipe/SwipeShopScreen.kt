@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.swipe
 
+import com.balaji.provision.ui.components.formatSaving
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -262,6 +263,21 @@ private fun SwipeCardDeck(
                 .padding(horizontal = BalajiDesign.ScreenPadding, vertical = 12.dp)
         ) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                // Two resting cards behind the live one, each smaller and further down than
+                // the one in front of it: the deck reads as a stack with depth instead of a
+                // single sheet floating under the top card. Presentation only - the deck's
+                // order, undo and idempotency logic are untouched.
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 0.90f
+                            scaleY = 0.90f
+                            translationY = with(density) { 20.dp.toPx() }
+                        },
+                    shape = RoundedCornerShape(BalajiDesign.RadiusHero),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+                ) {}
                 // Next-card reveal: a resting card behind the live one.
                 Surface(
                     modifier = Modifier
@@ -479,7 +495,7 @@ private fun SwipeProductCard(
                     loading = { ProductImageFallback(product.name) },
                     error = { ProductImageFallback(product.name) }
                 )
-                if (product.hasVisibleDiscount) {
+                if (product.hasDiscount) {
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -488,7 +504,7 @@ private fun SwipeProductCard(
                         color = BrandGreenDeep
                     ) {
                         Text(
-                            text = "${product.discountPercent}% OFF",
+                            text = formatSaving(product.savingPaise),
                             style = BalajiText.Metadata,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

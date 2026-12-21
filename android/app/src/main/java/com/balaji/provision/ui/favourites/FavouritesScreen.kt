@@ -1,5 +1,7 @@
 package com.balaji.provision.ui.favourites
 
+import com.balaji.provision.ui.components.formatSaving
+import com.balaji.provision.ui.theme.BalajiDesign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,10 +204,10 @@ fun FavouritesScreen(
                             .fillMaxWidth()
                             .clickable { onOpenProduct(item.productId) }
                             .liquidGlass(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                                 fill = MaterialTheme.colorScheme.surface
                             ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         colors = CardDefaults.cardColors(
                             containerColor = Color.Transparent
                         )
@@ -240,9 +242,9 @@ fun FavouritesScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (item.hasDiscount && item.discountPercent > 0) {
+                                if (item.hasDiscount) {
                                     Text(
-                                        text = "${item.discountPercent}% OFF",
+                                        text = formatSaving(item.mrpPaise!! - item.pricePaise),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary

@@ -1,7 +1,8 @@
 package com.balaji.provision.ui.profile
 
+import androidx.compose.material3.IconButton
+import com.balaji.provision.ui.theme.BalajiDesign
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import androidx.compose.material3.TextButton
@@ -53,12 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.balaji.provision.BuildConfig
@@ -68,6 +68,7 @@ import com.balaji.provision.ui.account.AddressEditorDialog
 import com.balaji.provision.ui.account.SavedAddressCard
 import com.balaji.provision.ui.components.StoreTopBar
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.components.rememberReduceMotion
 import com.balaji.provision.ui.coachmarks.CoachMarksViewModel
 import com.balaji.provision.ui.coachmarks.coachMarkTarget
 import com.balaji.provision.ui.auth.AuthViewModel
@@ -75,6 +76,9 @@ import com.balaji.provision.ui.home.HomeViewModel
 import com.balaji.provision.ui.i18n.AppLanguage
 import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.i18n.tr
+import com.balaji.provision.ui.rewards.RewardsViewModel
+import com.balaji.provision.ui.theme.captureThemeTransitionOrigin
+import com.balaji.provision.ui.theme.rememberThemeTransitionController
 
 @Composable
 fun ProfileScreen(
@@ -94,13 +98,15 @@ fun ProfileScreen(
     coachMarksViewModel: CoachMarksViewModel = hiltViewModel(),
     // Supplied by the shell so the profile, cart, checkout and the first-run gate read one copy
     // of the profile and address list.
-    accountViewModel: AccountViewModel
+    accountViewModel: AccountViewModel,
+    rewardsViewModel: RewardsViewModel = hiltViewModel()
 ) {
     val scrollState = rememberScrollState()
     val context = LocalContext.current
     val state by homeViewModel.state.collectAsState()
     val authState by authViewModel.state.collectAsState()
     val accountState by accountViewModel.state.collectAsState()
+    val rewardsState by rewardsViewModel.state.collectAsState()
     val session = authState.session
     val storePhone = state.contactPhone?.filter { it.isDigit() || it == '+' }?.takeIf { it.isNotBlank() }
     val displayName = accountState.profile?.displayName?.takeIf { it.isNotBlank() }
@@ -121,6 +127,16 @@ fun ProfileScreen(
 
     LaunchedEffect(Unit) {
         if (session != null) accountViewModel.refresh()
+    }
+
+    LaunchedEffect(session?.userId) {
+        if (session?.userId != null) {
+            // Referral only: the scratch-card block moved to the basket coupon panel
+            // (2026-12-19), so Profile no longer needs to fetch scratch state on open.
+            rewardsViewModel.loadReferral()
+        } else {
+            rewardsViewModel.reset()
+        }
     }
 
     val dialStorePhone = {
@@ -280,7 +296,7 @@ fun ProfileScreen(
                         label = { Text("Type DELETE to confirm") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard)
                     )
                     if (deleteError != null) {
                         Text(
@@ -373,10 +389,10 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .coachMarkTarget("profile-account")
                     .liquidGlass(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusHero),
                         fill = MaterialTheme.colorScheme.primaryContainer
                     ),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusHero),
                 colors = CardDefaults.cardColors(
                     containerColor = Color.Transparent
                 )
@@ -423,22 +439,14 @@ fun ProfileScreen(
                     }
 
                     if (session != null) {
-                        OutlinedButton(
-                            onClick = { showEditProfile = true },
-                            shape = RoundedCornerShape(12.dp),
-                            // The banner is the brown/orange primaryContainer, so the default
-                            // outline (a neutral grey-blue) read as a foreign blue ring on device.
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.45f)
+                        // An icon, not a labelled button: the label pushed the phone number
+                        // onto a second line on a 360 dp screen.
+                        IconButton(onClick = { showEditProfile = true }) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = tr("Edit"),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Edit", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -453,14 +461,22 @@ fun ProfileScreen(
                 }
             }
 
+            var switchBounds by remember { mutableStateOf<Rect?>(null) }
+            val transitionController = rememberThemeTransitionController()
+            val reduceMotion = rememberReduceMotion()
+            // The reveal covers the screen with the exact background it is showing before the
+            // flip, so the overlay must not grab a library default - this is the app's own
+            // colour scheme. Captured in composition, where it updates with the theme.
+            val currentBackground = MaterialTheme.colorScheme.background
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 // Elevation 0: the fill is transparent glass, and a shadow under it renders as a grey
                 // outline on device - the profile cards looked boxed rather than lifted.
@@ -469,7 +485,6 @@ fun ProfileScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onToggleTheme(!isDarkTheme) }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -489,14 +504,37 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            if (isDarkTheme) "On · dark colours" else "Off · light colours (default)",
+                            if (isDarkTheme) "On · dark colours" else "Off · light colours",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
                         checked = isDarkTheme,
-                        onCheckedChange = onToggleTheme
+                        // The reveal starts at the switch itself, which is where the eye is
+                        // when the theme changes.
+                        modifier = Modifier.captureThemeTransitionOrigin { bounds ->
+                            switchBounds = bounds
+                        },
+                        onCheckedChange = { newValue ->
+                            // Stage 1 of the ink-spread: the old background covers Profile and
+                            // a hole opens onto the new theme from the switch itself. The
+                            // theme flips in the same frame, hidden behind the overlay (see
+                            // ThemeTransition). Outside a transition host, or under reduced
+                            // motion, the change simply applies.
+                            if (transitionController != null && !reduceMotion) {
+                                val origin = switchBounds?.center
+                                    ?: androidx.compose.ui.geometry.Offset(0f, 0f)
+                                transitionController.trigger(
+                                    origin = origin,
+                                    coverColor = currentBackground
+                                ) {
+                                    onToggleTheme(newValue)
+                                }
+                            } else {
+                                onToggleTheme(newValue)
+                            }
+                        }
                     )
                 }
             }
@@ -505,10 +543,10 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -554,10 +592,10 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 // Elevation 0: the fill is transparent glass, and a shadow under it renders as a grey
                 // outline on device - the profile cards looked boxed rather than lifted.
@@ -648,14 +686,21 @@ fun ProfileScreen(
                 }
             }
 
+            ReferralCard(
+                state = rewardsState,
+                onInputChange = rewardsViewModel::onReferralInputChange,
+                onSubmit = rewardsViewModel::submitReferralCode,
+                onRetry = rewardsViewModel::loadReferral
+            )
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 colors = CardDefaults.cardColors(
                     containerColor = Color.Transparent
                 ),
@@ -702,7 +747,7 @@ fun ProfileScreen(
                 OutlinedButton(
                     onClick = { showSignOutConfirm = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error
                     )
@@ -715,10 +760,10 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         fill = MaterialTheme.colorScheme.surface
                     ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 colors = CardDefaults.cardColors(
                     containerColor = Color.Transparent
                 ),
@@ -776,7 +821,7 @@ private fun EditProfileDialog(
                     label = { Text("Your name") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard)
                 )
                 Text(
                     "Mobile: ${phone ?: "Not available"}",

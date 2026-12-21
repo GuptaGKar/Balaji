@@ -99,4 +99,15 @@ class NavPillLayoutTest {
         val row = (320f - 32f - 16f) / 4f
         assertTrue("slot $row dp is too narrow for the longest tab label", row >= 60f)
     }
+
+    @Test
+    fun `the swipe tab is temporarily hidden from the bar`() {
+        // Debug-phase instruction 2026-12-19: Swipe to Shop must not be reachable from the
+        // customer UI. Its screen, ViewModel and `swipe-shop` route stay intact in the graph -
+        // re-enabling it means adding the NavItem back here and nothing else.
+        assertEquals(
+            listOf("home", "categories", "orders", "cart"),
+            customerNavItems().map { it.route }
+        )
+    }
 }

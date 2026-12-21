@@ -3,6 +3,7 @@ package com.balaji.provision.ui.theme
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,10 +38,29 @@ class ThemeViewModelTest {
     }
 
     @Test
-    fun `light mode is the default`() = runTest(dispatcher) {
+    fun `with no stored choice the app follows the system setting`() = runTest(dispatcher) {
         val viewModel = ThemeViewModel(FakePreferencesDataStore(), key)
 
-        assertFalse(viewModel.darkTheme.value)
+        assertEquals(null, viewModel.storedDarkTheme.value)
+        // And the rule that turns "no choice" into a colour:
+        assertTrue(effectiveDarkTheme(null, systemDark = true))
+        assertFalse(effectiveDarkTheme(null, systemDark = false))
+    }
+
+    @Test
+    fun `a stored choice wins over the system setting`() = runTest(dispatcher) {
+        assertFalse(effectiveDarkTheme(stored = false, systemDark = true))
+        assertTrue(effectiveDarkTheme(stored = true, systemDark = false))
+    }
+
+    @Test
+    fun `a stored preference seeds the view model`() = runTest(dispatcher) {
+        val dataStore = FakePreferencesDataStore()
+        dataStore.edit { preferences -> preferences[key] = true }
+        val viewModel = ThemeViewModel(dataStore, key)
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.storedDarkTheme.value)
     }
 
     @Test
@@ -50,8 +71,30 @@ class ThemeViewModelTest {
         viewModel.setDarkTheme(true)
         advanceUntilIdle()
 
-        assertTrue(viewModel.darkTheme.value)
+        assertTrue(viewModel.storedDarkTheme.value == true)
         assertTrue(dataStore.current[key] == true)
+    }
+
+    @Test
+    fun `a toggle made before the stored read lands is not overwritten`() = runTest(dispatcher) {
+        // A store whose read has not produced anything yet - a slow first disk read on a cold
+        // start must not clobber a choice the user has already made this session.
+        val viewModel = ThemeViewModel(NeverEmittingPreferencesDataStore(), key)
+
+        viewModel.setDarkTheme(true)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.storedDarkTheme.value == true)
+    }
+
+    private class NeverEmittingPreferencesDataStore : DataStore<Preferences> {
+        override val data: Flow<Preferences> = kotlinx.coroutines.flow.flow {
+            kotlinx.coroutines.awaitCancellation()
+        }
+
+        override suspend fun updateData(
+            transform: suspend (t: Preferences) -> Preferences
+        ): Preferences = transform(emptyPreferences())
     }
 
     private class FakePreferencesDataStore : DataStore<Preferences> {

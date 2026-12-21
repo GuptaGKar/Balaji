@@ -74,6 +74,13 @@ interface RequestsRepository {
 
     suspend fun uploadProof(file: File, mimeType: String): RequestOutcome<String>
 
+    /**
+     * Uploads a customer's product-request photo and returns its storage path, ready to pass
+     * as [createRequest]'s photoPath. The path is placed under the caller's uid so both the
+     * bucket policy and the RPC's `p_photo_path LIKE uid || '/%'` check accept it.
+     */
+    suspend fun uploadRequestPhoto(file: File, mimeType: String): RequestOutcome<String>
+
     suspend fun attachProof(
         orderId: String,
         stage: String,
@@ -303,6 +310,40 @@ class RequestsRepositoryImpl @Inject constructor(
             }
         } catch (e: Exception) {
             RequestOutcome.Failure("Could not upload the proof. Check your connection.")
+        }
+    }
+
+    override suspend fun uploadRequestPhoto(file: File, mimeType: String): RequestOutcome<String> {
+        val session = authRepository.session.value
+            ?: return RequestOutcome.Failure("Sign in to attach a photo.")
+        val token = authRepository.authorizedToken()
+            ?: return RequestOutcome.Failure("Your session expired. Please sign in again.")
+
+        val safeMime = mimeType.lowercase()
+        val extension = when {
+            safeMime.contains("png") -> "png"
+            safeMime.contains("webp") -> "webp"
+            else -> "jpg"
+        }
+        // The first path segment must be the caller's uid: the bucket's insert policy and the
+        // create RPC both check it, so a path built any other way is rejected server-side.
+        val path = "${session.userId}/request/${UUID.randomUUID()}.$extension"
+
+        return try {
+            val response = api.uploadRequestPhoto(
+                apiKey = BuildConfig.SUPABASE_ANON_KEY,
+                auth = "Bearer $token",
+                contentType = safeMime.ifBlank { "application/octet-stream" },
+                path = path,
+                body = file.asRequestBody(safeMime.ifBlank { "application/octet-stream" }.toMediaType())
+            )
+            if (response.isSuccessful) {
+                RequestOutcome.Success(path)
+            } else {
+                RequestOutcome.Failure(errorMessage(response))
+            }
+        } catch (e: Exception) {
+            RequestOutcome.Failure("Could not upload the photo. Check your connection.")
         }
     }
 

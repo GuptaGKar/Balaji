@@ -27,8 +27,8 @@ android {
         applicationId = "com.balaji.provision"
         minSdk = 24
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.17"
+        versionCode = 20
+        versionName = "1.18"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

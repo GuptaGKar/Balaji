@@ -7,12 +7,15 @@ import com.balaji.provision.BuildConfig
 import com.balaji.provision.data.auth.AuthRepository
 import com.balaji.provision.data.network.AddressRequest
 import com.balaji.provision.data.network.CartItemRequest
+import com.balaji.provision.data.network.ListAvailableCouponsRequest
 import com.balaji.provision.data.network.PlaceOrderPayload
 import com.balaji.provision.data.network.PlaceOrderRequest
 import com.balaji.provision.data.network.PlaceOrderResponse
 import com.balaji.provision.data.network.QuoteCartRequest
 import com.balaji.provision.data.network.QuoteCartResponse
 import com.balaji.provision.data.network.SupabaseApi
+import com.balaji.provision.domain.model.AvailableCoupon
+import com.balaji.provision.domain.model.AvailableCouponsResult
 import com.balaji.provision.domain.model.Cart
 import com.balaji.provision.domain.model.CartItem
 import com.balaji.provision.domain.model.QuoteBreakdown
@@ -180,9 +183,26 @@ class CartRepositoryImpl @Inject constructor(
                 p_lng = deliveryPoint?.second
             )
             val anonKey = BuildConfig.SUPABASE_ANON_KEY
-            val response = api.quoteCart(apiKey = anonKey, auth = "Bearer $anonKey", body = request)
+            // Personal reward coupons are owned by the signed-in customer, so the quote
+            // must carry their access token. Signed-out browsing still works anonymously.
+            val authToken = authRepository.authorizedToken() ?: anonKey
+            val response = api.quoteCart(
+                apiKey = anonKey,
+                auth = "Bearer $authToken",
+                body = request
+            )
             if (response.isSuccessful) {
-                response.body()?.let { mapToQuoteBreakdown(it) }
+                val mapped = response.body()?.let { mapToQuoteBreakdown(it) }
+                // A rejected coupon must never linger into place_order; clear it if the
+                // customer has not already replaced it with a newer code.
+                if (coupon != null && mapped != null &&
+                    (!mapped.couponApplied || !mapped.couponError.isNullOrBlank()) &&
+                    pendingCouponCode?.trim()?.takeIf { it.isNotBlank() } == coupon
+                ) {
+                    pendingCouponCode = null
+                    pendingFreeItemId = null
+                }
+                mapped
             } else {
                 val err = response.errorBody()?.string()
                 android.util.Log.e("CartRepository", "Quote calculation failed HTTP ${response.code()}: $err")
@@ -282,6 +302,8 @@ class CartRepositoryImpl @Inject constructor(
         }
         pendingOrderKey = null
         pendingOrderSignature = null
+        pendingCouponCode = null
+        pendingFreeItemId = null
         notifyStateChanged()
         persistCart()
         scheduleQuoteRefresh()
@@ -297,13 +319,23 @@ class CartRepositoryImpl @Inject constructor(
             ?: return PlaceOrderResult.Failure("Sign in to place your order.")
 
         val anonKey = BuildConfig.SUPABASE_ANON_KEY
+        // Only send a coupon the latest quote confirmed applied. A removed, invalid or
+        // still-failing code must not block the order.
+        val pendingCode = pendingCouponCode?.trim()?.takeIf { it.isNotBlank() }
+        val latestQuote = _quoteFlow.value
+        val appliedCoupon = pendingCode?.takeIf { code ->
+            latestQuote?.couponApplied == true &&
+                latestQuote.couponCode?.trim()?.equals(code, ignoreCase = true) == true
+        }
         val payload = PlaceOrderPayload(
             items = items,
             address = address,
             payment_method = "cod",
             customer_note = customerNote,
-            coupon_code = pendingCouponCode?.takeIf { it.isNotBlank() },
-            free_item_product_id = pendingFreeItemId?.takeIf { !pendingCouponCode.isNullOrBlank() }
+            coupon_code = appliedCoupon,
+            free_item_product_id = pendingFreeItemId
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && appliedCoupon != null }
         )
 
         // Reuse the key for retries of the exact same order so a lost response
@@ -368,7 +400,12 @@ class CartRepositoryImpl @Inject constructor(
     private var pendingFreeItemId: String? = null
 
     override fun applyCoupon(code: String) {
-        pendingCouponCode = code.trim().uppercase()
+        val clean = code.trim().uppercase()
+        if (clean.isBlank()) {
+            removeCoupon()
+            return
+        }
+        pendingCouponCode = clean
         // A new coupon brings a new pool, so any earlier gift choice is void.
         pendingFreeItemId = null
         scheduleQuoteRefresh(debounceMillis = 0L)
@@ -378,6 +415,76 @@ class CartRepositoryImpl @Inject constructor(
         pendingCouponCode = null
         pendingFreeItemId = null
         scheduleQuoteRefresh(debounceMillis = 0L)
+    }
+
+    override suspend fun fetchAvailableCoupons(): AvailableCouponsResult {
+        val authToken = authRepository.authorizedToken()
+            ?: return AvailableCouponsResult(error = "Sign in to see your coupons.")
+        val items = synchronized(cartLock) {
+            inMemoryCartItems.map { CartItemRequest(it.productId, it.qtyBase) }
+        }
+        return try {
+            val response = api.listAvailableCoupons(
+                apiKey = BuildConfig.SUPABASE_ANON_KEY,
+                auth = "Bearer $authToken",
+                body = ListAvailableCouponsRequest(
+                    p_items = items,
+                    p_pin_code = deliveryPin,
+                    p_lat = deliveryPoint?.first,
+                    p_lng = deliveryPoint?.second
+                )
+            )
+            val body = response.body()
+            when {
+                !response.isSuccessful -> AvailableCouponsResult(
+                    error = response.apiErrorMessage()
+                )
+                body == null -> AvailableCouponsResult(
+                    error = "Could not load coupons. Please try again."
+                )
+                body.error != null -> AvailableCouponsResult(
+                    error = body.message ?: body.error
+                )
+                else -> AvailableCouponsResult(
+                    coupons = body.coupons.map { c ->
+                        AvailableCoupon(
+                            code = c.code,
+                            description = c.description,
+                            discountType = c.discount_type,
+                            discountValue = c.discount_value,
+                            minOrderPaise = c.min_order_paise,
+                            maxDiscountPaise = c.max_discount_paise,
+                            expiresAt = c.expires_at,
+                            ownerOnly = c.owner_only,
+                            source = c.source,
+                            eligible = c.eligible,
+                            discountPaise = c.discount_paise,
+                            displayAmountPaise = c.display_amount_paise,
+                            deliverySavingsPaise = c.delivery_savings_paise,
+                            showAsRupees = c.show_as_rupees,
+                            reason = c.reason,
+                            freeItemOptions = c.free_item_options.map { it ->
+                                QuoteBreakdown.FreeItemOption(
+                                    productId = it.product_id,
+                                    name = it.name,
+                                    imagePath = it.image_path,
+                                    displayQty = it.display_qty,
+                                    regularPricePaise = it.regular_price_paise,
+                                    claimable = it.claimable
+                                )
+                            }
+                        )
+                    }
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("CartRepository", "Available coupons load failed", e)
+            AvailableCouponsResult(
+                error = "Could not reach the store. Check your connection and try again."
+            )
+        }
     }
 
     override fun selectFreeItem(productId: String?) {
@@ -417,9 +524,11 @@ class CartRepositoryImpl @Inject constructor(
                     lineTotalPaise = l.line_total_paise,
                     available = l.available,
                     error = l.error,
-                    isFreeItem = l.is_free_item
+                    isFreeItem = l.is_free_item,
+                    mrpSavingsPaise = l.mrp_savings_paise
                 )
             },
+            savedPaise = response.saved_paise,
             itemSubtotalPaise = response.item_subtotal_paise,
             discountPaise = response.discount_paise,
             deliveryFeePaise = response.delivery_fee_paise,
@@ -466,6 +575,8 @@ interface CartRepository {
     fun refreshQuote() {}
     fun applyCoupon(code: String) {}
     fun removeCoupon() {}
+    /** Coupons the signed-in customer can use on the current basket. */
+    suspend fun fetchAvailableCoupons(): AvailableCouponsResult = AvailableCouponsResult()
     /** Pick (or clear, with null) the gift offered by a free-item coupon. */
     fun selectFreeItem(productId: String?) {}
     /** Selected delivery PIN; the quote uses its per-PIN fee when the store has one. */

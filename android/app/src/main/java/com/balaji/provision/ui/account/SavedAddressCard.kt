@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.account
 
+import com.balaji.provision.ui.theme.BalajiDesign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,10 +41,10 @@ fun SavedAddressCard(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.colorScheme.surface
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         // The glass fill is transparent, so any shadow shows through it as a grey box around the
         // card. Elevation 0 keeps the address card in the same flat material as the rest.

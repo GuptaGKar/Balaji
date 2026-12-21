@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.account
 
+import com.balaji.provision.ui.theme.BalajiDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -387,7 +388,7 @@ private fun SpotCheckBanner(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusControl),
         color = container,
         contentColor = onContainer
     ) {

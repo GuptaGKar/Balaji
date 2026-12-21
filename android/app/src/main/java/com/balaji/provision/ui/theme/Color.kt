@@ -33,14 +33,18 @@ val LightOnSurfaceVariant = Color(0xFF757575)
 val LightOutline = Color(0xFFE3E3E0)
 val LightOutlineVariant = Color(0xFFEFEFEC)
 
-// Dark neutrals (deliberately not pure black, per Material guidance)
-val DarkBackground = Color(0xFF0F1216)
-val DarkSurface = Color(0xFF171B21)
-val DarkSurfaceVariant = Color(0xFF232932)
-val DarkOnSurface = Color(0xFFE5E9EF)
-val DarkOnSurfaceVariant = Color(0xFFB4BECA)
-val DarkOutline = Color(0xFF3A424D)
-val DarkOutlineVariant = Color(0xFF2A313A)
+// Dark neutrals: warm brown-black, so the orange still reads as the store's colour at night.
+// Cool blue-grey made every orange accent look out of place.
+val DarkBackground = Color(0xFF14100D)
+val DarkSurface = Color(0xFF1E1915)
+val DarkSurfaceVariant = Color(0xFF2B241E)
+val DarkOnSurface = Color(0xFFF3EAE3)
+val DarkOnSurfaceVariant = Color(0xFFC9B9AC)
+val DarkOutline = Color(0xFF4A3F36)
+val DarkOutlineVariant = Color(0xFF352D26)
+
+/** Brand orange lifted for dark surfaces: 6.7:1 on [DarkSurface], with dark text on top. */
+val BrandOrangeOnDark = Color(0xFFFF7A1A)
 
 /**
  * Semantic colours for states that Material's roles do not cover

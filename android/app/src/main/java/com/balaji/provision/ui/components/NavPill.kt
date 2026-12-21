@@ -3,6 +3,7 @@ package com.balaji.provision.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,16 +23,20 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Swipe
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
+import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,11 +45,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -95,7 +105,7 @@ const val NAV_PILL_RESERVE_DP =
  * Height of [MiniCartBar] including its own vertical padding. A screen showing the basket bar
  * reserves this again on top of the pill, because the bar stacks above it.
  */
-const val MINI_CART_BAR_RESERVE_DP = 72
+const val MINI_CART_BAR_RESERVE_DP = 88
 
 /** Bottom padding that clears the pill, plus the basket bar when one is visible. */
 fun navPillReserve(basketBarVisible: Boolean = false): Dp =
@@ -104,7 +114,10 @@ fun navPillReserve(basketBarVisible: Boolean = false): Dp =
 data class NavItem(
     val route: String,
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    /** Outlined glyph, shown while the tab is not selected. */
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    /** Filled version of the same glyph, shown on the capsule. */
+    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector = icon
 )
 
 /**
@@ -112,18 +125,18 @@ data class NavItem(
  * list, so a tab cannot appear in the bar without a route that works.
  *
  * The reference board shows five tabs including Offers and Account; Offers and Account are still
- * not routes, and a pill item that goes nowhere is worse than a missing item. The fifth slot here
- * is Swipe to Shop, which is a real route, so the list is five destinations rather than four.
+ * not routes, and a pill item that goes nowhere is worse than a missing item. The bar draws
+ * exactly the four real customer destinations, each an equal-width slot.
  *
- * Swipe is appended last rather than slotted beside Home: every pre-existing tab keeps the index
- * it had, so muscle memory for Home / Categories / Orders / Basket is untouched.
+ * Swipe to Shop is temporarily hidden for the current debugging phase (owner instruction
+ * 2026-12-19). Its screen, ViewModel and `swipe-shop` route are kept intact in the nav graph -
+ * re-enabling it means adding the [NavItem] back here and nothing else.
  */
 fun customerNavItems(): List<NavItem> = listOf(
-    NavItem("home", "Home", Icons.Outlined.Home),
-    NavItem("categories", "Categories", Icons.Filled.GridView),
-    NavItem("orders", "Orders", Icons.Outlined.ReceiptLong),
-    NavItem("cart", "Basket", Icons.Outlined.ShoppingBag),
-    NavItem("swipe-shop", "Swipe", Icons.Outlined.Swipe)
+    NavItem("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    NavItem("categories", "Categories", Icons.Outlined.GridView, Icons.Filled.GridView),
+    NavItem("orders", "Orders", Icons.Outlined.ReceiptLong, Icons.Filled.ReceiptLong),
+    NavItem("cart", "Basket", Icons.Outlined.ShoppingBag, Icons.Filled.ShoppingBag)
 )
 
 /**
@@ -167,26 +180,50 @@ fun selectedNavIndex(currentRoute: String, destinations: List<NavItem>): Int =
  *
  * The icon itself is decorative: the label names the tab, and describing both makes TalkBack say
  * it twice.
+ *
+ * [modifier] carries the selected-state position from the caller. It is applied through
+ * `graphicsLayer` at the call site, so the move animates in the draw phase without
+ * recomposing this composable on every frame.
  */
 @Composable
-private fun TabIcon(item: NavItem, tint: Color, cartCount: Int) {
+private fun TabIcon(
+    item: NavItem,
+    selected: Boolean,
+    tint: Color,
+    cartCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val glyph = if (selected) item.selectedIcon else item.icon
     if (item.route == "cart" && cartCount > 0) {
         BadgedBox(
             badge = {
-                Badge(containerColor = BalajiDesign.Highlight) {
+                // The basket's own red, not amber: an amber count disappeared against the amber
+                // capsule, and its near-white digit failed contrast in the dark theme.
+                Badge(containerColor = MaterialTheme.colorScheme.error) {
                     Text(
                         text = if (cartCount > 99) "99+" else cartCount.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onError,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-            }
+            },
+            modifier = modifier
         ) {
-            Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            Icon(
+                glyph,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(NAV_ICON_SIZE_DP.dp)
+            )
         }
     } else {
-        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(
+            glyph,
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier.size(NAV_ICON_SIZE_DP.dp)
+        )
     }
 }
 
@@ -196,9 +233,11 @@ private fun TabIcon(item: NavItem, tint: Color, cartCount: Int) {
  * Pure, because this is the arithmetic that decides whether the indicator lands on the right tab.
  * The capsule is sized to the *slot* - row width divided by the number of destinations, inset by
  * 4 dp on each side - and that is deliberate: an earlier attempt sized it to the selected item's
- * content so it could hold the icon and label side by side, and on this app's five destinations a
- * slot is 70 dp on a 384dp-wide phone (65dp on a 360dp one) while "Categories" at the tab label
- * size needs about 65 dp. The label truncated.
+ * content so it could hold the icon and label side by side, and with the bar's full five
+ * destinations a slot was 70 dp on a 384dp-wide phone (65dp on a 360dp one) while "Categories"
+ * at the tab label size needs about 65 dp. The label truncated. The Swipe tab is now hidden, so
+ * the four current slots are roomier, but the sizing rule stays slot-based: it must hold for any
+ * count the list has.
  *
  * A negative or unmeasured row returns a zero-width capsule rather than a negative one, because
  * `Modifier.width` rejects negative dp and the first frame has not measured yet.
@@ -216,9 +255,29 @@ fun capsuleGeometryPx(
     return (slot * index + insetPx) to width
 }
 
+/** One glyph size for every tab, selected or not (owner instruction 2026-12-20). */
+private const val NAV_ICON_SIZE_DP = 24
+
+/** Gap between the icon and the label under it. */
+private const val NAV_ICON_LABEL_GAP_DP = 2
+
+/**
+ * The pill's own opacity, a step above [BalajiDesign.GlassAlpha]: at 0.94, product names could
+ * still be read through the bar while scrolling.
+ */
+private const val NAV_PILL_ALPHA = 0.985f
+
+/** How far the label rises while fading in, in dp. Subtle - the label is not travelling. */
+private const val NAV_LABEL_RISE_DP = 3
+
 /**
  * A fully rounded, centred pill floating over the page content, with an orange capsule that
  * slides between destinations.
+ *
+ * Layout contract (device-verified): every destination is an equal `weight(1f)` slot, the
+ * capsule is sized to the slot, and the label's space under the icon is always reserved, so
+ * nothing re-lays-out when selection moves. Only the selected label is visible; it fades and
+ * rises a few dp into place while the icon glides up from the centre of the bar.
  *
  * @param onSelect navigation callback, so the component does not own a NavController's policy.
  */
@@ -238,15 +297,20 @@ fun NavPill(
     val reduceMotion = rememberReduceMotion()
     val activeColor = MaterialTheme.colorScheme.primary
     val onActiveColor = MaterialTheme.colorScheme.onPrimary
-    // Measured on the A34 rather than chosen: at 11sp on the 0.94 surface (luminance 248 of 255),
-    // onSurfaceVariant #757575 comes out at 4.35:1, which is under WCAG AA's 4.5:1 for text this
-    // small. onSurface #252525 is 14.4:1. The reference board's inactive labels are dark, not grey,
-    // so this follows the mockup and the guideline instead of trading one for the other.
-    val inactiveColor = MaterialTheme.colorScheme.onSurface
+    // Unselected tabs show an icon only (their label is faded out), so this tint is a graphic
+    // element rather than text: measured on the A34 at 11sp over the 0.94 surface,
+    // onSurfaceVariant #757575 comes out at 4.35:1, past WCAG's 3:1 floor for UI components,
+    // while reading as the muted neutral the pill wants. The selected tab keeps onPrimary.
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     var rowWidthPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val insetPx = with(density) { 4.dp.toPx() }
+    val labelRisePx = with(density) { NAV_LABEL_RISE_DP.dp.toPx() }
+    // Half the space held for the label: what an icon-only tab moves down to sit centred.
+    val iconDropPx = with(density) {
+        (BalajiText.Nav.lineHeight.toPx() + NAV_ICON_LABEL_GAP_DP.dp.toPx()) / 2f
+    }
     val (targetLeft, targetWidth) = capsuleGeometryPx(selectedIndex, rowWidthPx, destinations.size, insetPx)
     // A spring rather than a tween: the capsule should settle with a little weight, and when the
     // user taps two tabs quickly it has to interpolate from where it is, not restart. With the
@@ -269,16 +333,18 @@ fun NavPill(
         // is painted by liquidGlass rather than by the Surface, so the rim and the top specular
         // band land on the fill and under the labels in the right order.
         color = Color.Transparent,
-        shadowElevation = 8.dp,
         modifier = modifier
             // 10dp rather than 16: with five destinations the pill has to give the slots back to
             // the labels. The total distance from the screen edge to a tab (10 + 6) is still what
             // the old 16 + 8 was, so the pill only reads as a little wider, not as crowded.
             .padding(horizontal = 10.dp)
             .widthIn(max = 480.dp)
+            // Cast from under the fill. As the Surface's own elevation it was drawn after
+            // liquidGlass, so the shadow's grey interior landed on top of the white bar.
+            .shadow(elevation = 8.dp, shape = pillShape, clip = false)
             .liquidGlass(
                 shape = pillShape,
-                fill = MaterialTheme.colorScheme.surface.copy(alpha = BalajiDesign.GlassAlpha)
+                fill = MaterialTheme.colorScheme.surface.copy(alpha = NAV_PILL_ALPHA)
             )
     ) {
         Box(
@@ -321,16 +387,19 @@ fun NavPill(
                 destinations.forEachIndexed { index, item ->
                     val selected = index == selectedIndex
                     val tint = if (selected) onActiveColor else inactiveColor
+                    val tabName = tr(item.label)
                     // Icon over label for every destination, selected or not.
                     //
-                    // The reference board draws the selected tab with the icon beside the label,
-                    // and that form was tried here: it cannot work on this app's four destinations.
-                    // Each slot is (screen - 32 dp margin - 16 dp inner padding) / 4, which is 78 dp
-                    // on a 360 dp phone, and "Categories" next to its icon needs about 100 dp. The
-                    // label ellipsised to "Categ…" - the pill clipped the one word that tells you
-                    // where you are, and the brief's own acceptance list forbids clipped text. A
-                    // wider capsule around a truncated word is not the reference; it is the same
-                    // reference with a defect added.
+                    // The label's *space* is always reserved so the icon never jumps when a
+                    // tab is selected; only its visibility animates. The reference board draws
+                    // the selected tab with the icon beside the label, and that form was tried
+                    // here: it cannot work on this app's five destinations. Each slot is
+                    // (screen - 32 dp margin - 16 dp inner padding) / 5, which is 65 dp on a
+                    // 360 dp phone, and "Categories" next to its icon needs about 100 dp. The
+                    // label ellipsised to "Categ…" - the pill clipped the one word that tells
+                    // you where you are, and the brief's own acceptance list forbids clipped
+                    // text. A wider capsule around a truncated word is not the reference; it is
+                    // the same reference with a defect added.
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -340,19 +409,57 @@ fun NavPill(
                                 selected = selected,
                                 onClick = { onSelect(item.route) },
                                 role = Role.Tab
-                            ),
+                            )
+                            // An alpha-0 label is dropped from the accessibility tree, so the
+                            // unselected tabs had no name. The tab states it itself instead.
+                            .semantics { contentDescription = tabName },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        TabIcon(item, tint, cartCount)
-                        Spacer(modifier = Modifier.height(2.dp))
+                        // An unselected icon is centred in the bar; on selection it rises to make
+                        // room for its name. The state read happens inside the graphicsLayer
+                        // lambda, so animation frames never recompose this item.
+                        val iconDrop by animateFloatAsState(
+                            targetValue = if (selected) 0f else 1f,
+                            animationSpec = if (reduceMotion) tween(0) else spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "navIconDrop"
+                        )
+                        TabIcon(
+                            item = item,
+                            selected = selected,
+                            tint = tint,
+                            cartCount = cartCount,
+                            modifier = Modifier.graphicsLayer {
+                                translationY = iconDrop * iconDropPx
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(NAV_ICON_LABEL_GAP_DP.dp))
+                        // Only the selected destination shows its name; the others fade theirs
+                        // out (and the arriving one fades in) so the capsule reads as one
+                        // continuous glide rather than as elements appearing and vanishing.
+                        // The label also rises a few dp into place. Under reduce-motion the alpha
+                        // jumps with the capsule instead.
+                        val labelAlpha by animateFloatAsState(
+                            targetValue = if (selected) 1f else 0f,
+                            animationSpec = if (reduceMotion) tween(0) else tween(
+                                durationMillis = BalajiDesign.Motion.NavSlide
+                            ),
+                            label = "navLabelAlpha"
+                        )
                         Text(
                             text = item.label,
                             color = tint,
                             style = BalajiText.Nav,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics { }.graphicsLayer {
+                                alpha = labelAlpha
+                                translationY = (1f - labelAlpha) * labelRisePx
+                            }
                         )
                     }
                 }

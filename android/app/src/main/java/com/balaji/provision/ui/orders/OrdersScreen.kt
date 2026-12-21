@@ -1,9 +1,7 @@
 package com.balaji.provision.ui.orders
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -34,8 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,14 +40,15 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
+import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,16 +77,11 @@ import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 import kotlinx.coroutines.launch
 
-enum class OrdersTab {
-    ALL,
-    CURRENT,
-    PREVIOUS
-}
-
 @Composable
 fun OrdersScreen(
     onNavigateToSignIn: () -> Unit = {},
     onOpenOrder: (orderId: String) -> Unit = {},
+    onModifyOrder: (orderId: String) -> Unit = {},
     viewModel: OrdersViewModel = hiltViewModel()
 ) {
     val orders by viewModel.orders.collectAsState()
@@ -102,8 +93,11 @@ fun OrdersScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var cancelTarget by remember { mutableStateOf<OrderView?>(null) }
-    var cancelReason by remember { mutableStateOf("") }
+    val strings = LocalAppStrings.current
     var selectedTab by rememberSaveable { mutableStateOf(OrdersTab.ALL) }
+    val ordersByTab = remember(orders) {
+        OrdersTab.entries.associateWith { tab -> ordersFor(tab, orders) }
+    }
 
     // Reviews are submitted from the previous-orders list; one review per delivered order.
     val requestsViewModel: com.balaji.provision.ui.requests.ProductRequestsViewModel = hiltViewModel()
@@ -112,16 +106,6 @@ fun OrdersScreen(
     var reviewComment by remember { mutableStateOf("") }
     var reviewSaving by remember { mutableStateOf(false) }
 
-    val activeStatuses = remember {
-        setOf("pending_review", "accepted", "preparing", "ready_for_dispatch", "out_for_delivery")
-    }
-    val currentOrders = remember(orders) {
-        orders.filter { it.status.lowercase() in activeStatuses }
-    }
-    val previousOrders = remember(orders) {
-        orders.filter { it.status.lowercase() !in activeStatuses }
-    }
-
     LaunchedEffect(refreshError) {
         refreshError?.let { message ->
             snackbarHostState.showSnackbar(message)
@@ -129,15 +113,24 @@ fun OrdersScreen(
         }
     }
 
+    // Coming back to this screen (from the tracking screen, or via the Orders tab) re-fetches
+    // the list, so the buttons and status chips reflect the store's current status instead of
+    // the copy fetched when the screen was first opened. The first composition is skipped
+    // because the ViewModel's own init already fetched; the flag rides the back-stack entry's
+    // saved state, so returning from tracking (which does not recreate the entry) still
+    // triggers the refresh. Errors go through the existing refresh banner/snackbar.
+    var ordersRefreshedOnce by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (ordersRefreshedOnce) viewModel.fetchOrders() else ordersRefreshedOnce = true
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             StoreTopBar(
                 title = "Orders",
-                subtitle = when {
-                    orders.isEmpty() -> "Your order history"
-                    currentOrders.isNotEmpty() -> "${currentOrders.size} active · ${previousOrders.size} past"
-                    else -> "${orders.size} ${if (orders.size == 1) "order" else "orders"}"
-                },
+                // The counts live on the filter below, so the subtitle only fills in while there
+                // is nothing to filter.
+                subtitle = if (orders.isEmpty()) "Your order history" else null,
                 leadingIcon = Icons.Default.ReceiptLong,
                 trailing = {
                     IconButton(onClick = { viewModel.fetchOrders() }) {
@@ -145,6 +138,15 @@ fun OrdersScreen(
                             Icons.Default.Refresh,
                             contentDescription = tr("Refresh orders"),
                             tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                below = {
+                    if (orders.isNotEmpty()) {
+                        OrdersFilterTabs(
+                            selected = selectedTab,
+                            countOf = { tab -> ordersByTab.getValue(tab).size },
+                            onSelect = { selectedTab = it }
                         )
                     }
                 }
@@ -185,168 +187,48 @@ fun OrdersScreen(
                 }
 
                 else -> {
-                    // Filter Chips Bar. Horizontally scrollable: at a 1.1x font scale
-                    // "Previous (10)" wrapped onto two lines inside an equal-width row.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedTab == OrdersTab.ALL,
-                            onClick = { selectedTab = OrdersTab.ALL },
-                            label = { Text("All (${orders.size})", maxLines = 1) },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    val visibleOrders = ordersByTab.getValue(selectedTab)
+                    if (visibleOrders.isEmpty()) {
+                        if (selectedTab == OrdersTab.CURRENT) {
+                            EmptyOrdersSubState(
+                                icon = Icons.Default.LocalShipping,
+                                title = "No active orders",
+                                message = "You don't have any in-progress orders right now."
                             )
-                        )
-                        FilterChip(
-                            selected = selectedTab == OrdersTab.CURRENT,
-                            onClick = { selectedTab = OrdersTab.CURRENT },
-                            label = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (currentOrders.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (selectedTab == OrdersTab.CURRENT)
-                                                        MaterialTheme.colorScheme.onPrimary
-                                                    else
-                                                        MaterialTheme.appColors.success
-                                                )
-                                        )
-                                    }
-                                    Text("Current (${currentOrders.size})", maxLines = 1)
-                                }
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            EmptyOrdersSubState(
+                                icon = Icons.Default.ReceiptLong,
+                                title = "No previous orders",
+                                message = "Your completed and cancelled orders will be saved here."
                             )
-                        )
-                        FilterChip(
-                            selected = selectedTab == OrdersTab.PREVIOUS,
-                            onClick = { selectedTab = OrdersTab.PREVIOUS },
-                            label = { Text("Previous (${previousOrders.size})", maxLines = 1) },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        // The floating navigation pill is drawn over this list, so the list has
-                        // to be scrollable past it or the last order would be unreachable.
-                        contentPadding = PaddingValues(bottom = navPillReserve()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (selectedTab) {
-                            OrdersTab.ALL -> {
-                                if (currentOrders.isNotEmpty()) {
-                                    item(key = "hdr_current") {
-                                        OrdersSectionHeader(
-                                            title = "Current Orders",
-                                            count = currentOrders.size,
-                                            isLive = true
-                                        )
-                                    }
-                                    items(currentOrders, key = { it.id }) { order ->
-                                        OrderCard(
-                                            order = order,
-                                            isCurrent = true,
-                                            onOpen = { onOpenOrder(order.id) },
-                                            onCancel = {
-                                                cancelReason = ""
-                                                cancelTarget = order
-                                            }
-                                        )
-                                    }
-                                }
-
-                                if (previousOrders.isNotEmpty()) {
-                                    item(key = "hdr_previous") {
-                                        OrdersSectionHeader(
-                                            title = "Previous Orders",
-                                            count = previousOrders.size,
-                                            isLive = false
-                                        )
-                                    }
-                                    items(previousOrders, key = { it.id }) { order ->
-                                        OrderCard(
-                                            order = order,
-                                            isCurrent = false,
-                                            onOpen = { onOpenOrder(order.id) },
-                                            onReview = { reviewTarget = order },
-                                            onCancel = {
-                                                cancelReason = ""
-                                                cancelTarget = order
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            OrdersTab.CURRENT -> {
-                                if (currentOrders.isEmpty()) {
-                                    item(key = "empty_current") {
-                                        EmptyOrdersSubState(
-                                            icon = Icons.Default.LocalShipping,
-                                            title = "No active orders",
-                                            message = "You don't have any in-progress orders right now."
-                                        )
-                                    }
-                                } else {
-                                    items(currentOrders, key = { it.id }) { order ->
-                                        OrderCard(
-                                            order = order,
-                                            isCurrent = true,
-                                            onOpen = { onOpenOrder(order.id) },
-                                            onCancel = {
-                                                cancelReason = ""
-                                                cancelTarget = order
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            OrdersTab.PREVIOUS -> {
-                                if (previousOrders.isEmpty()) {
-                                    item(key = "empty_previous") {
-                                        EmptyOrdersSubState(
-                                            icon = Icons.Default.ReceiptLong,
-                                            title = "No previous orders",
-                                            message = "Your completed and cancelled orders will be saved here."
-                                        )
-                                    }
-                                } else {
-                                    items(previousOrders, key = { it.id }) { order ->
-                                        OrderCard(
-                                            order = order,
-                                            isCurrent = false,
-                                            onOpen = { onOpenOrder(order.id) },
-                                            onReview = { reviewTarget = order },
-                                            onCancel = {
-                                                cancelReason = ""
-                                                cancelTarget = order
-                                            }
-                                        )
-                                    }
+                        }
+                    } else {
+                        // Keyed by tab: each filter opens at its newest order instead of
+                        // inheriting the scroll position of the one before.
+                        key(selectedTab) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                // The floating navigation pill is drawn over this list, so the
+                                // list has to be scrollable past it or the last order would be
+                                // unreachable.
+                                contentPadding = PaddingValues(
+                                    start = BalajiDesign.ScreenPadding,
+                                    end = BalajiDesign.ScreenPadding,
+                                    top = 12.dp,
+                                    bottom = navPillReserve()
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(visibleOrders, key = { it.id }) { order ->
+                                    val live = isLiveOrder(order.status)
+                                    OrderCard(
+                                        order = order,
+                                        isCurrent = live,
+                                        onOpen = { onOpenOrder(order.id) },
+                                        onModify = { onModifyOrder(order.id) },
+                                        onReview = if (live) null else ({ reviewTarget = order }),
+                                        onCancel = { cancelTarget = order }
+                                    )
                                 }
                             }
                         }
@@ -364,46 +246,20 @@ fun OrdersScreen(
     }
 
     cancelTarget?.let { order ->
-        AlertDialog(
-            onDismissRequest = { if (!isCancelling) cancelTarget = null },
-            title = { Text("Cancel order #${order.publicOrderNumber}?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("This cannot be undone. The store will see the cancellation immediately.")
-                    OutlinedTextField(
-                        value = cancelReason,
-                        onValueChange = { cancelReason = it },
-                        label = { Text("Reason (optional)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isCancelling,
-                    onClick = {
-                        scope.launch {
-                            val result = viewModel.cancelOrder(order.id, cancelReason)
-                            when (result) {
-                                is CancelOrderResult.Success -> {
-                                    cancelTarget = null
-                                    snackbarHostState.showSnackbar("Order cancelled")
-                                }
-                                is CancelOrderResult.Failure -> {
-                                    snackbarHostState.showSnackbar(result.message)
-                                }
-                            }
+        CancelOrderDialog(
+            orderNumber = order.publicOrderNumber,
+            isCancelling = isCancelling,
+            onDismiss = { cancelTarget = null },
+            onConfirm = { reason ->
+                scope.launch {
+                    when (val result = viewModel.cancelOrder(order.id, reason)) {
+                        is CancelOrderResult.Success -> {
+                            cancelTarget = null
+                            snackbarHostState.showSnackbar(strings.text("Order cancelled"))
                         }
+                        is CancelOrderResult.Failure ->
+                            snackbarHostState.showSnackbar(strings.text(result.message))
                     }
-                ) {
-                    Text(if (isCancelling) "Cancelling..." else "Cancel order")
-                }
-            },
-            dismissButton = {
-                TextButton(enabled = !isCancelling, onClick = { cancelTarget = null }) {
-                    Text("Keep order")
                 }
             }
         )
@@ -433,7 +289,7 @@ fun OrdersScreen(
                         label = { Text("Comment (optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard)
                     )
                 }
             },
@@ -474,6 +330,7 @@ fun OrderCard(
     order: OrderView,
     isCurrent: Boolean = false,
     onCancel: () -> Unit,
+    onModify: () -> Unit,
     onOpen: () -> Unit = {},
     onReview: (() -> Unit)? = null
 ) {
@@ -482,10 +339,10 @@ fun OrderCard(
             .fillMaxWidth()
             .clickable(onClick = onOpen)
             .liquidGlass(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.colorScheme.surface
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         // The border marks the order currently in flight; it is state, not decoration, so it
         // stays on top of the rim.
         border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
@@ -506,12 +363,7 @@ fun OrderCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (isCurrent) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.appColors.success)
-                            )
+                            LiveOrderDot()
                         }
                         Text(
                             "#${order.publicOrderNumber}",
@@ -537,12 +389,12 @@ fun OrderCard(
             if (order.hasRemovedItems) {
                 Surface(
                     color = Color.Transparent,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
                         .liquidGlass(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                             fill = MaterialTheme.colorScheme.errorContainer
                         )
                 ) {
@@ -640,103 +492,74 @@ fun OrderCard(
                 )
             }
 
-            // Action Buttons
+            // One main button per state (see orderActionFor), plus at most one quieter companion.
+            // The card itself always opens the order, so progress is never locked away.
+            val action = orderActionFor(order.status)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (order.canCancel) {
-                    OutlinedButton(
+                if (action == OrderAction.MODIFY) {
+                    TextButton(
                         onClick = onCancel,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(BalajiDesign.RadiusPill),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
+                            .height(BalajiDesign.MinTouchTarget)
                     ) {
-                        Text("Cancel", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "Cancel order",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1
+                        )
                     }
                 }
-
-                if (!order.canCancel && order.status.equals("delivered", ignoreCase = true) &&
-                    onReview != null
-                ) {
+                if (order.status.equals("delivered", ignoreCase = true) && onReview != null) {
                     OutlinedButton(
-                        onClick = { onReview.invoke() },
+                        onClick = onReview,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
+                            .height(BalajiDesign.MinTouchTarget),
                         shape = RoundedCornerShape(BalajiDesign.RadiusPill),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Text("Rate order", style = MaterialTheme.typography.labelMedium)
+                        Text("Rate order", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
                 }
-
                 Button(
-                    onClick = onOpen,
+                    onClick = if (action == OrderAction.MODIFY) onModify else onOpen,
                     modifier = Modifier
-                        .weight(if (order.canCancel) 1.5f else 1f)
-                        .height(44.dp),
+                        .weight(1f)
+                        .height(BalajiDesign.MinTouchTarget),
                     shape = RoundedCornerShape(BalajiDesign.RadiusPill),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isCurrent)
-                            MaterialTheme.colorScheme.primary
-                        else
-                            MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = if (isCurrent)
-                            MaterialTheme.colorScheme.onPrimary
-                        else
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = if (action == OrderAction.DETAILS) {
+                        ButtonDefaults.filledTonalButtonColors()
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    }
                 ) {
                     Icon(
-                        imageVector = if (isCurrent) Icons.Default.LocalShipping else Icons.Default.ReceiptLong,
+                        imageVector = when (action) {
+                            OrderAction.MODIFY -> Icons.Default.Edit
+                            OrderAction.TRACK -> Icons.Default.LocalShipping
+                            OrderAction.DETAILS -> Icons.Default.ReceiptLong
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isCurrent) "Track Order" else "View Details",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        text = action.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun OrdersSectionHeader(
-    title: String,
-    count: Int,
-    isLive: Boolean
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (isLive) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.appColors.success)
-            )
-        }
-        Text(
-            text = "$title ($count)",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = if (isLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 

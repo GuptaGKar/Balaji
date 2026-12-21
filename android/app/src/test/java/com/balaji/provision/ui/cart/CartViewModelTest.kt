@@ -5,6 +5,8 @@ import com.balaji.provision.data.network.PlaceOrderResponse
 import com.balaji.provision.data.repository.CartRepository
 import com.balaji.provision.data.repository.CatalogRepository
 import com.balaji.provision.data.repository.PlaceOrderResult
+import com.balaji.provision.domain.model.AvailableCoupon
+import com.balaji.provision.domain.model.AvailableCouponsResult
 import com.balaji.provision.domain.model.Cart
 import com.balaji.provision.domain.model.CartItem
 import com.balaji.provision.domain.model.QuoteBreakdown
@@ -13,6 +15,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -130,6 +134,105 @@ class CartViewModelTest {
         assertEquals(OrderPlacementState.Idle, viewModel.orderPlacement.value)
     }
 
+    @Test
+    fun `blank coupon input and apply both clear the pending coupon`() = runTest(dispatcher) {
+        viewModel.onCouponInputChange("SAVE10")
+        viewModel.applyCoupon()
+        assertEquals(listOf("SAVE10"), repository.appliedCoupons)
+
+        viewModel.onCouponInputChange("")
+        assertEquals(1, repository.removeCouponCalls)
+
+        viewModel.onCouponInputChange("")
+        viewModel.applyCoupon()
+        assertEquals(2, repository.removeCouponCalls)
+    }
+
+    @Test
+    fun `picking an available coupon fills the input and applies it`() = runTest(dispatcher) {
+        viewModel.applyCouponCode("WELCOME50")
+
+        assertEquals("WELCOME50", viewModel.couponInput.value)
+        assertEquals(listOf("WELCOME50"), repository.appliedCoupons)
+    }
+
+    @Test
+    fun `available coupons load into state and surface errors`() = runTest(dispatcher) {
+        repository.availableResult = AvailableCouponsResult(
+            coupons = listOf(
+                AvailableCoupon(
+                    code = "SAVE10",
+                    discountType = "percent_off",
+                    discountValue = 10,
+                    showAsRupees = true,
+                    displayAmountPaise = 5000,
+                    eligible = true
+                )
+            )
+        )
+
+        viewModel.loadAvailableCoupons()
+        advanceUntilIdle()
+
+        val state = viewModel.availableCoupons.value
+        assertEquals(true, state.hasLoaded)
+        assertEquals(1, state.coupons.size)
+        assertEquals("SAVE10", state.coupons.single().code)
+        assertEquals(null, state.error)
+
+        repository.availableResult = AvailableCouponsResult(error = "Offline")
+        viewModel.loadAvailableCoupons()
+        advanceUntilIdle()
+
+        assertEquals("Offline", viewModel.availableCoupons.value.error)
+    }
+
+    @Test
+    fun `a newer coupon request replaces the one still running`() = runTest(dispatcher) {
+        repository.availableDelayMs = 1_000
+        repository.availableResult = AvailableCouponsResult(listOf(AvailableCoupon(code = "OLD")))
+        viewModel.loadAvailableCoupons()
+        advanceTimeBy(500)
+        repository.availableResult = AvailableCouponsResult(listOf(AvailableCoupon(code = "NEW")))
+        viewModel.loadAvailableCoupons()
+        advanceUntilIdle()
+
+        val state = viewModel.availableCoupons.value
+        assertEquals(listOf("NEW"), state.coupons.map { it.code })
+        assertEquals(false, state.isLoading)
+    }
+
+    @Test
+    fun `removing a coupon keeps the list so another can be picked`() = runTest(dispatcher) {
+        repository.availableResult = AvailableCouponsResult(listOf(AvailableCoupon(code = "SAVE10")))
+        viewModel.loadAvailableCoupons()
+        advanceUntilIdle()
+        viewModel.removeCoupon()
+
+        assertEquals(1, viewModel.availableCoupons.value.coupons.size)
+        assertEquals("", viewModel.couponInput.value)
+    }
+
+    @Test
+    fun `the coupon row counts usable coupons before unusable ones`() {
+        val usable = AvailableCoupon(code = "A", eligible = true)
+        val blocked = AvailableCoupon(code = "B", eligible = false)
+        assertEquals(null, couponRowHint(emptyList()))
+        assertEquals("1 coupon available", couponRowHint(listOf(blocked)))
+        assertEquals("1 coupon you can use now", couponRowHint(listOf(usable, blocked)))
+        assertEquals("2 coupons you can use now", couponRowHint(listOf(usable, usable)))
+    }
+
+    @Test
+    fun `a free delivery coupon states the server's rupee saving`() {
+        val coupon = AvailableCoupon(code = "FREE", discountType = "free_delivery")
+        assertEquals("Free delivery", coupon.savingLabel)
+        assertEquals(
+            "Free delivery · saves ₹30.00",
+            coupon.copy(deliverySavingsPaise = 3000).savingLabel
+        )
+    }
+
     private fun testAddress() = AddressRequest(
         recipient_name = "Test",
         phone = "9999999999",
@@ -142,6 +245,24 @@ class CartViewModelTest {
         override val quoteFlow: StateFlow<QuoteBreakdown?> = MutableStateFlow(null)
         var placeResult: PlaceOrderResult = PlaceOrderResult.Failure("not configured")
         var placeCalls = 0
+        val appliedCoupons = mutableListOf<String>()
+        var removeCouponCalls = 0
+        var availableResult = AvailableCouponsResult()
+        var availableDelayMs = 0L
+
+        override fun applyCoupon(code: String) {
+            appliedCoupons.add(code)
+        }
+
+        override fun removeCoupon() {
+            removeCouponCalls++
+        }
+
+        override suspend fun fetchAvailableCoupons(): AvailableCouponsResult {
+            val answer = availableResult
+            delay(availableDelayMs)
+            return answer
+        }
 
         override suspend fun getCart(): Cart = cartFlow.value
 

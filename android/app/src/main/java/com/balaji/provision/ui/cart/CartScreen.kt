@@ -1,8 +1,14 @@
 package com.balaji.provision.ui.cart
 
+import com.balaji.provision.ui.components.YouSaved
+import com.balaji.provision.ui.components.formatSaving
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,14 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -40,12 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,12 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,9 +89,28 @@ import com.balaji.provision.ui.components.SlideToConfirm
 import com.balaji.provision.ui.components.StickyBottomBar
 import com.balaji.provision.ui.components.WeightedQuantityDialog
 import com.balaji.provision.ui.home.HomeViewModel
+import com.balaji.provision.ui.rewards.RewardsViewModel
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+/** One cart line in the middle of being removed: what it was, so Undo can restore it exactly. */
+private data class CartPendingRemoval(
+    val productId: String,
+    val qtyBase: Long,
+    val name: String
+)
+
+/** Long enough for the row's collapse to finish before the line leaves the cart. */
+private const val CART_REMOVE_COLLAPSE_MS = 300L
+
+/** How long the Undo bar offers to bring the line back. */
+private const val CART_UNDO_WINDOW_MS = 5_000L
+
+/** Pause before asking which coupons fit a basket that is still changing. */
+private const val COUPON_RELOAD_DELAY_MS = 400L
 
 @Composable
 fun CartScreen(
@@ -104,6 +120,9 @@ fun CartScreen(
     onBack: () -> Unit = {},
     onOpenProduct: (productId: String) -> Unit = {},
     homeViewModel: HomeViewModel = hiltViewModel(),
+    // Scratch cards live in this panel's coupon area (the "Coupons section"), so the panel
+    // drives the same rewards state Profile used to own.
+    rewardsViewModel: RewardsViewModel = hiltViewModel(),
     // Shared with the shell: a per-destination copy made "delete the last address" leave the
     // onboarding gate's copy populated, so the app stayed in the shell with no address.
     accountViewModel: AccountViewModel
@@ -112,7 +131,9 @@ fun CartScreen(
     val quote by viewModel.quote.collectAsState()
     val error by viewModel.error.collectAsState()
     val couponInput by viewModel.couponInput.collectAsState()
+    val availableCoupons by viewModel.availableCoupons.collectAsState()
     val homeState by homeViewModel.state.collectAsState()
+    val rewardsState by rewardsViewModel.state.collectAsState()
     val accountState by accountViewModel.state.collectAsState()
     val placement by viewModel.orderPlacement.collectAsState()
     val unavailableLines = quote?.lines?.filter { !it.available }.orEmpty()
@@ -146,6 +167,13 @@ fun CartScreen(
 
     LaunchedEffect(Unit) { accountViewModel.refresh() }
 
+    // A scratched card issues a personal coupon server-side; the moment the reveal lands the
+    // "Available coupons" list below has to include it, because this panel is now the single
+    // place a personal coupon can be seen and applied.
+    LaunchedEffect(rewardsState.revealed) {
+        if (rewardsState.revealed != null) viewModel.loadAvailableCoupons()
+    }
+
     // Per-PIN pricing follows the chosen address. The coordinates are keyed too, because
     // re-pinning an address inside a different delivery area changes the fee without changing
     // its PIN. Only the old checkout screen used to pass them, so the basket quoted the
@@ -153,6 +181,25 @@ fun CartScreen(
     LaunchedEffect(selectedAddress?.postalCode, selectedAddress?.lat, selectedAddress?.lng) {
         viewModel.setDeliveryPin(selectedAddress?.postalCode)
         viewModel.setDeliveryLocation(selectedAddress?.lat, selectedAddress?.lng)
+    }
+
+    // Which coupons fit depends on the basket and the drop point, so the list is asked for again
+    // whenever either changes. The pause lets the address above reach the repository first and
+    // turns a run of quick taps on "+" into one request.
+    LaunchedEffect(
+        cart.items,
+        selectedAddress?.postalCode,
+        selectedAddress?.lat,
+        selectedAddress?.lng
+    ) {
+        if (cart.items.isEmpty()) return@LaunchedEffect
+        delay(COUPON_RELOAD_DELAY_MS)
+        viewModel.loadAvailableCoupons()
+    }
+    LaunchedEffect(Unit) {
+        if (rewardsState.scratch == null && !rewardsState.isLoadingScratch) {
+            rewardsViewModel.loadScratch()
+        }
     }
 
     // Deleting the chosen address has to fall back to another one, otherwise the quote keeps
@@ -173,7 +220,64 @@ fun CartScreen(
     }
 
     var showClearDialog by remember { mutableStateOf(false) }
+    var showCoupons by rememberSaveable { mutableStateOf(false) }
+    val couponApplied = quote?.couponApplied == true
+    // The server has confirmed the coupon, so the card has done its job.
+    LaunchedEffect(couponApplied) {
+        if (couponApplied) showCoupons = false
+    }
     var weightedProductDialog by remember { mutableStateOf<Pair<Product, Long>?>(null) }
+
+    // Removal is two-phase so the row can collapse before the line actually leaves the cart:
+    // [pendingRemoval] is set the moment the customer asks to remove, the row animates out,
+    // the cart line is removed only once that animation has finished, and an Undo bar then
+    // offers a short window to put the exact product and quantity back. If the removal itself
+    // fails (the line is still in [cart] when Undo is pressed) the undo only clears the state
+    // instead of adding a duplicate line on top of the one that never left.
+    var pendingRemoval by remember { mutableStateOf<CartPendingRemoval?>(null) }
+    var removalCommitted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingRemoval, removalCommitted) {
+        val pending = pendingRemoval ?: return@LaunchedEffect
+        if (!removalCommitted) {
+            // Wait out the collapse, then commit. If the screen goes away mid-collapse the
+            // cancellation handler finishes the removal so no line is left invisible-but-present.
+            try {
+                delay(CART_REMOVE_COLLAPSE_MS)
+            } catch (e: CancellationException) {
+                viewModel.removeItem(pending.productId)
+                throw e
+            }
+            viewModel.removeItem(pending.productId)
+            removalCommitted = true
+        } else {
+            delay(CART_UNDO_WINDOW_MS)
+            pendingRemoval = null
+            removalCommitted = false
+        }
+    }
+
+    fun beginRemoval(pending: CartPendingRemoval) {
+        // Collapsing already: one at a time, taps during the ~300 ms animation are dropped so
+        // two removals cannot race each other. An undo window in progress is replaced instead:
+        // that line is already gone, so its window simply ends now and the new removal gets
+        // the full sequence - the tap is never silently ignored.
+        if (pendingRemoval != null && !removalCommitted) return
+        pendingRemoval = pending
+        removalCommitted = false
+    }
+
+    fun undoRemoval() {
+        val pending = pendingRemoval ?: return
+        // Did the line actually leave the cart? If the removal failed the product is still
+        // there and restoring the quantity would duplicate it.
+        val alreadyGone = cart.items.none { it.productId == pending.productId }
+        pendingRemoval = null
+        removalCommitted = false
+        if (alreadyGone) {
+            viewModel.addItem(pending.productId, pending.qtyBase)
+        }
+    }
 
     weightedProductDialog?.let { (prod, currentGrams) ->
         WeightedQuantityDialog(
@@ -207,6 +311,24 @@ fun CartScreen(
                     Text("Keep items")
                 }
             }
+        )
+    }
+
+    if (showCoupons) {
+        CouponSheet(
+            couponInput = couponInput,
+            couponError = quote?.couponError,
+            availableCoupons = availableCoupons,
+            scratchState = rewardsState,
+            onInputChange = viewModel::onCouponInputChange,
+            onApplyInput = viewModel::applyCoupon,
+            onApplyCode = viewModel::applyCouponCode,
+            onRetryCoupons = viewModel::loadAvailableCoupons,
+            onScratch = rewardsViewModel::scratch,
+            onScratchRetry = rewardsViewModel::loadScratch,
+            onDismissRevealed = rewardsViewModel::dismissRevealed,
+            onClearScratchFeedback = rewardsViewModel::clearScratchFeedback,
+            onDismiss = { showCoupons = false }
         )
     }
 
@@ -303,15 +425,34 @@ fun CartScreen(
 
         if (cart.items.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                EmptyState(
-                    icon = Icons.Default.ShoppingCart,
-                    title = "Your cart is empty",
-                    message = "Browse the store and add the groceries you need. They will be waiting here for checkout.",
-                    actionLabel = "Start shopping",
-                    onAction = onNavigateToCatalog
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        icon = Icons.Default.ShoppingCart,
+                        title = "Your cart is empty",
+                        message = "Browse the store and add the groceries you need. They will be waiting here for checkout.",
+                        actionLabel = "Start shopping",
+                        onAction = onNavigateToCatalog
+                    )
+                }
+                // Removing the *last* line drops into this empty state, so the undo bar that
+                // lives in the non-empty branch above disappears with it. On device that left
+                // the customer with a vanished cart and no way back. Offer the same 5 s undo
+                // window here, lifted clear of the floating nav pill. The top-level helper
+                // avoids the ColumnScope.AnimatedVisibility overload captured by this Box.
+                CartUndoSlot(
+                    visible = pendingRemoval != null && removalCommitted,
+                    name = pendingRemoval?.name.orEmpty(),
+                    onUndo = { undoRemoval() },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = NAV_PILL_RESERVE_DP.dp)
                 )
             }
         } else {
@@ -348,6 +489,19 @@ fun CartScreen(
                         )
                     }
 
+                    // Above the items (owner request 2026-12-21): under a long basket, behind a
+                    // closed row, customers never found the coupons they could use.
+                    item(key = "coupon") {
+                        CouponRow(
+                            appliedCode = quote?.couponCode,
+                            couponApplied = couponApplied,
+                            couponError = quote?.couponError,
+                            availableCoupons = availableCoupons,
+                            onOpen = { showCoupons = true },
+                            onRemove = viewModel::removeCoupon
+                        )
+                    }
+
                     item(key = "delivery_instructions") {
                         DeliveryInstructionsCard(
                             note = customerNote,
@@ -358,33 +512,42 @@ fun CartScreen(
                     items(cart.items, key = { it.productId }) { item ->
                         val lineInfo = quote?.lines?.find { it.productId == item.productId }
                         val product = viewModel.findProduct(item.productId)
-                        CartItemRow(
-                            item = item,
-                            lineInfo = lineInfo,
-                            product = product,
-                            onEditWeight = { prod ->
-                                weightedProductDialog = Pair(prod, item.qtyBase)
-                            },
-                            onQuantityChange = { newQty ->
-                                viewModel.updateQuantity(item.productId, newQty)
-                            },
-                            onRemove = { viewModel.removeItem(item.productId) },
-                            onOpenProduct = onOpenProduct
-                        )
-                    }
-
-                    // The reference puts the coupon after the lines: it is part of the basket,
-                    // not a promotion banner above it.
-                    item(key = "coupon") {
-                        CouponCard(
-                            couponInput = couponInput,
-                            appliedCode = quote?.couponCode,
-                            couponApplied = quote?.couponApplied == true,
-                            couponError = quote?.couponError,
-                            onInputChange = viewModel::onCouponInputChange,
-                            onApply = viewModel::applyCoupon,
-                            onRemove = viewModel::removeCoupon
-                        )
+                        // The row collapses out before the line is removed from the cart, so
+                        // the rows below glide up instead of jumping. The key stays the
+                        // product id, so nothing else in the list recomposes for this.
+                        AnimatedVisibility(
+                            visible = pendingRemoval?.productId != item.productId,
+                            enter = expandVertically(
+                                animationSpec = tween(BalajiDesign.Motion.Collapse)
+                            ) + fadeIn(tween(BalajiDesign.Motion.NumberSlide)),
+                            exit = shrinkVertically(
+                                animationSpec = tween(BalajiDesign.Motion.Collapse)
+                            ) + fadeOut(tween(BalajiDesign.Motion.NumberSlide))
+                        ) {
+                            CartItemRow(
+                                item = item,
+                                lineInfo = lineInfo,
+                                product = product,
+                                onEditWeight = { prod ->
+                                    weightedProductDialog = Pair(prod, item.qtyBase)
+                                },
+                                onQuantityChange = { newQty ->
+                                    viewModel.updateQuantity(item.productId, newQty)
+                                },
+                                onRemove = {
+                                    beginRemoval(
+                                        CartPendingRemoval(
+                                            productId = item.productId,
+                                            qtyBase = item.qtyBase,
+                                            name = lineInfo?.name
+                                                ?: product?.name
+                                                ?: "Item"
+                                        )
+                                    )
+                                },
+                                onOpenProduct = onOpenProduct
+                            )
+                        }
                     }
 
                     // Free-item coupon: the customer names which gift they want.
@@ -438,9 +601,9 @@ fun CartScreen(
                             colors = CardDefaults.cardColors(
                                 containerColor = Color.Transparent
                             ),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                             modifier = Modifier.liquidGlass(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                                 fill = MaterialTheme.colorScheme.errorContainer
                             )
                         ) {
@@ -462,6 +625,14 @@ fun CartScreen(
                 }
             }
 
+            // Undo window: appears only once the row has collapsed *and* the line has actually
+            // left the cart, so the bar never offers to undo something that has not happened.
+            CartUndoSlot(
+                visible = pendingRemoval != null && removalCommitted,
+                name = pendingRemoval?.name.orEmpty(),
+                onUndo = { undoRemoval() }
+            )
+
             StickyBottomBar(
                 // The navigation pill is drawn over the bottom of the window, and this bar holds
                 // the only route out of the basket, so it is lifted clear of the pill rather than
@@ -473,6 +644,9 @@ fun CartScreen(
                         storeOpen = homeState.storeOpen,
                         place = ClosedPanelPlace.Cart
                     )
+                    // Always in view beside the action, instead of only under the total at the
+                    // far end of the page. The amount is the server's, never worked out here.
+                    quote?.savedPaise?.takeIf { it > 0L }?.let { YouSaved(it) }
                     // A disabled slide is silent about why, so the one reason a customer can
                     // act on is spelled out here instead of leaving a dead control.
                     if (selectedAddressMissingPin) {
@@ -569,9 +743,9 @@ fun CartItemRow(
     }
     // A reference amount only. Orders and quotes never read it; the server price is the
     // line total below, and the struck value is the catalogue MRP scaled to this line.
-    val lineMrpPaise = product?.mrpPaise
-        ?.takeIf { it > product.pricePaise }
-        ?.let { mrp -> if (multiplePacks) mrp * item.qtyBase else mrp }
+    val lineSavedPaise = lineInfo?.mrpSavingsPaise ?: 0L
+    // The struck amount is the server's line total plus the server's saving on that line.
+    val lineMrpPaise = if (lineSavedPaise > 0L) totalPaise + lineSavedPaise else null
     // Resolved before the semantics lambda: tr() is composable, the lambda is not.
     val removeActionLabel = tr("Remove $name from cart")
 
@@ -652,26 +826,20 @@ fun CartItemRow(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (lineMrpPaise != null) {
-                    // MRP on its own line. Inline three amounts in a 100 dp column clipped
-                    // the ADD/stepper column on device, and a struck price that wraps mid-number
-                    // is worse than a taller card.
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = formatPaise(lineMrpPaise),
-                            style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (product.hasVisibleDiscount) {
-                            Text(
-                                text = "${product.discountPercent}% OFF",
-                                style = BalajiText.Metadata.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.appColors.success
-                            )
-                        }
-                    }
+                    // One under the other: side by side, "₹24 OFF" broke in two beside the
+                    // stepper on a 360 dp screen.
+                    Text(
+                        text = formatPaise(lineMrpPaise),
+                        style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = formatSaving(lineSavedPaise),
+                        style = BalajiText.Metadata.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.appColors.success,
+                        maxLines = 1
+                    )
                 }
                 // When a line is more than one pack, the bold amount is the line total and the
                 // unit rate has to stay visible, otherwise "₹60" next to a "1" stepper reads as
@@ -729,6 +897,8 @@ fun CartItemRow(
                         )
                     }
                 }
+            } else if (product == null) {
+                TextButton(onClick = onRemove) { Text("Remove") }
             } else if (isWeighted) {
                 Text(
                     text = lineInfo?.displayQty ?: formatWeightGrams(item.qtyBase),
@@ -757,16 +927,77 @@ fun CartItemRow(
     }
 }
 
+/**
+ * The short-lived bar offering to restore a just-removed line.
+ *
+ * Deliberately small and unobtrusive: one line of text and one action, stacked above the
+ * place-order bar rather than floating over content, so it cannot cover the totals or the
+ * checkout control while it is up.
+ */
+@Composable
+private fun CartUndoSlot(
+    visible: Boolean,
+    name: String,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(BalajiDesign.Motion.NumberSlide)) +
+            slideInVertically(
+                animationSpec = tween(BalajiDesign.Motion.NumberSlide),
+                initialOffsetY = { it }
+            ),
+        exit = fadeOut(tween(BalajiDesign.Motion.NumberSlide)),
+        modifier = modifier
+    ) {
+        CartUndoBar(name = name, onUndo = onUndo)
+    }
+}
+
+@Composable
+private fun CartUndoBar(name: String, onUndo: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .liquidGlass(
+                shape = RoundedCornerShape(BalajiDesign.RadiusPill),
+                fill = MaterialTheme.colorScheme.inverseSurface
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "Removed $name",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onUndo) {
+            Text(
+                text = "Undo",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
 @Composable
 private fun UnavailableItemsCard(unavailableLines: List<QuoteBreakdown.Line>) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.colorScheme.errorContainer
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         colors = CardDefaults.cardColors(
             containerColor = Color.Transparent
         )
@@ -822,14 +1053,14 @@ fun OrderSummaryCard(quote: QuoteBreakdown) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
                         .background(MaterialTheme.appColors.successContainer)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "You Save",
+                        text = "Coupon discount",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.appColors.onSuccessContainer
@@ -955,14 +1186,14 @@ private fun FreeItemPickerCard(
     onSelect: (String?) -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         // Elevation 0: a shadow under a transparent glass fill read as a grey halo on device.
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.colorScheme.surface
             )
     ) {
@@ -1006,7 +1237,7 @@ private fun FreeItemPickerCard(
                 Card(
                     onClick = { onSelect(if (selected) null else option.productId) },
                     enabled = option.claimable,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     border = if (selected) {
                         androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.appColors.success)
                     } else {
@@ -1097,7 +1328,7 @@ private fun FreeItemRow(
     regularPricePaise: Long
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
             MaterialTheme.appColors.success.copy(alpha = 0.6f)
@@ -1110,7 +1341,7 @@ private fun FreeItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                 fill = MaterialTheme.appColors.successContainer
             )
     ) {
@@ -1150,172 +1381,6 @@ private fun FreeItemRow(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.appColors.success
                 )
-            }
-        }
-    }
-}
-
-/**
- * Coupon row. Collapsed it is a single line, like the reference: the code field is not worth
- * a permanent card in a basket most customers never apply a coupon to. Tapping the row opens
- * the field; a successful apply collapses it back to the applied state.
- */
-@Composable
-private fun CouponCard(
-    couponInput: String,
-    appliedCode: String?,
-    couponApplied: Boolean,
-    couponError: String?,
-    onInputChange: (String) -> Unit,
-    onApply: () -> Unit,
-    onRemove: () -> Unit
-) {
-    val focusManager = LocalFocusManager.current
-    val applied = couponApplied && !appliedCode.isNullOrBlank()
-    var expanded by rememberSaveable { mutableStateOf(false) }
-
-    // A failed apply has to show its reason; leaving the row collapsed would hide the error.
-    LaunchedEffect(couponError) {
-        if (!couponError.isNullOrBlank()) expanded = true
-    }
-    LaunchedEffect(applied) {
-        if (applied) expanded = false
-    }
-
-    Card(
-        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .liquidGlass(
-                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
-                fill = MaterialTheme.colorScheme.surface
-            )
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        enabled = !applied,
-                        onClickLabel = tr(
-                            if (expanded) "Close coupon entry" else "Enter a coupon code"
-                        )
-                    ) { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    Icons.Default.LocalOffer,
-                    contentDescription = null,
-                    tint = if (applied) {
-                        MaterialTheme.appColors.success
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = if (applied) "Coupon $appliedCode applied" else "Apply Coupon",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (applied) {
-                        MaterialTheme.appColors.success
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (applied) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(BalajiDesign.MinTouchTarget)
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = tr("Remove coupon $appliedCode"),
-                            tint = MaterialTheme.appColors.success,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else {
-                    Icon(
-                        imageVector = if (expanded) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowRight
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = expanded && !applied,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = couponInput,
-                            onValueChange = onInputChange,
-                            placeholder = {
-                                Text(
-                                    "Enter code",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    onApply()
-                                }
-                            ),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                onApply()
-                            },
-                            enabled = couponInput.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(56.dp)
-                        ) {
-                            Text("Apply", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-
-                    if (!couponError.isNullOrBlank()) {
-                        Text(
-                            text = couponError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
             }
         }
     }

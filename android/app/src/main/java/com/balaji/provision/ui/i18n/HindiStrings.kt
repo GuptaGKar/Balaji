@@ -110,6 +110,8 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "There are no items in this category right now." to
         "इस श्रेणी में अभी कोई सामान नहीं है।",
     "Request this item" to "यह सामान माँगें",
+    "Request it" to "यह माँगें",
+    "See all results" to "सभी नतीजे देखें",
     "Request an item" to "सामान का अनुरोध करें",
     "Search for milk, atta, snacks…" to "दूध, आटा, स्नैक्स खोजें…",
     "Categories added from the store dashboard will appear here automatically." to
@@ -129,13 +131,13 @@ internal val HindiStrings: Map<String, String> = mapOf(
 
     // Home.
     "Buy Again" to "फिर से खरीदें",
-    "Easy Reorder" to "आसानी से दोबारा ऑर्डर",
+    "Quality Assured" to "गुणवत्ता आश्वासन",
     // The capability strip labels are two-line strings, so the key carries the newline.
     "Wide\nRange" to "विविध\nविकल्प",
     "Local\nDelivery" to "स्थानीय\nडिलीवरी",
     "Secure\nOrders" to "सुरक्षित\nऑर्डर",
-    "Easy\nReorder" to "आसान\nदोबारा ऑर्डर",
-    "Quickly reorder items" to "सामान जल्दी दोबारा ऑर्डर करें",
+    "Quality\nAssured" to "गुणवत्ता\nआश्वासन",
+    "Products meet quality standards" to "उत्पाद गुणवत्ता मानकों को पूरा करते हैं",
     "From every aisle" to "हर श्रेणी से",
     "A pick from each category, in stock today" to
         "हर श्रेणी से एक चुनिंदा सामान, आज स्टॉक में",
@@ -183,6 +185,15 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "All items will be removed. This cannot be undone." to
         "सारा सामान हट जाएगा। इसे वापस नहीं लाया जा सकता।",
     "Apply Coupon" to "कूपन लागू करें",
+    "See coupons" to "कूपन देखें",
+    "Tap to apply" to "लागू करने के लिए टैप करें",
+    "Available coupons" to "उपलब्ध कूपन",
+    "Loading available coupons…" to "उपलब्ध कूपन लोड हो रहे हैं…",
+    "No coupons available right now." to "अभी कोई कूपन उपलब्ध नहीं है।",
+    "Retry coupons" to "कूपन फिर से लोड करें",
+    "Not eligible for this basket" to "इस बास्केट पर लागू नहीं",
+    "You can use this coupon once. It is saved with your coupons." to
+        "यह कूपन एक बार इस्तेमाल हो सकता है। यह आपके कूपनों में सहेजा गया है।",
     "Enter a coupon code" to "कूपन कोड दर्ज करें",
     "Enter code" to "कोड दर्ज करें",
     "Remove coupon" to "कूपन हटाएँ",
@@ -316,8 +327,44 @@ internal val HindiStrings: Map<String, String> = mapOf(
 
     // Orders.
     "My Orders" to "मेरे ऑर्डर",
-    "Current Orders" to "वर्तमान ऑर्डर",
-    "Previous Orders" to "पिछले ऑर्डर",
+    "Current" to "चालू",
+    "Previous" to "पिछले",
+    "Live order" to "चालू ऑर्डर",
+    "Item subtotal" to "सामान की राशि",
+    "Coupon discount" to "कूपन छूट",
+    "Delivery fee" to "डिलीवरी शुल्क",
+    "Modify order" to "ऑर्डर बदलें",
+    "Edit items" to "सामान बदलें",
+    "Add items" to "सामान जोड़ें",
+    "Close add items" to "सामान जोड़ना बंद करें",
+    "Discard changes?" to "बदलाव छोड़ दें?",
+    "Your order stays as it was." to "आपका ऑर्डर पहले जैसा ही रहेगा।",
+    "Discard" to "छोड़ दें",
+    "Keep editing" to "बदलाव जारी रखें",
+    "You can change items until the store accepts this order. Prices and totals are recalculated by the store when you save." to
+        "स्टोर के ऑर्डर स्वीकार करने तक आप सामान बदल सकते हैं। सेव करने पर कीमतें और कुल राशि स्टोर दोबारा जोड़ता है।",
+    "Loading item details…" to "सामान की जानकारी लोड हो रही है…",
+    "Loading products…" to "उत्पाद लोड हो रहे हैं…",
+    "This item is no longer available. Remove it to continue." to
+        "यह सामान अब उपलब्ध नहीं है। आगे बढ़ने के लिए इसे हटाएँ।",
+    "Maximum available quantity reached." to "उपलब्ध अधिकतम मात्रा हो गई है।",
+    "Change weight" to "वज़न बदलें",
+    "That weight is not available for this item." to "इस सामान के लिए यह वज़न उपलब्ध नहीं है।",
+    "No extra stock available — you can keep or lower this quantity." to
+        "और स्टॉक नहीं है — आप यही मात्रा रख सकते हैं या घटा सकते हैं।",
+    "Your order needs at least one item. Add an item to continue." to
+        "ऑर्डर में कम से कम एक सामान ज़रूरी है। आगे बढ़ने के लिए सामान जोड़ें।",
+    "Free item on this order" to "इस ऑर्डर का मुफ़्त सामान",
+    "Kept while your coupon still applies." to "कूपन लागू रहने तक यह बना रहेगा।",
+    "Unavailable items (will be removed)" to "अनुपलब्ध सामान (हटा दिया जाएगा)",
+    "Order updated." to "ऑर्डर बदल दिया गया।",
+    "This order can no longer be changed" to "यह ऑर्डर अब बदला नहीं जा सकता",
+    "The store has already started on it. You can still follow its progress." to
+        "स्टोर ने इस पर काम शुरू कर दिया है। आप इसकी प्रगति देख सकते हैं।",
+    "Could not update the order. Please try again." to
+        "ऑर्डर नहीं बदला जा सका। कृपया फिर कोशिश करें।",
+    "Cancelled" to "रद्द किया गया",
+    "Rejected" to "अस्वीकृत",
     "No orders yet" to "अभी कोई ऑर्डर नहीं",
     "No active orders" to "कोई सक्रिय ऑर्डर नहीं",
     "No previous orders" to "कोई पिछला ऑर्डर नहीं",

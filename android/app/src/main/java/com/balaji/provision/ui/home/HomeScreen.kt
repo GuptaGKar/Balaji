@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,15 +31,16 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PostAdd
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -82,9 +85,10 @@ import com.balaji.provision.domain.model.ProductVariantGroup
 import com.balaji.provision.domain.model.toVariantGroups
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.components.MiniCartBar
+import com.balaji.provision.ui.components.basketPreview
 import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
+import com.balaji.provision.ui.components.ProductRailSkeleton
 import com.balaji.provision.ui.components.navPillReserve
-import com.balaji.provision.ui.components.deliveryWindowLabel
 import androidx.compose.ui.platform.LocalConfiguration
 import com.balaji.provision.ui.account.AccountViewModel
 import com.balaji.provision.ui.cart.CartViewModel
@@ -94,14 +98,16 @@ import com.balaji.provision.ui.components.CategoryShortcut
 import com.balaji.provision.ui.components.ErrorState
 import com.balaji.provision.ui.components.HorizontalProductCard
 import com.balaji.provision.ui.components.InlineLoader
+import com.balaji.provision.ui.components.rememberReduceMotion
 import com.balaji.provision.ui.components.SectionHeader
 import com.balaji.provision.ui.components.StatusPill
-import com.balaji.provision.ui.components.StoreSearchBar
 import com.balaji.provision.ui.components.WeightedQuantityDialog
 import com.balaji.provision.ui.components.categoryColors
 import com.balaji.provision.ui.theme.LightOnSurface
 import com.balaji.provision.ui.theme.LightOnSurfaceVariant
 import com.balaji.provision.ui.theme.appColors
+import com.balaji.provision.ui.theme.captureThemeTransitionOrigin
+import com.balaji.provision.ui.theme.rememberThemeTransitionController
 import kotlinx.coroutines.delay
 
 /**
@@ -240,14 +246,15 @@ fun HomeScreen(
                     storeOpen = state.storeOpen,
                     estimatedWindow = state.estimatedWindow,
                     onOpenAccount = onNavigateToAccount,
-                    onOpenAddress = onNavigateToAccount
+                    onOpenAddress = onNavigateToAccount,
+                    onOpenSearch = onNavigateToSearch
                 )
             }
 
-            // Closed: the status panel leads, directly under the address and above the search
-            // field, because "can I order?" is the only question on the screen for a customer who
-            // has just found the shop shut - and that is where the closed board puts it. It
-            // renders nothing while the store is open, so the open layout is untouched.
+            // Closed: the status panel leads, directly under the address card, because "can I
+            // order?" is the only question on the screen for a customer who has just found the
+            // shop shut - and that is where the closed board puts it. It renders nothing while
+            // the store is open, so the open layout is untouched.
             item(key = "closed_panel") {
                 ClosedStorePanel(
                     storeOpen = state.storeOpen,
@@ -257,16 +264,6 @@ fun HomeScreen(
                         end = BalajiDesign.ScreenPadding,
                         top = 12.dp
                     )
-                )
-            }
-
-            item(key = "search") {
-                StoreSearchBar(
-                    onClick = onNavigateToSearch,
-                    placeholder = "Search for milk, atta, snacks…",
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 2.dp)
-                        .coachMarkTarget("home-search")
                 )
             }
 
@@ -364,10 +361,10 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .liquidGlass(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                                 fill = MaterialTheme.colorScheme.errorContainer
                             ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                         colors = CardDefaults.cardColors(
                             containerColor = Color.Transparent
                         )
@@ -383,7 +380,9 @@ fun HomeScreen(
 
             when {
                 groups.isEmpty() && catalogueLoading -> item(key = "catalogue_loading") {
-                    InlineLoader(modifier = Modifier.padding(vertical = 32.dp))
+                    // The shelves keep their place: a rail of card-shaped placeholders at the
+                    // real card's width, so the products land exactly where the stand-ins were.
+                    ProductRailSkeleton(modifier = Modifier.padding(top = 8.dp))
                 }
 
                 groups.isEmpty() && catalogueError != null -> item(key = "catalogue_error") {
@@ -504,16 +503,6 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "store_strip") {
-                StoreStrip(
-                    storeOpen = state.storeOpen,
-                    estimatedWindow = state.estimatedWindow,
-                    deliveryText = state.deliveryText,
-                    onlinePaymentEnabled = state.onlinePaymentEnabled,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
-                )
-            }
-
             item(key = "legal") {
                 Text(
                     text = "Prices, availability and delivery timing are confirmed by the store. Invoices are issued from the store's billing system.",
@@ -528,6 +517,11 @@ fun HomeScreen(
 
         MiniCartBar(
             itemCount = cart.items.size,
+            // Keyed on the catalogue too: a restored basket is drawn before the photos load.
+            preview = remember(cart.items, groups) {
+                val products = groups.flatMap { it.variants }.associateBy { it.id }
+                basketPreview(cart.items, products::get)
+            },
             detail = basketHint,
             onClick = onNavigateToCart,
             // Stacked on top of the floating pill rather than behind it: the bar is the only
@@ -654,31 +648,53 @@ private fun HomeCategoryGrid(
 
 @Composable
 private fun MoreShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    // Same card frame, artwork circle and two-line label reservation as CategoryShortcut,
+    // so "More" sits in the grid as a peer tile instead of a bare floating icon.
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(BalajiDesign.RadiusCard),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .size(56.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                Icons.Default.GridView,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(26.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.GridView,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "More",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        Text(
-            text = "More",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 
@@ -772,6 +788,7 @@ private fun HomeOfferCarousel(
     if (slides.isEmpty()) return
 
     key(slides.size) {
+        val reduceMotion = rememberReduceMotion()
         // The counter starts mid-stream so the pager can wrap forever, but the page it lands on
         // has to be a whole multiple of the slide count: otherwise `currentPage % size` opens on
         // some middle slide, and both boards show the headline slide with the first dot active.
@@ -783,6 +800,10 @@ private fun HomeOfferCarousel(
 
         LaunchedEffect(pagerState, slides.size) {
             if (slides.size < 2) return@LaunchedEffect
+            // Reduced motion: no auto-advance. The dots and manual swipes still work, so the
+            // carousel loses only its self-driven movement, which is exactly the motion the
+            // accessibility setting asks to remove.
+            if (reduceMotion) return@LaunchedEffect
             while (true) {
                 delay(OFFER_ROTATION_MILLIS)
                 if (!pagerState.isScrollInProgress) {
@@ -846,7 +867,7 @@ private fun OfferSlideCard(
     slide: OfferSlide,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(BalajiDesign.RadiusCard)
     if (slide.imageUrl != null) {
         // A fixed 140 dp crop turned wide posters into a thin strip on tablets.
         val bannerHeight = (LocalConfiguration.current.screenWidthDp / 2.4f).coerceIn(140f, 220f).dp
@@ -906,19 +927,25 @@ private fun OfferSlideCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = slide.subtitle,
+                        // Fixed ink on the banner's fixed cream card: using the theme's
+                        // onSurface made the subtitle near-white on cream in dark mode
+                        // (device screenshot 2026-12-18).
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                        maxLines = 1,
+                        color = LightOnSurface.copy(alpha = 0.85f),
+                        // Two lines: the default slides' subcopy was ellipsised mid-word
+                        // ("Browse the full range from the st…") on the 360 dp device.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(10.dp))
                     // The board's action is a solid orange circle with a white arrow, sized for a
                     // thumb. The whole card is already the click target, so this is the signpost
-                    // rather than a second, competing one.
+                    // rather than a second, competing one. Fixed orange, like the card's cream:
+                    // the dark theme's amber primary washed the white arrow out.
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            .background(BalajiDesign.Primary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1001,9 +1028,11 @@ private fun HomeBrandHeader(
     estimatedWindow: String?,
     onOpenAccount: () -> Unit,
     onOpenAddress: () -> Unit,
+    onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accountSemanticsLabel = tr("Your account and saved addresses")
+    val searchSemanticsLabel = tr("Search")
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1058,21 +1087,53 @@ private fun HomeBrandHeader(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                Icon(
-                    Icons.Default.NotificationsNone,
-                    contentDescription = tr("Notifications"),
-                    tint = Color.White,
+                // Search and the bell read as one cluster: same 24 dp glyph, same white tint,
+                // same 48 dp touch target, and the search icon sits immediately beside the bell
+                // the way the brief asks. The pair is the entry to the existing search screen -
+                // the in-content search pill this replaced is gone, so there is one entry point.
+                Box(
                     modifier = Modifier
-                        .size(24.dp)
-                        .clickable(onClick = onOpenAccount)
-                )
+                        .size(BalajiDesign.MinTouchTarget)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenSearch)
+                        .semantics { contentDescription = searchSemanticsLabel }
+                        .coachMarkTarget("home-search"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(BalajiDesign.MinTouchTarget)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenAccount),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.NotificationsNone,
+                        contentDescription = tr("Notifications"),
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                // After a theme change on Profile, the ink on Home spreads from this button.
+                val themeTransition = rememberThemeTransitionController()
                 Surface(
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.94f),
                     modifier = Modifier
                         .size(40.dp)
+                        .captureThemeTransitionOrigin { bounds ->
+                            if (!bounds.isEmpty) themeTransition?.homeOrigin = bounds.center
+                        }
                         .clickable(onClick = onOpenAccount)
                         .semantics {
                             contentDescription = accountSemanticsLabel
@@ -1112,12 +1173,12 @@ private fun HomeBrandHeader(
         // glass panel: on the orange header the liquid-glass rim's grey mid stop read as a heavy
         // grey frame around the address. Section 3.2's 0.90-0.96 white band is still respected.
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(BalajiDesign.RadiusCard),
             color = Color.White.copy(alpha = 0.96f),
             shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(BalajiDesign.RadiusCard))
                 .clickable(onClick = onOpenAddress)
                 // The device pass found this row unreadable: making the card clickable merges its
                 // descendants into one accessibility node, and the merged node came out with an
@@ -1181,7 +1242,7 @@ private fun HomeBrandHeader(
                 val chipText = headerDeliveryChipText(storeOpen, estimatedWindow)
                 if (storeOpen && chipText != null) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(BalajiDesign.RadiusPill),
                         // Fixed orange on the white card: the dark theme's primary is amber, which
                         // reads as a pale wash on white.
                         color = BalajiDesign.Primary.copy(alpha = 0.10f)
@@ -1229,13 +1290,11 @@ private fun HomeBrandHeader(
 }
 
 /**
- * A capability this build genuinely has, shown in the Home strip.
+ * One label in the Home strip.
  *
- * The reference board's tiles read "30-60 min", "100% Safe & Hygienic" and "Easy Reorder". Two of
- * those are claims this app cannot back up - there is no hygiene promise in the data model and no
- * reorder RPC - so the strip lists what the customer can verify by tapping: how they pay, whether
- * the address is serviceable, that orders have a trackable history, and that the store confirms
- * prices. Nothing here is marketing copy about speed.
+ * The reference board's "30-60 min" and "100% Safe & Hygienic" are not used: nothing in the data
+ * model backs them. "Quality Assured" replaced "Easy Reorder" on the owner's instruction
+ * (2026-12-20); it is the store's own statement, not something the app checks.
  */
 internal data class ServiceTile(val label: String, val detail: String)
 
@@ -1252,7 +1311,7 @@ internal fun homeServiceTiles(
         }
     )
     add(ServiceTile("Secure\nOrders", "Safe and verified orders"))
-    add(ServiceTile("Easy\nReorder", "Quickly reorder items"))
+    add(ServiceTile("Quality\nAssured", "Products meet quality standards"))
 }
 
 /** The capability strip under search. Hidden entirely once a manager composes the page. */
@@ -1267,7 +1326,7 @@ private fun HomeServiceTiles(
         Icons.Default.ShoppingBag,
         Icons.Default.LocalShipping,
         Icons.Default.VerifiedUser,
-        Icons.Default.History
+        Icons.Default.WorkspacePremium
     )
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1319,7 +1378,8 @@ private fun HomeQuickTools(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        // Both cards take the taller one's height: one title wraps on a narrow phone.
+        modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(BalajiDesign.InnerGap)
     ) {
         QuickToolCard(
@@ -1327,7 +1387,7 @@ private fun HomeQuickTools(
             subtitle = "Write it, we add it",
             icon = Icons.Default.List,
             onClick = onOpenShoppingList,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).fillMaxHeight()
         )
         QuickToolCard(
             title = "Request an item",
@@ -1336,6 +1396,7 @@ private fun HomeQuickTools(
             onClick = onRequestItem,
             modifier = Modifier
                 .weight(1f)
+                .fillMaxHeight()
                 .coachMarkTarget("home-request")
         )
     }
@@ -1367,92 +1428,14 @@ private fun QuickToolCard(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    // Two lines: "Request an item" lost its last word on a 1080 px phone.
+                    maxLines = 2
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 2
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StoreStrip(
-    storeOpen: Boolean,
-    estimatedWindow: String?,
-    deliveryText: String?,
-    onlinePaymentEnabled: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .liquidGlass(
-                shape = RoundedCornerShape(16.dp),
-                fill = MaterialTheme.colorScheme.surface
-            ),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BalajiBasketMark(
-                    modifier = Modifier.size(28.dp),
-                    basketColor = MaterialTheme.colorScheme.primary,
-                    leafColor = MaterialTheme.appColors.success
-                )
-                Text(
-                    text = "Balaji Provision Store",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusPill(
-                    text = if (storeOpen) "OPEN" else "CLOSED",
-                    icon = if (storeOpen) Icons.Default.CheckCircle else null,
-                    containerColor = if (storeOpen) {
-                        MaterialTheme.appColors.successContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
-                    contentColor = if (storeOpen) {
-                        MaterialTheme.appColors.onSuccessContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    }
-                )
-            }
-            val details = buildList {
-                if (!estimatedWindow.isNullOrBlank()) add(deliveryWindowLabel(estimatedWindow))
-                deliveryText?.let { add(it) }
-                add(if (onlinePaymentEnabled) "Cash on Delivery / online" else "Cash on Delivery only")
-            }
-            details.forEach { line ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }

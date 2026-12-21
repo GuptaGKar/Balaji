@@ -1,10 +1,7 @@
 package com.balaji.provision.ui.driver
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
+import com.balaji.provision.ui.components.openDirections
+import com.balaji.provision.ui.components.dial
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -178,8 +174,8 @@ fun DriverScreen(
                             },
                             onDelivered = { deliveredOrder = order },
                             onFailed = { failedOrder = order },
-                            onCall = { dial(context, order) },
-                            onNavigate = { openDirections(context, order) }
+                            onCall = { dial(context, order.address?.phone) },
+                            onNavigate = { openDirections(context, order.address?.lat, order.address?.lng, order.orderNumber) }
                         )
                     }
                 }
@@ -632,41 +628,6 @@ private fun ErrorBanner(message: String, onRetry: () -> Unit, onDismiss: () -> U
             TextButton(onClick = onRetry) { Text("Retry") }
             TextButton(onClick = onDismiss) { Text("Dismiss") }
         }
-    }
-}
-
-private fun dial(context: Context, order: RiderOrder) {
-    val phone = order.address?.phone?.takeIf { it.isNotBlank() } ?: return
-    try {
-        context.startActivity(
-            Intent(Intent.ACTION_DIAL, "tel:${Uri.encode(phone)}".toUri())
-        )
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No phone app found", Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun openDirections(context: Context, order: RiderOrder) {
-    val address = order.address ?: return
-    val lat = address.lat ?: return
-    val lng = address.lng ?: return
-    val label = Uri.encode("Order ${order.orderNumber}")
-    val geoUri = "geo:$lat,$lng?q=$lat,$lng($label)".toUri()
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
-        return
-    } catch (_: ActivityNotFoundException) {
-        // Fall through to the no-key Google Maps web link.
-    }
-    try {
-        context.startActivity(
-            Intent(
-                Intent.ACTION_VIEW,
-                "https://www.google.com/maps/dir/?api=1&destination=$lat,$lng".toUri()
-            )
-        )
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No map or browser app found", Toast.LENGTH_SHORT).show()
     }
 }
 

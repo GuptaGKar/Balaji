@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.components
 
+import com.balaji.provision.ui.theme.BalajiDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,10 +119,10 @@ fun WeightedQuantityDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlass(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusHero),
                     fill = MaterialTheme.colorScheme.surface
                 ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(BalajiDesign.RadiusHero),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent)
         ) {
             Column(
@@ -172,12 +173,12 @@ fun WeightedQuantityDialog(
                 
                 // Unit Selection Segmented Control (Grams vs Kilograms)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                     color = Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .liquidGlass(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                             fill = MaterialTheme.colorScheme.surfaceVariant
                         )
                 ) {
@@ -235,7 +236,7 @@ fun WeightedQuantityDialog(
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 },
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(BalajiDesign.RadiusPill),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -258,7 +259,7 @@ fun WeightedQuantityDialog(
                     suffix = { Text(if (selectedUnit == WeightUnit.GRAMS) "g" else "kg", fontWeight = FontWeight.Bold) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary
@@ -267,7 +268,7 @@ fun WeightedQuantityDialog(
                 
                 // Price Preview Card
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusControl),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -332,7 +333,7 @@ fun WeightedQuantityDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(BalajiDesign.RadiusCard),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
@@ -353,7 +354,7 @@ fun UnitToggleButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(BalajiDesign.RadiusSmall),
         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
         modifier = modifier
     ) {
