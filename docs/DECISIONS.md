@@ -3793,3 +3793,8 @@ The owner chose suggestions 1 to 8. Not chosen: an approximate total, and readin
 
 The next public release is version 2 (2.0). Builds for testing do not get a number of their own: they
 stay at 1.21 (23) until the owner says to release. The notes written for 1.21 become the notes for 2.0.
+
+## Buy Again above the manager's sections — 2026-12-22 (owner request)
+
+Publishing a section on the Storefront page hid the Buy Again row. It now sits directly above the
+manager's sections. Without sections Home is unchanged, and a customer with no orders sees no row.

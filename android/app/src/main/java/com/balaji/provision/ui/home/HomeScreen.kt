@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -178,7 +179,8 @@ fun HomeScreen(
             .take(10)
     }
 
-    // Composed content replaces the default shelves entirely once a manager has made any. With
+    // Composed content replaces the default shelves once a manager has made any, except Buy
+    // Again, which is the customer's own history and stays directly above it. With
     // none - un-migrated database, network failure, or simply nothing composed - this is empty
     // and every block below renders exactly as it did before the feature existed. Prices and
     // stock come from the catalogue objects, never from the section payload, which is ids only.
@@ -219,6 +221,47 @@ fun HomeScreen(
                 else -> null
             }
         }
+
+    // One definition, two places: directly above the manager's own sections, or first among the
+    // built-in shelves when there are none. Only one of them is ever drawn.
+    val buyAgainShelf: LazyListScope.() -> Unit = {
+        if (buyAgainGroups.isNotEmpty()) {
+            item(key = "buy_again_header") {
+                SectionHeader(
+                    title = "Buy Again",
+                    subtitle = null,
+                    actionLabel = "See All",
+                    onAction = onNavigateToOrders,
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 8.dp
+                    )
+                )
+            }
+            item(key = "buy_again_row") {
+                ProductRail(
+                    groups = buyAgainGroups,
+                    cartItems = cartItems,
+                    onOpenProduct = onNavigateToProduct,
+                    onAdd = { product ->
+                        cartViewModel.addItem(product.id, product.minQty)
+                    },
+                    onIncrease = { product, qty ->
+                        cartViewModel.updateQuantity(
+                            product.id,
+                            (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
+                        )
+                    },
+                    onDecrease = { product, qty ->
+                        cartViewModel.updateQuantity(product.id, qty - product.stepQty)
+                    },
+                    onWeight = { product -> weightProduct = product }
+                )
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -310,6 +353,7 @@ fun HomeScreen(
             }
 
             if (composedSections.isNotEmpty()) {
+                buyAgainShelf()
                 composedSections.forEach { section ->
                     item(key = "composed_${section.id}") {
                         ComposedSectionBlock(
@@ -395,42 +439,7 @@ fun HomeScreen(
                 }
 
                 else -> {
-                    if (composedSections.isEmpty() && buyAgainGroups.isNotEmpty()) {
-                        item(key = "buy_again_header") {
-                            SectionHeader(
-                                title = "Buy Again",
-                                subtitle = null,
-                                actionLabel = "See All",
-                                onAction = onNavigateToOrders,
-                                modifier = Modifier.padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 8.dp,
-                                    bottom = 8.dp
-                                )
-                            )
-                        }
-                        item(key = "buy_again_row") {
-                            ProductRail(
-                                groups = buyAgainGroups,
-                                cartItems = cartItems,
-                                onOpenProduct = onNavigateToProduct,
-                                onAdd = { product ->
-                                    cartViewModel.addItem(product.id, product.minQty)
-                                },
-                                onIncrease = { product, qty ->
-                                    cartViewModel.updateQuantity(
-                                        product.id,
-                                        (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
-                                    )
-                                },
-                                onDecrease = { product, qty ->
-                                    cartViewModel.updateQuantity(product.id, qty - product.stepQty)
-                                },
-                                onWeight = { product -> weightProduct = product }
-                            )
-                        }
-                    }
+                    if (composedSections.isEmpty()) buyAgainShelf()
 
                     if (composedSections.isEmpty() && freshPicks.isNotEmpty()) {
                         item(key = "fresh_header") {
