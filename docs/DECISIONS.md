@@ -3749,3 +3749,47 @@ chosen: a search bar on Home, removing Home's four badge tiles, and an "Order ag
   customers see, 336 are loaded from other websites, which can change or remove them. The live
   Home banner reads "Minimum Order ₹250", which contradicts the no-minimum rule: ₹250 is only where
   delivery becomes free. It is the owner's own picture, so changing it is theirs to do.
+
+## Customer app 1.21: basket pictures, logo and opening animation — 2026-12-22 (owner request)
+
+- **Missing basket pictures:** Home read the listing's filtered products. Opening a category or
+  searching left that filter on, so the basket bar lost its pictures and Home its other categories
+  until the app restarted. Home and Categories now read `allGroups`, which is never filtered.
+- **After a break:** a failed product load is tried again on coming back to the app, and a failed
+  photo on its own, soon at first and then at most every five minutes while it is on screen.
+- **Icon:** the logo of `play asset/app-icon-512.png`, traced to vectors (48 of 262,144 pixels
+  differ noticeably). The notification icon is its shape in one colour, as Android requires, set
+  both in the app and in the manifest for notifications that arrive while it is closed. The staff
+  app shares these resources, so it changes with its next build.
+- **Opening animation:** the owner's video, reduced from 2160x3840 to 1080x1920 because many phones
+  cannot decode the original. It plays for its three seconds over the loading app, a tap skips it,
+  and with animations switched off the still logo shows instead.
+- **Slide-to-order pill:** the circle was 4 dp low because it was centred twice; it now has the same
+  gap all round. The total and the saving moved into the pill (owner, 2026-12-22), replacing the "To
+  pay" row of 1.20, and fade as the circle reaches them. The coupon button stays above the pill.
+- **Basket item box:** picture top left with the name beside it, price top right, quantity or Edit
+  bottom right (owner, 2026-12-22). The box is shorter because nothing is stacked under the price.
+- **Boxes above the slide:** address, payment and coupon (owner, 2026-12-22) replace their cards in
+  the page, the address line under the title and the coupon button. An applied coupon keeps a row
+  under the items, with its worth and a way to remove it. Online payment stays "Coming soon".
+- **"Store closed" flash:** the app assumed closed until the store's settings had loaded. It now
+  assumes open until told otherwise; the server still refuses an order while the store is closed.
+
+## Shopping list — 2026-12-22 (owner request)
+
+The owner chose suggestions 1 to 8. Not chosen: an approximate total, and reading a photo of a list.
+
+- One box takes a whole list, typed, pasted or spoken; lines can still be written one by one. The
+  reader works on the phone with fixed rules, not AI. Speech is cut at its quantities.
+- Each line shows its product, price and a Change button. The price is for information; the basket
+  uses the server's.
+- Adding to the basket ticks lines off instead of removing them.
+- A bare number below the smallest weight sold (at least 50) means kilos for loose goods.
+- An item out of stock is replaced by the next match in stock, and the row says so.
+- Named lists, up to the customer, are kept on the phone only, like the list itself.
+- "You bought before" comes from the customer's own orders, the same read as Home's Buy Again.
+
+## Version numbers — 2026-12-22 (owner decision)
+
+The next public release is version 2 (2.0). Builds for testing do not get a number of their own: they
+stay at 1.21 (23) until the owner says to release. The notes written for 1.21 become the notes for 2.0.
