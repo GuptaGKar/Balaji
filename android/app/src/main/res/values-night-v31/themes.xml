@@ -1,0 +1,11 @@
+<resources>
+    <!-- As values-night/themes.xml, plus the system opening screen of Android 12 and later. -->
+    <style name="Theme.BalajiProvision" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/window_background_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/brand_orange</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
+    </style>
+</resources>

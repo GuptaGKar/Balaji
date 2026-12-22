@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.balaji.provision.BuildConfig
+import com.balaji.provision.R
 
 /**
  * Notification channels and the code that actually posts a push message.
@@ -84,7 +85,8 @@ object PushChannels {
             ?: (System.currentTimeMillis() and 0xFFFFFF).toInt()
 
         val notification = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(context, R.color.brand_orange))
             .setContentTitle(title ?: "Balaji Provision Store")
             .setContentText(body ?: "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(body ?: ""))

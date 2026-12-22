@@ -39,7 +39,17 @@ class ProductViewModel @Inject constructor(
     
     private val _allProducts = MutableStateFlow<List<Product>>(emptyList())
 
+    private val _allGroups = MutableStateFlow<List<ProductVariantGroup>>(emptyList())
+
+    /**
+     * Everything the store sells. Home, Categories and the basket bar read this one:
+     * [variantGroups] keeps the last category and search after the customer has left the listing.
+     */
+    val allGroups = _allGroups.asStateFlow()
+
     private val _variantGroups = MutableStateFlow<List<ProductVariantGroup>>(emptyList())
+
+    /** The listing: [allGroups] narrowed to the selected category and search. */
     val variantGroups = _variantGroups.asStateFlow()
 
     private val _products = MutableStateFlow<List<Product>>(emptyList())
@@ -67,10 +77,20 @@ class ProductViewModel @Inject constructor(
         // then refresh in the background.
         if (catalogRepository.liveCategories.isNotEmpty()) {
             _categories.value = catalogRepository.liveCategories
-            _allProducts.value = catalogRepository.liveProducts
+            showCatalogue(catalogRepository.liveProducts)
             filterProducts()
         }
         loadData()
+    }
+
+    private fun showCatalogue(products: List<Product>) {
+        _allProducts.value = products
+        _allGroups.value = products.toVariantGroups()
+    }
+
+    /** Coming back to the app: try again if the last load failed, for example without a signal. */
+    fun reloadIfNeeded() {
+        if (_error.value != null || _allProducts.value.isEmpty()) loadData()
     }
 
     fun loadData() {
@@ -105,7 +125,7 @@ class ProductViewModel @Inject constructor(
                     catalogRepository.liveCategories = catList
                     catalogRepository.liveProducts = prodList
                     _categories.value = catList
-                    _allProducts.value = prodList
+                    showCatalogue(prodList)
                     if (_selectedCategory.value !in catList.map { it.id }) {
                         _selectedCategory.value = null
                     }

@@ -58,6 +58,11 @@ class SquarePhotoTest {
     }
 
     @Test
+    fun `a failed photo is retried soon, then less and less often`() {
+        assertEquals(listOf(3_000L, 12_000L, 48_000L, 192_000L, 300_000L, 300_000L), (1..6).map(::photoRetryDelayMs))
+    }
+
+    @Test
     fun `a sliver of a photo still has a size`() {
         val target = centredFit(4000, 1, side = 100, margin = 0.05f)
         assertTrue(target.width > 0 && target.height > 0)

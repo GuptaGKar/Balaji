@@ -3,6 +3,8 @@ package com.balaji.provision.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.balaji.provision.domain.model.SavedShoppingList
 import com.balaji.provision.domain.model.ShoppingListLine
 import dagger.Module
 import dagger.Provides
@@ -47,6 +49,10 @@ object ShoppingListModule {
 interface ShoppingListRepository {
     val lines: StateFlow<List<ShoppingListLine>>
     suspend fun save(lines: List<ShoppingListLine>)
+
+    /** Lists kept under a name, newest first. */
+    val savedLists: StateFlow<List<SavedShoppingList>>
+    suspend fun saveLists(lists: List<SavedShoppingList>)
 }
 
 @Singleton
@@ -58,15 +64,40 @@ class ShoppingListRepositoryImpl @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(ShoppingListLine.serializer())
+    private val listsSerializer = ListSerializer(SavedShoppingList.serializer())
     private val persistMutex = Mutex()
 
     private val _lines = MutableStateFlow<List<ShoppingListLine>>(emptyList())
     override val lines: StateFlow<List<ShoppingListLine>> = _lines.asStateFlow()
 
+    private val _savedLists = MutableStateFlow<List<SavedShoppingList>>(emptyList())
+    override val savedLists: StateFlow<List<SavedShoppingList>> = _savedLists.asStateFlow()
+
     @Volatile private var hasLocalEdits = false
+    @Volatile private var hasListEdits = false
 
     init {
         scope.launch { restore() }
+        scope.launch {
+            val restored = try {
+                dataStore.data.first()[SAVED_LISTS]?.let { json.decodeFromString(listsSerializer, it) }.orEmpty()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (!hasListEdits) _savedLists.value = restored
+        }
+    }
+
+    override suspend fun saveLists(lists: List<SavedShoppingList>) {
+        hasListEdits = true
+        _savedLists.value = lists
+        try {
+            persistMutex.withLock {
+                dataStore.edit { prefs -> prefs[SAVED_LISTS] = json.encodeToString(listsSerializer, lists) }
+            }
+        } catch (_: Exception) {
+            // As below: a write failure must not lose what is on screen.
+        }
     }
 
     private suspend fun restore() {
@@ -99,5 +130,9 @@ class ShoppingListRepositoryImpl @Inject constructor(
         } catch (_: Exception) {
             // A cache write failure must never lose the list the customer is looking at.
         }
+    }
+
+    private companion object {
+        val SAVED_LISTS = stringPreferencesKey("shopping_saved_lists")
     }
 }

@@ -130,6 +130,53 @@ class ProductViewModelTest {
     }
 
     @Test
+    fun `leaving a category or a search keeps the whole store for Home and the basket bar`() = runTest(dispatcher) {
+        stubApi(
+            categories = listOf(
+                CategoryResponse("cat-1", "Cat 1", "cat-1", 1, true),
+                CategoryResponse("cat-2", "Cat 2", "cat-2", 2, true)
+            ),
+            products = listOf(
+                productResponse("p-1", "SKU1", "Rice", "cat-1"),
+                productResponse("p-2", "SKU2", "Oil", "cat-2")
+            )
+        )
+        val viewModel = ProductViewModel(mockApi, CatalogRepository())
+        advanceUntilIdle()
+
+        viewModel.selectCategory("cat-1")
+        viewModel.setSearchQuery("rice")
+        advanceUntilIdle()
+
+        assertEquals(listOf("p-1"), viewModel.variantGroups.value.map { it.defaultVariant.id })
+        assertEquals(setOf("p-1", "p-2"), viewModel.allGroups.value.map { it.defaultVariant.id }.toSet())
+    }
+
+    @Test
+    fun `coming back retries a failed load and leaves a good one alone`() = runTest(dispatcher) {
+        `when`(mockApi.getCategories(anyString(), anyString(), anyString(), anyString()))
+            .thenReturn(Response.error(500, okhttp3.ResponseBody.create(null, "")))
+        `when`(mockApi.getProducts(anyString(), anyString(), anyString(), anyString(), anyInt()))
+            .thenReturn(Response.error(500, okhttp3.ResponseBody.create(null, "")))
+        val viewModel = ProductViewModel(mockApi, CatalogRepository())
+        advanceUntilIdle()
+        assertTrue(viewModel.allGroups.value.isEmpty())
+
+        stubApi(
+            categories = listOf(CategoryResponse("cat-1", "Cat 1", "cat-1", 1, true)),
+            products = listOf(productResponse("p-1", "SKU1", "Rice", "cat-1"))
+        )
+        viewModel.reloadIfNeeded()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.allGroups.value.size)
+        assertEquals(null, viewModel.error.value)
+
+        viewModel.reloadIfNeeded()
+        advanceUntilIdle()
+        verify(mockApi, times(2)).getCategories(anyString(), anyString(), anyString(), anyString())
+    }
+
+    @Test
     fun `search matches category names and slugs`() = runTest(dispatcher) {
         stubApi(
             categories = listOf(

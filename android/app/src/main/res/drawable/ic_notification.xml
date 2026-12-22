@@ -1,0 +1,21 @@
+<!-- The store logo, traced from "play asset/app-icon-512.png" in that picture's own 512-unit grid. Android draws only its shape, in one colour; the leaf's line is wider so it survives at this size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="315"
+    android:viewportHeight="315">
+    <group android:translateX="-108" android:translateY="-84">
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="25"
+            android:pathData="M203.5,212V205A52.5,49.5 0 0 1 308.5,205V212" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M164,196H349a24,24 0 0 1 24,24V362a24,24 0 0 1 -24,24H164a24,24 0 0 1 -24,-24V220a24,24 0 0 1 24,-24zM213.5,246a12.5,12.5 0 0 0 0,25H299.5a12.5,12.5 0 0 0 0,-25z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M309.1,152.0A46.1,27.4 -28 1 1 390.5,108.8A46.1,27.4 -28 1 1 309.1,152.0zM320.7,154.1L368.0,96.3L379.6,105.7L332.3,163.5z" />
+    </group>
+</vector>

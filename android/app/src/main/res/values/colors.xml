@@ -24,7 +24,6 @@
 
     <color name="brand_orange">#FF6B00</color>
     <color name="brand_green_dark">#218838</color>
-    <color name="launcher_background">#FF6B00</color>
     <color name="window_background_light">#FF6B00</color>
     <color name="window_background_dark">#0F1216</color>
 </resources>

@@ -1,15 +1,24 @@
 package com.balaji.provision.ui.cart
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import com.balaji.provision.ui.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,8 +42,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.balaji.provision.ui.components.MoneyText
-import com.balaji.provision.ui.components.OutlinedButton
 import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -52,13 +59,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.balaji.provision.domain.model.QuoteBreakdown
 import com.balaji.provision.domain.model.SavedAddress
-import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.StatusPill
 import com.balaji.provision.ui.components.SuccessCheckMark
 import com.balaji.provision.ui.components.SummaryRow
@@ -184,73 +188,128 @@ fun DeliveryAddressCard(
 }
 
 /**
- * What the customer is about to pay, in view beside the slide however long the basket is. Both
- * amounts are the server's.
- *
- * Coupons are offered here too: under a long basket customers never found the coupon row, which
- * is why it used to sit above the items.
+ * Where, how and with which coupon this order goes: three small boxes right above the slide
+ * (owner, 2026-12-22). Each shows the current choice and opens the page to change it, so none of
+ * them has to be found under a long basket.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToPayRow(
-    quote: QuoteBreakdown,
+fun CheckoutChoices(
+    address: SavedAddress?,
+    couponCode: String?,
     usableCoupons: Int,
-    onOpenCoupons: () -> Unit
+    onAddress: () -> Unit,
+    onPayment: () -> Unit,
+    onCoupon: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        CheckoutChoice(
+            icon = Icons.Default.LocationOn,
+            label = "Address",
+            // The customer's own word for the place, shown as they typed it.
+            value = address?.let { it.label.ifBlank { it.recipientName } } ?: tr("Add address"),
+            onClick = onAddress
+        )
+        CheckoutChoice(
+            icon = Icons.Default.Wallet,
+            label = "Payment",
+            value = tr("COD"),
+            onClick = onPayment
+        )
+        CheckoutChoice(
+            icon = Icons.Default.LocalOffer,
+            label = "Coupon",
+            value = when {
+                couponCode != null -> couponCode
+                usableCoupons > 0 -> tr("$usableCoupons to use")
+                else -> tr("Add code")
+            },
+            applied = couponCode != null,
+            onClick = onCoupon
+        )
+    }
+}
+
+@Composable
+private fun RowScope.CheckoutChoice(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    applied: Boolean = false
+) {
+    val shape = RoundedCornerShape(BalajiDesign.RadiusControl)
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(shape)
+            .clickable(onClickLabel = tr("Change"), role = Role.Button, onClick = onClick)
+            .liquidGlass(
+                shape = shape,
+                fill = if (applied) {
+                    MaterialTheme.appColors.successContainer
+                } else {
+                    MaterialTheme.colorScheme.surface
+                }
+            )
+            .heightIn(min = BalajiDesign.MinTouchTarget)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Text(
+            value,
+            localize = false,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (applied) {
+                MaterialTheme.appColors.onSuccessContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** The card a [CheckoutChoices] box opens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CheckoutChoiceSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .semantics(mergeDescendants = true) { }
-        ) {
-            Text(
-                text = "To pay",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            // Wraps under the amount when large text leaves no room beside it.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoneyText(
-                    text = formatRupees(quote.grandTotalPaise),
-                    style = BalajiText.Total,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (quote.savedPaise > 0L) {
-                    Surface(
-                        shape = RoundedCornerShape(BalajiDesign.RadiusSmall),
-                        color = MaterialTheme.appColors.successContainer,
-                        modifier = Modifier.align(Alignment.CenterVertically)
-                    ) {
-                        Text(
-                            text = "You saved ${formatRupees(quote.savedPaise)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.appColors.onSuccessContainer,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-        }
-        if (usableCoupons > 0) {
-            OutlinedButton(
-                onClick = onOpenCoupons,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.heightIn(min = BalajiDesign.MinTouchTarget)
-            ) {
-                Icon(
-                    Icons.Default.LocalOffer,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(if (usableCoupons == 1) "1 coupon" else "$usableCoupons coupons", maxLines = 1)
-            }
-        }
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
+        ) { content() }
     }
 }
 

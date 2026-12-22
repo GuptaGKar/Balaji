@@ -178,15 +178,14 @@ object CoachTipCatalog {
         "shopping-list" to listOf(
             CoachTip(
                 targetId = "shopping-list-add",
-                title = "Write an item and a quantity",
-                body = "The two-column list takes an item and a quantity: grams or kg for loose " +
-                    "items, a number of packs for packets."
+                title = "One by one, or all at once",
+                body = "Add items one by one here, or paste, type or speak the whole list in the " +
+                    "box at the top."
             ),
             CoachTip(
                 targetId = "shopping-list-save",
                 title = "Save your list",
-                body = "Save keeps your list on this phone. \"Add to basket\" matches every row " +
-                    "to the catalogue and adds them at once."
+                body = "Keep a list under a name, like Monthly ration, and use it again next month."
             )
         ),
         "cart" to listOf(

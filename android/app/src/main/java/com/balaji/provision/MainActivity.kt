@@ -1,5 +1,8 @@
 package com.balaji.provision
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
@@ -167,15 +170,14 @@ fun MainAppScreen(
     language: AppLanguage = AppLanguage.ENGLISH,
     onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
-    // Overlay splash over the live app; startup work continues underneath so
-    // this never adds an artificial delay to first interaction. The duration is
-    // the splash's own entrance sequence (~900 ms), not a gate on the app: with
-    // reduced motion enabled the overlay drops to a brief fade instead.
+    // The opening animation lies over the live app, so startup work continues underneath. It ends
+    // itself after its three seconds, or on a tap; the limit here only covers a phone that cannot
+    // play it. With reduced motion the still logo shows briefly instead.
     var splashVisible by rememberSaveable { mutableStateOf(true) }
     val reduceMotion = rememberReduceMotion()
 
     LaunchedEffect(reduceMotion) {
-        delay(if (reduceMotion) 300L else 900L)
+        delay(if (reduceMotion) 600L else 5_000L)
         splashVisible = false
     }
 
@@ -242,7 +244,7 @@ fun MainAppScreen(
                 )
             )
         ) {
-            SplashScreen()
+            SplashScreen(onFinished = { splashVisible = false })
         }
     }
 }
@@ -448,6 +450,10 @@ private fun CustomerShell(
     val cartViewModel: CartViewModel = hiltViewModel()
     val productViewModel: ProductViewModel = hiltViewModel()
     val favouritesViewModel: com.balaji.provision.ui.favourites.FavouritesViewModel = hiltViewModel()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { productViewModel.reloadIfNeeded() }
+    }
     val cart by cartViewModel.cart.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route.orEmpty()

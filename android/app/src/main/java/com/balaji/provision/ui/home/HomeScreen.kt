@@ -135,7 +135,7 @@ fun HomeScreen(
     val state by viewModel.state.collectAsState()
     val accountState by accountViewModel.state.collectAsState()
     val categories by productViewModel.categories.collectAsState()
-    val groups by productViewModel.variantGroups.collectAsState()
+    val groups by productViewModel.allGroups.collectAsState()
     val catalogueLoading by productViewModel.isLoading.collectAsState()
     val catalogueError by productViewModel.error.collectAsState()
     val cart by cartViewModel.cart.collectAsState()

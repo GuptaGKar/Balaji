@@ -112,6 +112,38 @@ class ShoppingListTest {
     }
 
     @Test
+    fun `a small bare number for loose goods means kilos`() {
+        val onion = onionLoose()
+        assertEquals(2000L, ShoppingListMatcher.resolveQuantity(onion, "2").qtyBase)
+        assertEquals(1500L, ShoppingListMatcher.resolveQuantity(onion, "1.5").qtyBase)
+        assertEquals(500L, ShoppingListMatcher.resolveQuantity(onion, "500").qtyBase)
+        assertEquals(2000L, ShoppingListMatcher.resolveQuantity(onion, "2 किलो").qtyBase)
+    }
+
+    @Test
+    fun `an item out of stock is replaced by the next one that is in stock`() {
+        val match = ShoppingListMatcher.match(
+            listOf(ShoppingListLine("l1", "onion", "2")),
+            listOf(onionLoose().copy(stockQty = 0), onionPack()),
+            listOf(dairy)
+        ).single()
+        assertEquals("p-pack", match.product?.id)
+        assertEquals("p-loose", match.insteadOf?.id)
+        assertTrue(match.canAdd)
+    }
+
+    @Test
+    fun `the customer's own choice wins, and is replaced only when it runs out`() {
+        val line = ShoppingListLine("l1", "onion", "500 g", productId = "p-pack")
+        fun matched(pack: Product) =
+            ShoppingListMatcher.match(listOf(line), listOf(onionLoose(), pack), listOf(dairy)).single()
+
+        assertEquals("p-pack", matched(onionPack()).product?.id)
+        assertEquals("p-loose", matched(onionPack().copy(stockQty = 0)).product?.id)
+        assertEquals("p-loose", ShoppingListMatcher.match(listOf(line), listOf(onionLoose()), listOf(dairy)).single().product?.id)
+    }
+
+    @Test
     fun `weighted goods refuse a volume request`() {
         val resolution = ShoppingListMatcher.resolveQuantity(
             product(quantityType = QuantityType.WEIGHTED, packSizeLabel = null, minQty = 100),

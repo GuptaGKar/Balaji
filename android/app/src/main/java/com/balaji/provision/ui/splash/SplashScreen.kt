@@ -1,182 +1,124 @@
 package com.balaji.provision.ui.splash
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import android.content.Context
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
-import com.balaji.provision.ui.i18n.LocalizedText as Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.balaji.provision.ui.components.BalajiBasketMark
+import androidx.compose.ui.viewinterop.AndroidView
+import com.balaji.provision.R
 import com.balaji.provision.ui.components.rememberReduceMotion
+import com.balaji.provision.ui.i18n.tr
 import com.balaji.provision.ui.theme.BrandOrange
-import com.balaji.provision.ui.theme.BrandOrangeDeep
+import kotlin.math.max
 
 /**
- * Branded launch screen. It is layered over the live app rather than blocking
- * startup, so navigation and data loading begin immediately underneath.
+ * The store's logo animation (owner's video, 2026-12-22), over the live app. Navigation and data
+ * loading go on underneath, and a tap skips it.
  *
- * The entrance is a short, staged reveal - basket scales and fades up first, the
- * wordmark follows, then the tagline - sized so the whole sequence finishes inside
- * the ~900 ms the shell keeps this overlay on screen. With the platform's animator
- * scale at zero every stage lands immediately and the overlay simply fades, so the
- * animation never gates access to the app.
+ * The page behind the video is its own orange, so there is no flash before its first frame. With
+ * the phone's animations switched off, the finished logo is shown instead.
  */
 @Composable
-fun SplashScreen(modifier: Modifier = Modifier) {
-    val reduceMotion = rememberReduceMotion()
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { started = true }
-
-    fun stage(delayMillis: Int, durationMillis: Int) = tween<Float>(
-        durationMillis = if (reduceMotion) 0 else durationMillis,
-        delayMillis = if (reduceMotion) 0 else delayMillis,
-        easing = FastOutSlowInEasing
-    )
-
-    val basketProgress by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = stage(0, 420),
-        label = "splashBasket"
-    )
-    val wordmarkProgress by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = stage(260, 420),
-        label = "splashWordmark"
-    )
-    val accentProgress by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = stage(520, 380),
-        label = "splashAccent"
-    )
-
+fun SplashScreen(onFinished: () -> Unit, modifier: Modifier = Modifier) {
+    val finished by rememberUpdatedState(onFinished)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(BrandOrange, BrandOrangeDeep)
-                )
-            )
+            .background(BrandOrange)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = tr("Skip")
+            ) { finished() },
+        contentAlignment = Alignment.Center
     ) {
-        SplashPattern()
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            BalajiBasketMark(
-                modifier = Modifier
-                    .size(132.dp)
-                    .graphicsLayer {
-                        val scale = 0.86f + 0.14f * basketProgress
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = basketProgress
-                    },
-                basketColor = Color.White,
-                leafColor = Color.White
+        if (rememberReduceMotion()) {
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(320.dp)
             )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.graphicsLayer { alpha = wordmarkProgress }
-            ) {
-                Text(
-                    text = "Balaji",
-                    color = Color.White,
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Provision Store",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
-
-            Text(
-                text = "Freshness at your doorstep",
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 18.sp,
-                fontStyle = FontStyle.Italic,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer { alpha = accentProgress }
+        } else {
+            AndroidView(
+                factory = { context -> OpeningVideo(context) { finished() } },
+                modifier = Modifier.fillMaxSize()
             )
         }
-
-        Text(
-            text = "Fresh groceries • Daily essentials • Local delivery",
-            color = Color.White.copy(alpha = 0.75f),
-            style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 40.dp)
-                .graphicsLayer { alpha = accentProgress }
-        )
     }
 }
 
-/** Very subtle produce outline pattern behind the splash content. */
-@Composable
-private fun SplashPattern() {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val stroke = 2f
-        val faint = Color.White.copy(alpha = 0.08f)
-        val radius = size.minDimension * 0.19f
+/** Plays the opening animation once, filling the screen. Any problem ends it instead of waiting. */
+private class OpeningVideo(
+    context: Context,
+    private val onEnd: () -> Unit
+) : TextureView(context), TextureView.SurfaceTextureListener {
 
-        drawCircle(
-            color = faint,
-            radius = radius,
-            center = Offset(size.width * 0.08f, size.height * 0.14f),
-            style = Stroke(width = stroke)
-        )
-        drawCircle(
-            color = faint,
-            radius = radius * 1.6f,
-            center = Offset(size.width * 0.95f, size.height * 0.28f),
-            style = Stroke(width = stroke)
-        )
-        drawCircle(
-            color = faint,
-            radius = radius * 1.2f,
-            center = Offset(size.width * 0.12f, size.height * 0.82f),
-            style = Stroke(width = stroke)
-        )
-        drawCircle(
-            color = faint,
-            radius = radius * 0.8f,
-            center = Offset(size.width * 0.9f, size.height * 0.9f),
-            style = Stroke(width = stroke)
-        )
+    private var player: MediaPlayer? = null
+
+    init {
+        isOpaque = false
+        surfaceTextureListener = this
     }
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        fill(width, height)
+        try {
+            player = MediaPlayer().apply {
+                resources.openRawResourceFd(R.raw.opening_animation).use {
+                    setDataSource(it.fileDescriptor, it.startOffset, it.length)
+                }
+                setSurface(Surface(texture))
+                setOnPreparedListener { start() }
+                setOnCompletionListener { onEnd() }
+                setOnErrorListener { _, _, _ -> onEnd(); true }
+                prepareAsync()
+            }
+        } catch (_: Exception) {
+            onEnd()
+        }
+    }
+
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+        fill(width, height)
+
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        player?.release()
+        player = null
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+
+    /** The video is stretched to the view by default; this undoes that and crops instead. */
+    private fun fill(width: Int, height: Int) {
+        val (scaleX, scaleY) = cropScale(width, height)
+        setTransform(Matrix().apply { setScale(scaleX, scaleY, width / 2f, height / 2f) })
+    }
+}
+
+private const val VIDEO_WIDTH = 1080f
+private const val VIDEO_HEIGHT = 1920f
+
+/** How much a stretched 9:16 video has to grow each way to fill the screen in its own shape. */
+internal fun cropScale(width: Int, height: Int): Pair<Float, Float> {
+    if (width <= 0 || height <= 0) return 1f to 1f
+    val scale = max(width / VIDEO_WIDTH, height / VIDEO_HEIGHT)
+    return VIDEO_WIDTH * scale / width to VIDEO_HEIGHT * scale / height
 }

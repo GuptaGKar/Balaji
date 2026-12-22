@@ -18,11 +18,33 @@ import java.math.BigDecimal
 data class ShoppingListLine(
     val id: String,
     val item: String = "",
-    val quantity: String = ""
+    val quantity: String = "",
+    /** The product the customer picked for this line; null lets the matcher choose. */
+    val productId: String? = null,
+    /** Ticked off: already in the basket, or not needed this time. It stays for next month. */
+    val done: Boolean = false
 ) {
     val isBlank: Boolean
         get() = item.isBlank() && quantity.isBlank()
 }
+
+/** A list kept under a name, such as "Monthly ration", to use again. */
+@Immutable
+@Serializable
+data class SavedShoppingList(
+    val id: String,
+    val name: String,
+    val lines: List<ShoppingListLine>
+)
+
+/** Every way a unit is written in a list, in English and Hindi. */
+internal val SHOPPING_UNITS: Map<String, String> = mapOf(
+    "kg" to "kg kgs kilo kilos kilogram kilograms किलो किलोग्राम",
+    "g" to "g gm gms gram grams ग्राम",
+    "l" to "l lt ltr ltrs litre litres liter liters लीटर लिटर",
+    "ml" to "ml mls",
+    "pack" to "pack packs packet packets pkt pkts pc pcs piece pieces nos unit units पैकेट पैक पीस"
+).flatMap { (unit, words) -> words.split(' ').map { it to unit } }.toMap()
 
 /** Why a saved line cannot go straight into the basket. */
 enum class ShoppingListIssue {
@@ -49,7 +71,9 @@ data class ShoppingListMatch(
     val product: Product? = null,
     val qtyBase: Long? = null,
     val issue: ShoppingListIssue? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** The better match that is out of stock, when [product] stands in for it. */
+    val insteadOf: Product? = null
 ) {
     val canAdd: Boolean
         get() = product != null && qtyBase != null && issue == null && qtyBase > 0
@@ -79,7 +103,10 @@ object ShoppingListMatcher {
             )
         }
 
-        val candidates = ProductSearch.search(products, categories, line.item, words)
+        // A product the customer picked stays theirs even if the search no longer leads to it.
+        val picked = products.firstOrNull { it.id == line.productId }
+        val candidates = (listOfNotNull(picked) +
+            ProductSearch.search(products, categories, line.item, words)).distinctBy { it.id }
         if (candidates.isEmpty()) {
             return@map ShoppingListMatch(
                 line = line,
@@ -93,8 +120,11 @@ object ShoppingListMatcher {
         // which of them the row means: grams/kilograms ask for the weighted listing,
         // packets/pieces ask for the packed one. Without a unit the name ranking wins,
         // exactly as before.
-        val product = selectByUnit(candidates, parseQuantityText(line.quantity))
-            ?: candidates.first()
+        val spec = parseQuantityText(line.quantity)
+        fun best(from: List<Product>) = selectByUnit(from, spec) ?: from.firstOrNull()
+        val wanted = candidates.firstOrNull { it.id == line.productId } ?: best(candidates)!!
+        // The next match that is in stock beats a row that can only say "out of stock".
+        val product = if (wanted.isInStock) wanted else best(candidates.filter { it.isInStock }) ?: wanted
 
         if (!product.isInStock) {
             return@map ShoppingListMatch(
@@ -111,9 +141,25 @@ object ShoppingListMatcher {
             product = product,
             qtyBase = quantity.qtyBase,
             issue = quantity.issue,
-            message = quantity.message
+            message = quantity.message,
+            insteadOf = wanted.takeIf { it.id != product.id }
         )
     }
+
+    /** What the customer can pick instead for a line, best match first. */
+    fun options(
+        line: ShoppingListLine,
+        products: List<Product>,
+        categories: List<Category>,
+        words: SearchWords = SearchWords.None
+    ): List<Product> =
+        if (line.item.isBlank()) {
+            emptyList()
+        } else {
+            ProductSearch.search(products, categories, line.item, words).take(MAX_OPTIONS)
+        }
+
+    private const val MAX_OPTIONS = 20
 
     /**
      * Picks the candidate whose quantity type matches the unit the customer wrote, or
@@ -236,14 +282,10 @@ object ShoppingListMatcher {
     private fun weightedBaseUnits(product: Product, spec: QuantitySpec): QuantityResolution {
         when (spec.unit) {
             null -> {
-                // The second column is in base units, which for loose goods is grams.
-                if (spec.value.stripTrailingZeros().scale() > 0) {
-                    return QuantityResolution(
-                        issue = ShoppingListIssue.QUANTITY_NOT_A_NUMBER,
-                        message = "Enter grams like 500, or 1.5 kg."
-                    )
-                }
-                return QuantityResolution(qtyBase = spec.value.toLong())
+                // "Onion 2" means 2 kg: nobody buys 2 g. From the smallest weight sold upwards a
+                // bare number is grams, so "500" stays 500 g. The row shows what was understood.
+                val unit = if (spec.value < BigDecimal(maxOf(product.minQty, 50L))) "kg" else "g"
+                return weightedBaseUnits(product, spec.copy(unit = unit))
             }
 
             "g", "kg" -> {
@@ -305,15 +347,7 @@ object ShoppingListMatcher {
         }
     }
 
-    private fun normalizeUnit(raw: String): String? = when (raw) {
-        "kg", "kgs", "kilogram", "kilograms" -> "kg"
-        "g", "gm", "gms", "gram", "grams" -> "g"
-        "l", "ltr", "ltrs", "litre", "litres", "liter", "liters" -> "l"
-        "ml", "mls" -> "ml"
-        "pack", "packs", "packet", "packets", "pkt", "pkts",
-        "pc", "pcs", "piece", "pieces", "nos", "unit", "units" -> "pack"
-        else -> null
-    }
+    private fun normalizeUnit(raw: String): String? = SHOPPING_UNITS[raw]
 
     private data class Measure(val base: Long, val family: String)
 

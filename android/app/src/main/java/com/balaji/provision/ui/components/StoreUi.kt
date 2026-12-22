@@ -35,7 +35,11 @@ import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,14 +50,18 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import coil.size.Scale
 import com.balaji.provision.BuildConfig
+import kotlinx.coroutines.delay
 import com.balaji.provision.ui.theme.appColors
 
 /**
@@ -427,8 +435,27 @@ fun ProductThumb(
 
         if (usableImage != null) {
             val context = LocalContext.current
-            val request = remember(context, usableImage, wholePhoto) {
+            // A photo that failed is tried again, soon after coming back to the app and ever less
+            // often while it stays on screen. It used to stay missing until the app restarted.
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var failures by remember(usableImage) { mutableIntStateOf(0) }
+            var attempt by remember(usableImage) { mutableIntStateOf(0) }
+            LaunchedEffect(usableImage, failures) {
+                if (failures == 0) return@LaunchedEffect
+                var wait = photoRetryDelayMs(failures)
+                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    try {
+                        delay(wait)
+                    } finally {
+                        wait = photoRetryDelayMs(1)
+                    }
+                    attempt = failures
+                }
+            }
+            val request = remember(context, usableImage, wholePhoto, attempt) {
                 ImageRequest.Builder(context)
+                    // Only makes this request differ from the failed one, so it is sent again.
+                    .setParameter("attempt", attempt, memoryCacheKey = null)
                     .data(usableImage)
                     // Load enough of a tall or wide photo that its square is still sharp.
                     .scale(Scale.FILL)
@@ -442,6 +469,7 @@ fun ProductThumb(
                 colorFilter = ColorFilter.tint(plate, BlendMode.Modulate),
                 loading = { ThumbInitials(initials) },
                 error = { ThumbInitials(initials) },
+                onError = { failures += 1 },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -450,6 +478,9 @@ fun ProductThumb(
     }
 }
 
+/** 3 s after the first failure, then 12 s, 48 s and so on, up to five minutes. */
+internal fun photoRetryDelayMs(failures: Int): Long =
+    (3_000L shl (2 * (failures - 1)).coerceIn(0, 8)).coerceAtMost(300_000L)
 
 @Composable
 private fun ThumbInitials(initials: String) {

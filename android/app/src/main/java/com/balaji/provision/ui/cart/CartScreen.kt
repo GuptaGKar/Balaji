@@ -20,13 +20,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -52,7 +50,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,7 +97,6 @@ import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** One cart line in the middle of being removed: what it was, so Undo can restore it exactly. */
 private data class CartPendingRemoval(
@@ -147,18 +143,12 @@ fun CartScreen(
     val freeItemOptions = quote?.freeItemOptions.orEmpty()
     val freeItemLine = quote?.lines?.firstOrNull { it.isFreeItem }
 
-    // The address card's place in the list below: after the items, whatever a coupon or a missing
-    // item adds under them, and the coupon row.
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val addressCardIndex = cart.items.size + 1 +
-        listOf(freeItemOptions.isNotEmpty(), freeItemLine != null, unavailableLines.isNotEmpty())
-            .count { it }
-
-    // The basket is the checkout. Address, delivery instructions and payment sit under the
-    // items on this page, so finishing an order never leaves the basket.
+    // The basket is the checkout. Address and payment open from the boxes above the slide, so
+    // finishing an order never leaves the basket.
     var selectedAddressId by rememberSaveable { mutableStateOf<String?>(null) }
     var customerNote by rememberSaveable { mutableStateOf("") }
+    var showAddresses by rememberSaveable { mutableStateOf(false) }
+    var showPayment by rememberSaveable { mutableStateOf(false) }
     var showAddressEditor by remember { mutableStateOf(false) }
     var addressDialogError by remember { mutableStateOf<String?>(null) }
     val selectedAddress = accountState.addresses.firstOrNull { it.id == selectedAddressId }
@@ -358,6 +348,32 @@ fun CartScreen(
         )
     }
 
+    if (showAddresses) {
+        CheckoutChoiceSheet(onDismiss = { showAddresses = false }) {
+            DeliveryAddressCard(
+                isLoading = accountState.isLoading,
+                addresses = accountState.addresses,
+                selectedAddress = selectedAddress,
+                error = accountState.error,
+                isSaving = accountState.isSaving,
+                onSelectAddress = {
+                    selectedAddressId = it
+                    showAddresses = false
+                },
+                onAddAddress = {
+                    showAddresses = false
+                    addressDialogError = null
+                    showAddressEditor = true
+                },
+                onRetry = { accountViewModel.refresh() }
+            )
+        }
+    }
+
+    if (showPayment) {
+        CheckoutChoiceSheet(onDismiss = { showPayment = false }) { PaymentMethodCard() }
+    }
+
     if (showAddressEditor) {
         AddressEditorDialog(
             initial = null,
@@ -411,48 +427,19 @@ fun CartScreen(
             // The reference cart names the count in the title and puts the destructive action in
             // words on the right ("Clear"); a lone red bin read as an icon to guess at, and the
             // separate "3 items" line was a second place to look for the same number.
-            Column(
+            Text(
+                text = if (cart.items.isEmpty()) {
+                    "Your Cart"
+                } else {
+                    "Your Cart (${cart.items.size})"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
-                    .clickable(
-                        enabled = cart.items.isNotEmpty(),
-                        onClickLabel = tr("Change delivery address")
-                    ) {
-                        if (selectedAddress == null) {
-                            addressDialogError = null
-                            showAddressEditor = true
-                        } else {
-                            scope.launch { listState.animateScrollToItem(addressCardIndex) }
-                        }
-                    }
-                    .heightIn(min = BalajiDesign.MinTouchTarget)
-                    .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = if (cart.items.isEmpty()) {
-                        "Your Cart"
-                    } else {
-                        "Your Cart (${cart.items.size})"
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                // The address card is under the items, so where the order is going stays here.
-                if (cart.items.isNotEmpty() && (selectedAddress != null || !accountState.isLoading)) {
-                    Text(
-                        text = selectedAddress
-                            ?.let { "Deliver to ${it.label.ifBlank { it.recipientName }}" }
-                            ?: "Add a delivery address",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.appColors.accentText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                    .padding(start = 4.dp)
+            )
             TextButton(
                 onClick = { showClearDialog = true },
                 enabled = cart.items.isNotEmpty()
@@ -513,7 +500,6 @@ fun CartScreen(
         } else {
             Column(modifier = Modifier.weight(1f)) {
                 LazyColumn(
-                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
@@ -526,9 +512,8 @@ fun CartScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // The items open the page (owner, 2026-12-22). What the customer still needs to
-                    // see without scrolling is kept in view around the list: the address under the
-                    // title, and the coupons and the total beside the slide.
+                    // The items open the page (owner, 2026-12-22). Address, payment and coupon are
+                    // the three boxes above the slide, always in view.
                     items(cart.items, key = { it.productId }) { item ->
                         val lineInfo = quote?.lines?.find { it.productId == item.productId }
                         val product = viewModel.findProduct(item.productId)
@@ -602,31 +587,18 @@ fun CartScreen(
                         }
                     }
 
-                    item(key = "coupon") {
-                        CouponRow(
-                            appliedCode = quote?.couponCode,
-                            couponApplied = couponApplied,
-                            couponError = quote?.couponError,
-                            availableCoupons = availableCoupons,
-                            onOpen = { showCoupons = true },
-                            onRemove = viewModel::removeCoupon
-                        )
-                    }
-
-                    item(key = "delivery_address") {
-                        DeliveryAddressCard(
-                            isLoading = accountState.isLoading,
-                            addresses = accountState.addresses,
-                            selectedAddress = selectedAddress,
-                            error = accountState.error,
-                            isSaving = accountState.isSaving,
-                            onSelectAddress = { selectedAddressId = it },
-                            onAddAddress = {
-                                addressDialogError = null
-                                showAddressEditor = true
-                            },
-                            onRetry = { accountViewModel.refresh() }
-                        )
+                    // Only what a box cannot hold: what the coupon is worth, and taking it off again.
+                    if (couponApplied) {
+                        item(key = "coupon") {
+                            CouponRow(
+                                appliedCode = quote?.couponCode,
+                                couponApplied = true,
+                                couponError = null,
+                                availableCoupons = availableCoupons,
+                                onOpen = { showCoupons = true },
+                                onRemove = viewModel::removeCoupon
+                            )
+                        }
                     }
 
                     item(key = "delivery_instructions") {
@@ -634,12 +606,6 @@ fun CartScreen(
                             note = customerNote,
                             onNoteChange = { customerNote = it }
                         )
-                    }
-
-                    // Payment closes the page and the bill follows it, so the total sits next to
-                    // the place-order slide.
-                    item(key = "payment_method") {
-                        PaymentMethodCard()
                     }
 
                     quote?.let { q ->
@@ -694,18 +660,21 @@ fun CartScreen(
                         storeOpen = homeState.storeOpen,
                         place = ClosedPanelPlace.Cart
                     )
-                    // No lines yet means the first total is still on its way: "₹0" would be wrong.
-                    quote?.takeIf { it.lines.isNotEmpty() }?.let {
-                        ToPayRow(
-                            quote = it,
-                            usableCoupons = if (couponApplied) {
-                                0
+                    CheckoutChoices(
+                        address = selectedAddress,
+                        couponCode = quote?.couponCode?.takeIf { couponApplied },
+                        usableCoupons = availableCoupons.coupons.count { it.eligible },
+                        onAddress = {
+                            if (accountState.addresses.isEmpty()) {
+                                addressDialogError = null
+                                showAddressEditor = true
                             } else {
-                                availableCoupons.coupons.count { coupon -> coupon.eligible }
-                            },
-                            onOpenCoupons = { showCoupons = true }
-                        )
-                    }
+                                showAddresses = true
+                            }
+                        },
+                        onPayment = { showPayment = true },
+                        onCoupon = { showCoupons = true }
+                    )
                     // Why the total just went up: the store dropped the coupon after a change.
                     quote?.couponError?.takeIf { it.isNotBlank() }?.let { reason ->
                         Text(
@@ -740,11 +709,16 @@ fun CartScreen(
                     // Slide, not tap: this is the one place a thumb at the bottom of a scrolling
                     // page can hit an expensive action by accident. It places the order now that
                     // the address, instructions and payment are on this page.
+                    // The total and the saving are the server's, and sit in the pill itself (owner,
+                    // 2026-12-22). No lines yet means the first total is still on its way: "₹0"
+                    // would be wrong.
+                    val pricedQuote = quote?.takeIf { it.lines.isNotEmpty() }
                     SlideToConfirm(
                         label = "Slide to Place Order",
                         successLabel = "Order placed",
-                        // The amount is just above; inside the slide it crowded the label.
-                        sublabel = null,
+                        amount = pricedQuote?.let { formatRupees(it.grandTotalPaise) },
+                        saving = pricedQuote?.savedPaise?.takeIf { it > 0L }
+                            ?.let { "You saved ${formatRupees(it)}" },
                         state = when (placement) {
                             is OrderPlacementState.Placing -> SlideConfirmState.Submitting
                             is OrderPlacementState.Placed -> SlideConfirmState.Success
@@ -810,9 +784,8 @@ fun CartItemRow(
     // The pack-size line describes the pack, not the quantity; a weighted line has to name the
     // weight the customer actually chose. It is the weight the server priced, in grams, so it
     // always belongs to the amount below it; the server's own wording is not relied on.
-    val weight = formatWeightGrams(lineInfo?.qtyBase ?: item.qtyBase)
     val pack = if (isWeighted) {
-        weight
+        formatWeightGrams(lineInfo?.qtyBase ?: item.qtyBase)
     } else {
         product?.packLabel?.takeIf { it.isNotBlank() } ?: lineInfo?.displayQty
     }
@@ -845,10 +818,11 @@ fun CartItemRow(
         // around every cart row on device, so the rim alone defines the edge.
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
+        // Picture, name and price along the top; pack and quantity along the bottom (owner,
+        // 2026-12-22). Everything in one column made each box twice as tall as it needed to be.
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // The basket is a shortcut, not a dead end: tapping the pack's image or
             // name opens its live product page so the customer can change pack size,
@@ -862,76 +836,98 @@ fun CartItemRow(
                 ProductThumb(name = name, size = 60, imageUrl = product?.imagePath)
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = name,
-                    style = BalajiText.ProductName,
-                    modifier = Modifier.clickable(
-                        enabled = product != null,
-                        onClickLabel = tr("Open $name")
-                    ) { onOpenProduct(item.productId) },
-                    color = if (lineInfo?.available == false) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    textDecoration = if (lineInfo?.available == false) {
-                        TextDecoration.LineThrough
-                    } else {
-                        null
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!pack.isNullOrBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = pack,
-                        style = BalajiText.Metadata,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        text = name,
+                        style = BalajiText.ProductName,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                enabled = product != null,
+                                onClickLabel = tr("Open $name")
+                            ) { onOpenProduct(item.productId) },
+                        color = if (lineInfo?.available == false) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        textDecoration = if (lineInfo?.available == false) {
+                            TextDecoration.LineThrough
+                        } else {
+                            null
+                        },
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Column(horizontalAlignment = Alignment.End) {
+                        MoneyText(
+                            text = formatRupees(totalPaise),
+                            style = BalajiText.Price,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (lineMrpPaise != null) {
+                            Text(
+                                text = formatRupees(lineMrpPaise),
+                                style = BalajiText.Metadata.copy(
+                                    textDecoration = TextDecoration.LineThrough
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
-                MoneyText(
-                    text = formatRupees(totalPaise),
-                    style = BalajiText.Price,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (lineMrpPaise != null) {
-                    // One under the other: side by side, "₹24 OFF" broke in two beside the
-                    // stepper on a 360 dp screen.
-                    Text(
-                        text = formatRupees(lineMrpPaise),
-                        style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (!pack.isNullOrBlank()) {
+                            Text(
+                                text = pack,
+                                style = BalajiText.Metadata,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // The price above is the line's total. When it is for more than one pack, or
+                        // for a weight, the rate has to stay visible or it reads as a price change.
+                        val rateText = when {
+                            isWeighted && unitPaise > 0L ->
+                                "${formatRupees(unitPaise)} / ${product?.priceUnitLabel ?: "kg"}"
+                            multiplePacks -> "${formatRupees(unitPaise)} each"
+                            else -> null
+                        }
+                        if (rateText != null) {
+                            Text(
+                                text = rateText,
+                                style = BalajiText.Metadata,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                        if (lineSavedPaise > 0L) {
+                            Text(
+                                text = formatSaving(lineSavedPaise),
+                                style = BalajiText.Metadata.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.appColors.success,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    CartItemControl(
+                        item = item,
+                        product = product,
+                        name = name,
+                        onEditWeight = onEditWeight,
+                        onQuantityChange = onQuantityChange,
+                        onRemove = onRemove
                     )
-                    Text(
-                        text = formatSaving(lineSavedPaise),
-                        style = BalajiText.Metadata.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.appColors.success,
-                        maxLines = 1
-                    )
                 }
-                // When a line is more than one pack, the bold amount is the line total and the
-                // unit rate has to stay visible, otherwise "₹60" next to a "1" stepper reads as
-                // a price change. Weighted lines always need their rate for the same reason.
-                val rateText = when {
-                    isWeighted && unitPaise > 0L ->
-                        "${formatRupees(unitPaise)} / ${product?.priceUnitLabel ?: "kg"}"
-                    multiplePacks -> "${formatRupees(unitPaise)} each"
-                    else -> null
-                }
-                if (rateText != null) {
-                    Text(
-                        text = rateText,
-                        style = BalajiText.Metadata,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+
                 if (lineInfo?.available == false) {
                     Text(
                         text = lineInfo.error ?: "Currently unavailable",
@@ -940,64 +936,68 @@ fun CartItemRow(
                     )
                 }
             }
+        }
+    }
+}
 
-            if (isWeighted && product != null) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { onEditWeight(product) },
-                        shape = RoundedCornerShape(BalajiDesign.RadiusPill),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(BalajiDesign.ControlHeight)
-                    ) {
-                        Icon(
-                            Icons.Default.Scale,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Edit", style = MaterialTheme.typography.labelSmall)
-                    }
-                    TextButton(
-                        onClick = onRemove,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Text(
-                            "Remove",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else if (product == null) {
-                TextButton(onClick = onRemove) { Text("Remove") }
-            } else if (isWeighted) {
+/** The bottom right corner of a basket item: the quantity, or Edit for something sold by weight. */
+@Composable
+private fun CartItemControl(
+    item: CartItem,
+    product: Product?,
+    name: String,
+    onEditWeight: (Product) -> Unit,
+    onQuantityChange: (Long) -> Unit,
+    onRemove: () -> Unit
+) {
+    when {
+        product == null -> TextButton(onClick = onRemove) { Text("Remove") }
+
+        product.quantityType == QuantityType.WEIGHTED -> Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = onRemove,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(BalajiDesign.ControlHeight)
+            ) {
                 Text(
-                    text = weight,
-                    style = BalajiText.Metadata,
+                    "Remove",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
-                OutlinedQuantityStepper(
-                    value = item.qtyBase,
-                    onDecrease = {
-                        if (item.qtyBase - step <= 0L) onRemove()
-                        else onQuantityChange(item.qtyBase - step)
-                    },
-                    onIncrease = {
-                        val max = product?.maxOrderQty ?: Long.MAX_VALUE
-                        onQuantityChange((item.qtyBase + step).coerceAtMost(max))
-                    },
-                    decreaseContentDescription = "Decrease quantity of $name",
-                    increaseContentDescription = "Increase quantity of $name",
-                    canIncrease = product == null ||
-                        product.maxOrderQty <= 0L ||
-                        item.qtyBase < product.maxOrderQty
-                )
             }
+            OutlinedButton(
+                onClick = { onEditWeight(product) },
+                shape = RoundedCornerShape(BalajiDesign.RadiusPill),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(BalajiDesign.ControlHeight)
+            ) {
+                Icon(
+                    Icons.Default.Scale,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Edit", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
+        else -> {
+            val step = product.stepQty
+            OutlinedQuantityStepper(
+                value = item.qtyBase,
+                onDecrease = {
+                    if (item.qtyBase - step <= 0L) onRemove()
+                    else onQuantityChange(item.qtyBase - step)
+                },
+                onIncrease = {
+                    onQuantityChange((item.qtyBase + step).coerceAtMost(product.maxOrderQty))
+                },
+                decreaseContentDescription = "Decrease quantity of $name",
+                increaseContentDescription = "Increase quantity of $name",
+                canIncrease = product.maxOrderQty <= 0L || item.qtyBase < product.maxOrderQty
+            )
         }
     }
 }

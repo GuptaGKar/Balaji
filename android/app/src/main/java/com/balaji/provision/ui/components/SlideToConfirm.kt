@@ -1,5 +1,12 @@
 package com.balaji.provision.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import com.balaji.provision.ui.i18n.tr
+import com.balaji.provision.ui.theme.BalajiText
+import com.balaji.provision.ui.theme.appColors
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -10,8 +17,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -112,6 +117,7 @@ fun slideLabelFor(state: SlideConfirmState, label: String, successLabel: String?
  * @param onConfirm called once per completed gesture, and by the accessibility action.
  * @param commitFraction fraction of the travel that counts as a deliberate slide.
  * @param successLabel shown after the caller has confirmed the server accepted the action.
+ * @param amount what the action costs, at the end of the track, with the [saving] under it.
  */
 @Composable
 fun SlideToConfirm(
@@ -122,7 +128,8 @@ fun SlideToConfirm(
     state: SlideConfirmState = SlideConfirmState.Idle,
     commitFraction: Float = BalajiDesign.SlideCommitFraction,
     successLabel: String? = null,
-    sublabel: String? = null
+    amount: String? = null,
+    saving: String? = null
 ) {
     val reduceMotion = rememberReduceMotion()
     val density = LocalDensity.current
@@ -145,6 +152,13 @@ fun SlideToConfirm(
     // that moment. Rendering that as grey would make a submitted order look broken, so the fill
     // follows the state as well as the flag: busy and done keep the orange.
     val filled = enabled || state != SlideConfirmState.Idle
+    val contentColor = if (filled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val description = listOfNotNull(tr(label), amount?.let { tr("To pay") + " " + it }, saving?.let { tr(it) })
+        .joinToString(". ")
 
     // Releasing early brings the thumb home; a committed gesture parks it at the end and keeps it
     // there while the server is working. The previous version sent it home on commit too, so a
@@ -181,9 +195,9 @@ fun SlideToConfirm(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(SlideToConfirmMetrics.TrackHeight)
+            .heightIn(min = SlideToConfirmMetrics.TrackHeight)
             .semantics(mergeDescendants = true) {
-                contentDescription = label
+                contentDescription = description
                 if (!enabled && state == SlideConfirmState.Idle) disabled()
                 stateDescription = when {
                     state == SlideConfirmState.Submitting -> "Working"
@@ -213,7 +227,8 @@ fun SlideToConfirm(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = SlideToConfirmMetrics.TrackHeight)
                 .onSizeChanged { trackWidthPx = it.width.toFloat() }
                 .pointerInput(enabled, state, locked, travelPx) {
                     if (!interactive) return@pointerInput
@@ -246,11 +261,9 @@ fun SlideToConfirm(
             if (progress > 0f) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(insetPx, insetPx) }
+                        .offset { IntOffset(insetPx, 0) }
                         .width(with(density) { (drawnOffset + thumbSizePx).toDp() })
-                        // The wash is the thumb's height, not the track's. Filling the whole
-                        // height started it 4 dp down and clipped its bottom edge on the pill,
-                        // which showed as a grey band under the circle while dragging.
+                        // The wash is the thumb's height, not the track's.
                         .height(SlideToConfirmMetrics.ThumbSize)
                         .background(
                             Color.White.copy(alpha = 0.18f),
@@ -262,44 +275,51 @@ fun SlideToConfirm(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = SlideToConfirmMetrics.TextStart),
+                    .padding(start = SlideToConfirmMetrics.TextStart, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(BalajiDesign.InnerGap)
             ) {
-                Spacer(modifier = Modifier.width(SlideToConfirmMetrics.ThumbSize))
                 Text(
                     text = slideLabelFor(state, label, successLabel),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (filled) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
+                    color = contentColor,
+                    textAlign = if (amount == null) TextAlign.Center else TextAlign.Start,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 )
-                if (sublabel != null && state == SlideConfirmState.Idle) {
-                    Text(
-                        text = sublabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (amount != null && state == SlideConfirmState.Idle) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        // The circle ends its slide here, so the amount makes way for it.
+                        modifier = Modifier.graphicsLayer { alpha = 1f - progress }
+                    ) {
+                        MoneyText(text = amount, style = BalajiText.Price, color = contentColor)
+                        if (saving != null) {
+                            Surface(
+                                shape = RoundedCornerShape(BalajiDesign.RadiusSmall),
+                                color = MaterialTheme.appColors.successContainer
+                            ) {
+                                Text(
+                                    text = saving,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.appColors.onSuccessContainer,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             Box(
                 modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            (insetPx + drawnOffset).roundToInt(),
-                            ((with(density) { SlideToConfirmMetrics.TrackHeight.toPx() } -
-                                thumbSizePx) / 2f).roundToInt()
-                        )
-                    }
+                    // Sideways only: the track already centres it. Centring it again here put the
+                    // circle 4 dp low, against the bottom edge of the pill.
+                    .offset { IntOffset((insetPx + drawnOffset).roundToInt(), 0) }
                     .size(SlideToConfirmMetrics.ThumbSize)
                     // A 2 dp lift: on the orange fill the white circle otherwise reads as a hole
                     // punched in the pill rather than a handle resting on it.
@@ -343,12 +363,12 @@ fun SlideToConfirm(
 /**
  * Geometry of the track, from the reference board.
  *
- * The thumb is a 48 dp touch target, so the control is operable by thumb even though the track is
- * 56 dp tall; the mockups' tighter proportions were measured and lose the accessibility floor.
+ * The thumb is a 48 dp touch target, with the same gap to the track's edge on every side. The
+ * track grows when large text needs the room.
  */
 object SlideToConfirmMetrics {
-    val TrackHeight = 56.dp
+    val TrackHeight = 60.dp
     val ThumbSize = 48.dp
-    val Inset = 4.dp
-    val TextStart = 60.dp
+    val Inset = 6.dp
+    val TextStart = 66.dp
 }

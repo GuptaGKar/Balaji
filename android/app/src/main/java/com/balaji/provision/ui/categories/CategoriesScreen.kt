@@ -1,13 +1,6 @@
 package com.balaji.provision.ui.categories
 
 import com.balaji.provision.ui.theme.BalajiDesign
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.speech.RecognizerIntent
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -79,7 +72,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +97,7 @@ import com.balaji.provision.ui.home.ungroupedCategoryIds
 import com.balaji.provision.ui.components.categoryColors
 import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.ProductThumb
+import com.balaji.provision.ui.components.rememberVoiceInput
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.components.navPillReserve
 import com.balaji.provision.ui.theme.appColors
@@ -195,7 +188,7 @@ fun CategoriesScreen(
     val categories by productViewModel.categories.collectAsState()
     val isLoading by productViewModel.isLoading.collectAsState()
     val error by productViewModel.error.collectAsState()
-    val variantGroups by productViewModel.variantGroups.collectAsState()
+    val allGroups by productViewModel.allGroups.collectAsState()
     val composedSections by categoriesViewModel.sections.collectAsState()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -259,7 +252,7 @@ fun CategoriesScreen(
                         // would leave thirty-four with no way to reach them at all.
                         val resolved = resolveStorefrontSections(
                             sections = composedSections,
-                            products = variantGroups.flatMap { group -> group.variants },
+                            products = allGroups.flatMap { group -> group.variants },
                             categories = categories
                         )
                         if (resolved.isEmpty()) {
@@ -295,24 +288,10 @@ private fun CatalogueSearchHeader(
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val searchProductsLabel = tr("Search products")
-    // The reference header has a microphone beside the field. It opens the
-    // system recogniser (no new dependency or permission); devices without a
-    // speech activity get a clear message instead of a dead button.
-    val voiceSearchLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrEmpty()) {
-                onQueryChange(spoken)
-                onSearch(spoken)
-            }
-        }
+    val speak = rememberVoiceInput(SEARCH_PLACEHOLDER) { spoken ->
+        onQueryChange(spoken)
+        onSearch(spoken)
     }
 
     Surface(
@@ -403,24 +382,7 @@ private fun CatalogueSearchHeader(
                         }
                     } else {
                         IconButton(
-                            onClick = {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(
-                                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                    )
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, SEARCH_PLACEHOLDER)
-                                }
-                                try {
-                                    voiceSearchLauncher.launch(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    Toast.makeText(
-                                        context,
-                                        "Voice search is not available on this device",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
+                            onClick = speak,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(

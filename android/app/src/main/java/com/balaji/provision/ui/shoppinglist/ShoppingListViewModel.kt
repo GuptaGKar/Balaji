@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.balaji.provision.data.repository.CartRepository
 import com.balaji.provision.data.repository.CatalogRepository
+import com.balaji.provision.data.repository.OrderedProducts
 import com.balaji.provision.data.repository.ShoppingListRepository
 import com.balaji.provision.domain.model.CartItem
+import com.balaji.provision.domain.model.Product
+import com.balaji.provision.domain.model.SavedShoppingList
 import com.balaji.provision.domain.model.ShoppingListLine
 import com.balaji.provision.domain.model.ShoppingListMatch
 import com.balaji.provision.domain.model.ShoppingListMatcher
+import com.balaji.provision.domain.model.parseShoppingText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,13 +38,22 @@ data class ShoppingListUiState(
      * wherever the customer last tapped.
      */
     val focusLineId: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** The list as it was before the last removal, for the Undo beside [message]. */
+    val undo: List<ShoppingListLine>? = null,
+    val savedLists: List<SavedShoppingList> = emptyList(),
+    /** Bought before, in stock now and not on this list yet. */
+    val suggestions: List<Product> = emptyList()
 ) {
     val addableCount: Int
-        get() = matches.count { it.canAdd }
+        get() = matches.count { it.canAdd && !it.line.done }
 
-    val unmatchedCount: Int
-        get() = matches.count { it.issue != null }
+    /**
+     * Nothing is left to add and something was added, so the next step is to use the list again.
+     * An item the store does not sell stays open and must not stand in the way of that.
+     */
+    val canStartAgain: Boolean
+        get() = addableCount == 0 && lines.any { it.done }
 }
 
 /**
@@ -55,7 +68,8 @@ data class ShoppingListUiState(
 class ShoppingListViewModel @Inject constructor(
     private val repository: ShoppingListRepository,
     private val catalogRepository: CatalogRepository,
-    private val cartRepository: CartRepository
+    private val cartRepository: CartRepository,
+    private val orderedProducts: OrderedProducts
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ShoppingListUiState())
@@ -63,6 +77,10 @@ class ShoppingListViewModel @Inject constructor(
 
     @Volatile private var hasLocalEdits = false
     private var saveJob: Job? = null
+    private var boughtBefore: List<String> = emptyList()
+
+    /** One search per line is slow on a long list, so a line is matched again only if it changed. */
+    private val matched = HashMap<Triple<String, String, String?>, ShoppingListMatch>()
 
     init {
         viewModelScope.launch {
@@ -76,6 +94,7 @@ class ShoppingListViewModel @Inject constructor(
         // Re-resolve when the catalogue arrives or is refreshed while this screen is open.
         viewModelScope.launch {
             catalogRepository.catalogueVersion.collect {
+                matched.clear()
                 recomputeMatches()
             }
         }
@@ -83,6 +102,16 @@ class ShoppingListViewModel @Inject constructor(
         viewModelScope.launch {
             delay(600)
             _state.update { it.copy(loaded = true) }
+            recomputeMatches()
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            repository.savedLists.collect { lists -> _state.update { it.copy(savedLists = lists) } }
+        }
+        viewModelScope.launch {
+            boughtBefore = orderedProducts.ids().orEmpty()
             recomputeMatches()
         }
     }
@@ -112,59 +141,109 @@ class ShoppingListViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Saves the list now instead of waiting for the 350 ms debounce, so the explicit
-     * Save action always has something to confirm. The list is device-local; nothing
-     * is sent to the store.
-     */
-    fun saveNow() {
-        saveJob?.cancel()
-        viewModelScope.launch {
-            repository.save(_state.value.lines)
-            _state.update { it.copy(message = "List saved.") }
+    /** Adds everything in a typed, pasted or spoken [text]. */
+    fun addText(text: String) {
+        val entries = parseShoppingText(text)
+        if (entries.isEmpty()) {
+            _state.update { it.copy(message = "No items found. Try: chini 2 kg, atta 5 kg") }
+            return
+        }
+        change { lines -> lines + entries.map { newLine(it.item, it.quantity) } }
+        _state.update {
+            it.copy(message = if (entries.size == 1) "1 item added to the list." else "${entries.size} items added to the list.")
         }
     }
 
-    fun updateLine(id: String, item: String, quantity: String) {
+    fun addSuggestion(product: Product) =
+        change { lines -> lines + newLine(product.name, "").copy(productId = product.id) }
+
+    /** The customer's own choice for a line, kept until they rewrite the item. */
+    fun chooseProduct(lineId: String, product: Product) =
+        changeLine(lineId) { it.copy(productId = product.id) }
+
+    fun optionsFor(line: ShoppingListLine): List<Product> = ShoppingListMatcher.options(
+        line, catalogRepository.liveProducts, catalogRepository.liveCategories, catalogRepository.searchWords
+    )
+
+    fun setDone(lineId: String, done: Boolean) = changeLine(lineId) { it.copy(done = done) }
+
+    /** Unticks everything: the same list for another month. */
+    fun startAgain() = change { lines -> lines.map { it.copy(done = false) } }
+
+    /** Keeps the current list under [name]; the same name replaces the earlier one. */
+    fun saveAs(name: String) {
+        val clean = name.trim().take(40)
+        val lines = _state.value.lines.filterNot { it.isBlank }.map { it.copy(done = false) }
+        if (clean.isEmpty() || lines.isEmpty()) return
+        val list = SavedShoppingList(UUID.randomUUID().toString(), clean, lines)
+        storeLists(listOf(list) + _state.value.savedLists.filterNot { it.name.equals(clean, ignoreCase = true) })
+        _state.update { it.copy(message = "List saved.") }
+    }
+
+    /** Puts a saved list's items on the current one, without repeating what is already there. */
+    fun useSaved(list: SavedShoppingList) = change { lines ->
+        val present = lines.map { it.item.trim().lowercase() }.toSet()
+        lines + list.lines
+            .filterNot { it.item.trim().lowercase() in present }
+            .map { it.copy(id = UUID.randomUUID().toString(), done = false) }
+    }
+
+    fun deleteSaved(list: SavedShoppingList) =
+        storeLists(_state.value.savedLists.filterNot { it.id == list.id })
+
+    private fun storeLists(lists: List<SavedShoppingList>) {
+        viewModelScope.launch { repository.saveLists(lists) }
+    }
+
+    private fun newLine(item: String, quantity: String) =
+        ShoppingListLine(id = UUID.randomUUID().toString(), item = item, quantity = quantity)
+
+    private fun change(edit: (List<ShoppingListLine>) -> List<ShoppingListLine>) {
         hasLocalEdits = true
-        _state.update { current ->
-            current.copy(
-                lines = current.lines.map { line ->
-                    if (line.id == id) line.copy(item = item, quantity = quantity) else line
-                }
-            )
-        }
+        _state.update { it.copy(lines = edit(it.lines)) }
         recomputeMatches()
         scheduleSave()
     }
 
-    fun removeLine(id: String) {
-        hasLocalEdits = true
-        _state.update { current ->
-            current.copy(lines = current.lines.filterNot { it.id == id })
-        }
-        recomputeMatches()
-        scheduleSave()
+    private fun changeLine(id: String, edit: (ShoppingListLine) -> ShoppingListLine) =
+        change { lines -> lines.map { if (it.id == id) edit(it) else it } }
+
+    fun updateLine(id: String, item: String, quantity: String) = changeLine(id) { line ->
+        line.copy(
+            item = item,
+            quantity = quantity,
+            // A different item needs a fresh match.
+            productId = line.productId.takeIf { item.trim() == line.item.trim() }
+        )
     }
 
-    fun clearList() {
-        hasLocalEdits = true
-        _state.update { it.copy(lines = emptyList(), matches = emptyList()) }
-        scheduleSave()
+    fun removeLine(id: String) = removeWithUndo("Item removed.") { lines -> lines.filterNot { it.id == id } }
+
+    fun clearList() = removeWithUndo("List cleared.") { emptyList() }
+
+    private fun removeWithUndo(message: String, edit: (List<ShoppingListLine>) -> List<ShoppingListLine>) {
+        val before = _state.value.lines
+        change(edit)
+        _state.update { it.copy(message = message, undo = before) }
+    }
+
+    fun undoRemoval() {
+        val before = _state.value.undo ?: return
+        change { before }
     }
 
     fun consumeMessage() {
-        _state.update { it.copy(message = null) }
+        _state.update { it.copy(message = null, undo = null) }
     }
 
     /**
-     * Adds every line that matches a live, in-stock product. Successfully added rows are
-     * removed so a second tap cannot silently double the basket; unmatched rows stay put,
-     * because they are the ones the customer may still want to request.
+     * Adds every line that matches a live, in-stock product. Added rows are ticked off, so a
+     * second tap cannot double the basket and the list is still there next month. Unmatched rows
+     * stay open, because the customer may still want to request them.
      */
     fun addMatchedToCart() {
         val current = _state.value
-        val addable = current.matches.filter { it.canAdd }
+        val addable = current.matches.filter { it.canAdd && !it.line.done }
         if (addable.isEmpty()) {
             _state.update {
                 it.copy(
@@ -194,7 +273,7 @@ class ShoppingListViewModel @Inject constructor(
                 hasLocalEdits = true
                 _state.update { state ->
                     state.copy(
-                        lines = state.lines.filterNot { it.id in addedIds },
+                        lines = state.lines.map { if (it.id in addedIds) it.copy(done = true) else it },
                         adding = false,
                         message = if (addedIds.size == 1) {
                             "1 item added to basket."
@@ -232,13 +311,29 @@ class ShoppingListViewModel @Inject constructor(
         val matches = if (products.isEmpty()) {
             emptyList()
         } else {
-            ShoppingListMatcher.match(lines, products, categories, words)
+            lines.map { line ->
+                matched.getOrPut(Triple(line.item, line.quantity, line.productId)) {
+                    ShoppingListMatcher.match(listOf(line), products, categories, words).single()
+                }.copy(line = line)
+            }
         }
+        val listed = matches.mapNotNull { it.product?.id }.toSet()
+        val byId = products.associateBy { it.id }
         _state.update {
             it.copy(
                 matches = matches,
-                catalogueReady = products.isNotEmpty()
+                catalogueReady = products.isNotEmpty(),
+                suggestions = boughtBefore.asSequence()
+                    .filterNot { id -> id in listed }
+                    .mapNotNull(byId::get)
+                    .filter { product -> product.isInStock }
+                    .take(MAX_SUGGESTIONS)
+                    .toList()
             )
         }
+    }
+
+    private companion object {
+        const val MAX_SUGGESTIONS = 10
     }
 }

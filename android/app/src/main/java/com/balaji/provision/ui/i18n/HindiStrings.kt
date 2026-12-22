@@ -707,6 +707,72 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Recent searches" to "हाल की खोजें",
     "Clear recent searches" to "हाल की खोजें साफ़ करें",
 
+    "Add address" to "पता जोड़ें",
+    "Coupon" to "कूपन",
+    "Add code" to "कोड डालें",
+
+    // Shopping list.
+    "Saved lists" to
+        "सेव की गई सूचियाँ",
+    "Type or paste your list" to
+        "सूची लिखें या पेस्ट करें",
+    "chini 2 kg, atta 5 kg, doodh 2" to
+        "चीनी 2 किलो, आटा 5 किलो, दूध 2",
+    "Speak your list" to
+        "सूची बोलें",
+    "Say your list, like chini 2 kilo, atta 5 kilo" to
+        "सूची बोलें, जैसे चीनी 2 किलो, आटा 5 किलो",
+    "Paste a list" to
+        "सूची पेस्ट करें",
+    "You bought before" to
+        "आपने पहले खरीदा",
+    "Add items one by one" to
+        "एक-एक करके जोड़ें",
+    "e.g. milk" to
+        "जैसे दूध",
+    "2 or 500 g" to
+        "2 या 500 ग्राम",
+    "Choose a product" to
+        "सामान चुनें",
+    "Name this list" to
+        "सूची का नाम",
+    "Monthly ration" to
+        "महीने का राशन",
+    "Use" to
+        "इस्तेमाल करें",
+    "No saved lists yet. Write a list, then save it here to use it again." to
+        "अभी कोई सेव सूची नहीं है। सूची लिखें, फिर दोबारा इस्तेमाल के लिए यहाँ सेव करें।",
+    "Use this list again" to
+        "यह सूची फिर इस्तेमाल करें",
+    "Add 1 item to basket" to
+        "1 सामान बास्केट में जोड़ें",
+    "1 item added to the list." to
+        "1 सामान सूची में जुड़ा।",
+    "No items found. Try: chini 2 kg, atta 5 kg" to
+        "कोई सामान नहीं मिला। जैसे लिखें: चीनी 2 किलो, आटा 5 किलो",
+    "List saved." to
+        "सूची सेव हो गई।",
+    "List cleared." to
+        "सूची साफ़ हो गई।",
+    "Item removed." to
+        "सामान हटाया गया।",
+    "Undo" to
+        "वापस लाएँ",
+    "No matching item in the store." to
+        "स्टोर में ऐसा सामान नहीं मिला।",
+    "1 item added to basket." to
+        "1 सामान बास्केट में जुड़ा।",
+    "Nothing can be added yet. Fix the highlighted rows." to
+        "अभी कुछ नहीं जोड़ा जा सकता। दिखाई गई पंक्तियाँ ठीक करें।",
+    "One by one, or all at once" to
+        "एक-एक करके, या एक साथ",
+    "Add items one by one here, or paste, type or speak the whole list in the box at the top." to
+        "यहाँ एक-एक करके जोड़ें, या ऊपर के बॉक्स में पूरी सूची पेस्ट करें, लिखें या बोलें।",
+    "Keep a list under a name, like Monthly ration, and use it again next month." to
+        "सूची को नाम देकर रखें, जैसे महीने का राशन, और अगले महीने फिर इस्तेमाल करें।",
+    "Selected" to
+        "चुना हुआ",
+
     // Refer & earn.
     AppPromotion.REFERRAL_TEMPLATE to
         "बालाजी प्रोविजन स्टोर से किराना मँगाएँ। पहला ऑर्डर पहुँचने से पहले, प्रोफ़ाइल > रेफ़र करें और " +

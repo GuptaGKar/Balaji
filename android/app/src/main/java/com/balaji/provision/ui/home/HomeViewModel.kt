@@ -8,6 +8,7 @@ import com.balaji.provision.data.network.DeliveryFeeRequest
 import com.balaji.provision.data.network.SupabaseApi
 import com.balaji.provision.data.repository.AccountRepository
 import com.balaji.provision.data.repository.AccountResult
+import com.balaji.provision.data.repository.OrderedProducts
 import com.balaji.provision.data.repository.StorefrontRepository
 import com.balaji.provision.data.repository.StorefrontSection
 import com.balaji.provision.domain.model.formatRupees
@@ -35,7 +36,11 @@ data class HomeBanner(
 
 data class HomeUiState(
     val isLoading: Boolean = true,
-    val storeOpen: Boolean = false,
+    /**
+     * Open until the store says otherwise. Starting from "closed" showed every customer a closed
+     * store for as long as the answer took; the server still refuses an order while it is closed.
+     */
+    val storeOpen: Boolean = true,
     val contactPhone: String? = null,
     val estimatedWindow: String? = null,
     val hours: List<String> = emptyList(),
@@ -81,7 +86,7 @@ class HomeViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { userId ->
                     if (userId != null) {
-                        loadOrderedProductIds(userId)
+                        loadOrderedProductIds()
                     } else {
                         _state.value = _state.value.copy(orderedProductIds = emptyList())
                     }
@@ -99,28 +104,10 @@ class HomeViewModel @Inject constructor(
      * a line whose product has since left the catalogue cannot be added back from Home - the
      * screen only keeps ids it can match to a live product.
      */
-    private fun loadOrderedProductIds(userId: String) {
+    private fun loadOrderedProductIds() {
         viewModelScope.launch {
-            // authorizedToken() can refresh an expired session, so it is called in here rather
-            // than on the caller's thread.
-            val token = authRepository.authorizedToken() ?: return@launch
-            runCatching {
-                val response = api.getOrders(
-                    apiKey = BuildConfig.SUPABASE_ANON_KEY,
-                    auth = "Bearer $token",
-                    customerId = "eq.$userId"
-                )
-                val orders = response.body()
-                if (!response.isSuccessful || orders == null) return@runCatching
-                val seen = LinkedHashSet<String>()
-                orders.forEach { order ->
-                    order.order_items.orEmpty().forEach { item ->
-                        val id = item.product_id ?: return@forEach
-                        if (item.removed_at.isNullOrBlank()) seen.add(id)
-                    }
-                }
-                _state.value = _state.value.copy(orderedProductIds = seen.toList())
-            }
+            val ids = OrderedProducts(api, authRepository).ids() ?: return@launch
+            _state.value = _state.value.copy(orderedProductIds = ids)
         }
     }
 
@@ -143,7 +130,7 @@ class HomeViewModel @Inject constructor(
         loadStorefront(force = false)
         // Home is re-entered on every tab switch; an order placed since the last visit belongs
         // on the "Buy Again" shelf the next time the customer sees it.
-        authRepository.session.value?.userId?.let { loadOrderedProductIds(it) }
+        if (authRepository.session.value != null) loadOrderedProductIds()
     }
 
     fun loadStoreInfo() {
