@@ -3712,6 +3712,9 @@ Migration `20261223000001_referral_ready.sql`, test 069, app 1.20. Reward rules 
 - **Admin:** the page opens with "Referrals are on/off" and its own switch, saved at once.
 - **Known limit:** a customer who deletes their account and signs up again with the same number
   counts as new. Stopping that means keeping some trace of deleted numbers: owner decision.
+- **Applied to live 2026-12-22:** the four functions match the migration, anonymous callers can use
+  none of them, and customers only the two meant for them. All 467 products' prices and visibility,
+  82 orders and 3 coupons were unchanged. Referrals are still off, with the placeholder rewards.
 
 ## Customer app screens tidied — 2026-12-22 (owner request)
 
