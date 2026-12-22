@@ -1,6 +1,6 @@
 package com.balaji.provision.ui.cart
 
-import com.balaji.provision.ui.components.YouSaved
+import kotlinx.coroutines.Dispatchers
 import com.balaji.provision.ui.components.formatSaving
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -40,16 +42,17 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedButton
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,8 +74,10 @@ import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.QuantityType
 import com.balaji.provision.domain.model.QuoteBreakdown
 import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.domain.model.formatWeightGrams
 import com.balaji.provision.domain.model.lineTotalPaise
+import com.balaji.provision.domain.model.tidyMeasure
 import com.balaji.provision.ui.account.AccountViewModel
 import com.balaji.provision.ui.account.AddressEditorDialog
 import com.balaji.provision.ui.components.ClosedPanelPlace
@@ -95,6 +100,7 @@ import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** One cart line in the middle of being removed: what it was, so Undo can restore it exactly. */
 private data class CartPendingRemoval(
@@ -130,13 +136,24 @@ fun CartScreen(
     val cart by viewModel.cart.collectAsState()
     val quote by viewModel.quote.collectAsState()
     val error by viewModel.error.collectAsState()
-    val couponInput by viewModel.couponInput.collectAsState()
+    // Immediate: text fields read these back, and a frame of delay drops letters typed fast.
+    val couponInput by viewModel.couponInput.collectAsState(Dispatchers.Main.immediate)
     val availableCoupons by viewModel.availableCoupons.collectAsState()
     val homeState by homeViewModel.state.collectAsState()
-    val rewardsState by rewardsViewModel.state.collectAsState()
+    val rewardsState by rewardsViewModel.state.collectAsState(Dispatchers.Main.immediate)
     val accountState by accountViewModel.state.collectAsState()
     val placement by viewModel.orderPlacement.collectAsState()
     val unavailableLines = quote?.lines?.filter { !it.available }.orEmpty()
+    val freeItemOptions = quote?.freeItemOptions.orEmpty()
+    val freeItemLine = quote?.lines?.firstOrNull { it.isFreeItem }
+
+    // The address card's place in the list below: after the items, whatever a coupon or a missing
+    // item adds under them, and the coupon row.
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val addressCardIndex = cart.items.size + 1 +
+        listOf(freeItemOptions.isNotEmpty(), freeItemLine != null, unavailableLines.isNotEmpty())
+            .count { it }
 
     // The basket is the checkout. Address, delivery instructions and payment sit under the
     // items on this page, so finishing an order never leaves the basket.
@@ -314,6 +331,13 @@ fun CartScreen(
         )
     }
 
+    // Asked again each time the card opens: the code may have been entered on Profile meanwhile.
+    LaunchedEffect(showCoupons) {
+        if (showCoupons) {
+            rewardsViewModel.clearReferralFeedback()
+            rewardsViewModel.loadReferral()
+        }
+    }
     if (showCoupons) {
         CouponSheet(
             couponInput = couponInput,
@@ -328,6 +352,8 @@ fun CartScreen(
             onScratchRetry = rewardsViewModel::loadScratch,
             onDismissRevealed = rewardsViewModel::dismissRevealed,
             onClearScratchFeedback = rewardsViewModel::clearScratchFeedback,
+            onReferralInputChange = rewardsViewModel::onReferralInputChange,
+            onSubmitReferral = rewardsViewModel::submitReferralCode,
             onDismiss = { showCoupons = false }
         )
     }
@@ -385,19 +411,48 @@ fun CartScreen(
             // The reference cart names the count in the title and puts the destructive action in
             // words on the right ("Clear"); a lone red bin read as an icon to guess at, and the
             // separate "3 items" line was a second place to look for the same number.
-            Text(
-                text = if (cart.items.isEmpty()) {
-                    "Your Cart"
-                } else {
-                    "Your Cart (${cart.items.size})"
-                },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp)
-            )
+                    .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
+                    .clickable(
+                        enabled = cart.items.isNotEmpty(),
+                        onClickLabel = tr("Change delivery address")
+                    ) {
+                        if (selectedAddress == null) {
+                            addressDialogError = null
+                            showAddressEditor = true
+                        } else {
+                            scope.launch { listState.animateScrollToItem(addressCardIndex) }
+                        }
+                    }
+                    .heightIn(min = BalajiDesign.MinTouchTarget)
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (cart.items.isEmpty()) {
+                        "Your Cart"
+                    } else {
+                        "Your Cart (${cart.items.size})"
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                // The address card is under the items, so where the order is going stays here.
+                if (cart.items.isNotEmpty() && (selectedAddress != null || !accountState.isLoading)) {
+                    Text(
+                        text = selectedAddress
+                            ?.let { "Deliver to ${it.label.ifBlank { it.recipientName }}" }
+                            ?: "Add a delivery address",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.appColors.accentText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             TextButton(
                 onClick = { showClearDialog = true },
                 enabled = cart.items.isNotEmpty()
@@ -408,7 +463,7 @@ fun CartScreen(
                     color = if (cart.items.isEmpty()) {
                         MaterialTheme.colorScheme.outline
                     } else {
-                        MaterialTheme.colorScheme.primary
+                        MaterialTheme.appColors.accentText
                     }
                 )
             }
@@ -458,6 +513,7 @@ fun CartScreen(
         } else {
             Column(modifier = Modifier.weight(1f)) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
@@ -470,45 +526,9 @@ fun CartScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Asked for on device: the delivery address opens the page, with the note
-                    // that belongs with it directly below, above the items. Payment stays at the
-                    // bottom and the bill still closes the list next to the slide.
-                    item(key = "delivery_address") {
-                        DeliveryAddressCard(
-                            isLoading = accountState.isLoading,
-                            addresses = accountState.addresses,
-                            selectedAddress = selectedAddress,
-                            error = accountState.error,
-                            isSaving = accountState.isSaving,
-                            onSelectAddress = { selectedAddressId = it },
-                            onAddAddress = {
-                                addressDialogError = null
-                                showAddressEditor = true
-                            },
-                            onRetry = { accountViewModel.refresh() }
-                        )
-                    }
-
-                    // Above the items (owner request 2026-12-21): under a long basket, behind a
-                    // closed row, customers never found the coupons they could use.
-                    item(key = "coupon") {
-                        CouponRow(
-                            appliedCode = quote?.couponCode,
-                            couponApplied = couponApplied,
-                            couponError = quote?.couponError,
-                            availableCoupons = availableCoupons,
-                            onOpen = { showCoupons = true },
-                            onRemove = viewModel::removeCoupon
-                        )
-                    }
-
-                    item(key = "delivery_instructions") {
-                        DeliveryInstructionsCard(
-                            note = customerNote,
-                            onNoteChange = { customerNote = it }
-                        )
-                    }
-
+                    // The items open the page (owner, 2026-12-22). What the customer still needs to
+                    // see without scrolling is kept in view around the list: the address under the
+                    // title, and the coupons and the total beside the slide.
                     items(cart.items, key = { it.productId }) { item ->
                         val lineInfo = quote?.lines?.find { it.productId == item.productId }
                         val product = viewModel.findProduct(item.productId)
@@ -551,32 +571,28 @@ fun CartScreen(
                     }
 
                     // Free-item coupon: the customer names which gift they want.
-                    quote?.let { q ->
-                        if (q.freeItemOptions.isNotEmpty()) {
-                            item(key = "free_item_picker") {
-                                FreeItemPickerCard(
-                                    options = q.freeItemOptions,
-                                    selectedId = q.freeItemSelectedId,
-                                    couponCode = q.couponCode,
-                                    error = q.freeItemError,
-                                    onSelect = viewModel::selectFreeItem
-                                )
-                            }
+                    if (freeItemOptions.isNotEmpty()) {
+                        item(key = "free_item_picker") {
+                            FreeItemPickerCard(
+                                options = freeItemOptions,
+                                selectedId = quote?.freeItemSelectedId,
+                                couponCode = quote?.couponCode,
+                                error = quote?.freeItemError,
+                                onSelect = viewModel::selectFreeItem
+                            )
                         }
                     }
 
                     // The coupon gift is server-added, so it is not a cart item.
-                    quote?.let { q ->
-                        q.lines.firstOrNull { it.isFreeItem }?.let { freeLine ->
-                            val gift = q.freeItemOptions.firstOrNull { it.productId == freeLine.productId }
-                            item(key = "free_item_line") {
-                                FreeItemRow(
-                                    line = freeLine,
-                                    couponCode = q.couponCode,
-                                    imagePath = gift?.imagePath,
-                                    regularPricePaise = gift?.regularPricePaise ?: 0L
-                                )
-                            }
+                    freeItemLine?.let { freeLine ->
+                        val gift = freeItemOptions.firstOrNull { it.productId == freeLine.productId }
+                        item(key = "free_item_line") {
+                            FreeItemRow(
+                                line = freeLine,
+                                couponCode = quote?.couponCode,
+                                imagePath = gift?.imagePath,
+                                regularPricePaise = gift?.regularPricePaise ?: 0L
+                            )
                         }
                     }
 
@@ -584,6 +600,40 @@ fun CartScreen(
                         item(key = "quote_attention") {
                             UnavailableItemsCard(unavailableLines)
                         }
+                    }
+
+                    item(key = "coupon") {
+                        CouponRow(
+                            appliedCode = quote?.couponCode,
+                            couponApplied = couponApplied,
+                            couponError = quote?.couponError,
+                            availableCoupons = availableCoupons,
+                            onOpen = { showCoupons = true },
+                            onRemove = viewModel::removeCoupon
+                        )
+                    }
+
+                    item(key = "delivery_address") {
+                        DeliveryAddressCard(
+                            isLoading = accountState.isLoading,
+                            addresses = accountState.addresses,
+                            selectedAddress = selectedAddress,
+                            error = accountState.error,
+                            isSaving = accountState.isSaving,
+                            onSelectAddress = { selectedAddressId = it },
+                            onAddAddress = {
+                                addressDialogError = null
+                                showAddressEditor = true
+                            },
+                            onRetry = { accountViewModel.refresh() }
+                        )
+                    }
+
+                    item(key = "delivery_instructions") {
+                        DeliveryInstructionsCard(
+                            note = customerNote,
+                            onNoteChange = { customerNote = it }
+                        )
                     }
 
                     // Payment closes the page and the bill follows it, so the total sits next to
@@ -644,11 +694,35 @@ fun CartScreen(
                         storeOpen = homeState.storeOpen,
                         place = ClosedPanelPlace.Cart
                     )
-                    // Always in view beside the action, instead of only under the total at the
-                    // far end of the page. The amount is the server's, never worked out here.
-                    quote?.savedPaise?.takeIf { it > 0L }?.let { YouSaved(it) }
-                    // A disabled slide is silent about why, so the one reason a customer can
-                    // act on is spelled out here instead of leaving a dead control.
+                    // No lines yet means the first total is still on its way: "₹0" would be wrong.
+                    quote?.takeIf { it.lines.isNotEmpty() }?.let {
+                        ToPayRow(
+                            quote = it,
+                            usableCoupons = if (couponApplied) {
+                                0
+                            } else {
+                                availableCoupons.coupons.count { coupon -> coupon.eligible }
+                            },
+                            onOpenCoupons = { showCoupons = true }
+                        )
+                    }
+                    // Why the total just went up: the store dropped the coupon after a change.
+                    quote?.couponError?.takeIf { it.isNotBlank() }?.let { reason ->
+                        Text(
+                            text = reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    // A disabled slide is silent about why, so the reasons a customer can act on
+                    // are spelled out here instead of leaving a dead control.
+                    if (selectedAddress == null && !accountState.isLoading) {
+                        Text(
+                            text = "Add a delivery address before placing the order.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     if (selectedAddressMissingPin) {
                         Text(
                             text = "Set this address's location on the map before placing the order.",
@@ -669,8 +743,7 @@ fun CartScreen(
                     SlideToConfirm(
                         label = "Slide to Place Order",
                         successLabel = "Order placed",
-                        // The total is in the bill; repeating it inside the slide label crowded
-                        // the text and the reference has no amount here.
+                        // The amount is just above; inside the slide it crowded the label.
                         sublabel = null,
                         state = when (placement) {
                             is OrderPlacementState.Placing -> SlideConfirmState.Submitting
@@ -734,10 +807,12 @@ fun CartItemRow(
         ?: product?.let { lineTotalPaise(it.pricePaise, it.priceBasisQty, item.qtyBase) }
         ?: 0L
     val multiplePacks = !isWeighted && item.qtyBase > step
-    // The pack-size line describes the pack, not the quantity; a weighted line has to name
-    // the weight the customer actually chose, which is server data on the quote line.
+    // The pack-size line describes the pack, not the quantity; a weighted line has to name the
+    // weight the customer actually chose. It is the weight the server priced, in grams, so it
+    // always belongs to the amount below it; the server's own wording is not relied on.
+    val weight = formatWeightGrams(lineInfo?.qtyBase ?: item.qtyBase)
     val pack = if (isWeighted) {
-        lineInfo?.displayQty ?: formatWeightGrams(item.qtyBase)
+        weight
     } else {
         product?.packLabel?.takeIf { it.isNotBlank() } ?: lineInfo?.displayQty
     }
@@ -821,7 +896,7 @@ fun CartItemRow(
                     )
                 }
                 MoneyText(
-                    text = formatPaise(totalPaise),
+                    text = formatRupees(totalPaise),
                     style = BalajiText.Price,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -829,7 +904,7 @@ fun CartItemRow(
                     // One under the other: side by side, "₹24 OFF" broke in two beside the
                     // stepper on a 360 dp screen.
                     Text(
-                        text = formatPaise(lineMrpPaise),
+                        text = formatRupees(lineMrpPaise),
                         style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
@@ -846,8 +921,8 @@ fun CartItemRow(
                 // a price change. Weighted lines always need their rate for the same reason.
                 val rateText = when {
                     isWeighted && unitPaise > 0L ->
-                        "${formatPaise(unitPaise)} / ${product?.priceUnitLabel ?: "kg"}"
-                    multiplePacks -> "${formatPaise(unitPaise)} each"
+                        "${formatRupees(unitPaise)} / ${product?.priceUnitLabel ?: "kg"}"
+                    multiplePacks -> "${formatRupees(unitPaise)} each"
                     else -> null
                 }
                 if (rateText != null) {
@@ -901,7 +976,7 @@ fun CartItemRow(
                 TextButton(onClick = onRemove) { Text("Remove") }
             } else if (isWeighted) {
                 Text(
-                    text = lineInfo?.displayQty ?: formatWeightGrams(item.qtyBase),
+                    text = weight,
                     style = BalajiText.Metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -982,7 +1057,7 @@ private fun CartUndoBar(name: String, onUndo: () -> Unit) {
                 text = "Undo",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.inversePrimary
             )
         }
     }
@@ -1087,7 +1162,7 @@ fun OrderSummaryCard(quote: QuoteBreakdown) {
             // under the fee it belongs to says the same thing without pushing the bill down.
             if (quote.deliveryFeePaise > 0L && quote.amountToFreeDelivery > 0L) {
                 Text(
-                    text = "Add ${formatPaise(quote.amountToFreeDelivery)} more for free delivery",
+                    text = "Add ${formatRupees(quote.amountToFreeDelivery)} more for free delivery",
                     style = BalajiText.Metadata,
                     color = MaterialTheme.appColors.success
                 )
@@ -1270,7 +1345,7 @@ private fun FreeItemPickerCard(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (option.claimable) option.displayQty else "Currently unavailable",
+                                text = if (option.claimable) tidyMeasure(option.displayQty) else "Currently unavailable",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (option.claimable) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -1281,7 +1356,7 @@ private fun FreeItemPickerCard(
                         }
                         if (option.regularPricePaise > 0L) {
                             Text(
-                                text = formatPaise(option.regularPricePaise),
+                                text = formatRupees(option.regularPricePaise),
                                 style = MaterialTheme.typography.labelSmall,
                                 textDecoration = TextDecoration.LineThrough,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1361,7 +1436,7 @@ private fun FreeItemRow(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = line.displayQty + (couponCode?.let { " · via $it" } ?: ""),
+                    text = tidyMeasure(line.displayQty) + (couponCode?.let { " · via $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1369,7 +1444,7 @@ private fun FreeItemRow(
             Column(horizontalAlignment = Alignment.End) {
                 if (regularPricePaise > 0L) {
                     Text(
-                        text = formatPaise(regularPricePaise),
+                        text = formatRupees(regularPricePaise),
                         style = MaterialTheme.typography.labelSmall,
                         textDecoration = TextDecoration.LineThrough,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

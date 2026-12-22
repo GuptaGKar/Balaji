@@ -28,7 +28,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +47,7 @@ import androidx.lifecycle.viewModelScope
 import com.balaji.provision.data.repository.FavouriteProduct
 import com.balaji.provision.data.repository.FavouritesRepository
 import com.balaji.provision.data.repository.RequestOutcome
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.liquidGlass
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.balaji.provision.ui.theme.appColors
 
 /** F3: favourites list. Toggling is optimistic and reverted if the server rejects it. */
 @HiltViewModel
@@ -223,13 +224,13 @@ fun FavouritesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = formatPaise(item.pricePaise),
+                                        text = formatRupees(item.pricePaise),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (item.hasDiscount) {
                                         Text(
-                                            text = formatPaise(item.mrpPaise!!),
+                                            text = formatRupees(item.mrpPaise!!),
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 textDecoration = TextDecoration.LineThrough
                                             ),
@@ -247,7 +248,7 @@ fun FavouritesScreen(
                                         text = formatSaving(item.mrpPaise!! - item.pricePaise),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.appColors.accentText
                                     )
                                 }
                             }

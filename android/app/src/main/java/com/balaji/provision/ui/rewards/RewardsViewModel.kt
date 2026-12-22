@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.balaji.provision.data.repository.RewardsRepository
 import com.balaji.provision.data.repository.RewardsResult
+import com.balaji.provision.data.repository.cleanReferralCode
 import com.balaji.provision.domain.model.ReferralSummary
 import com.balaji.provision.domain.model.ScratchCardsSummary
 import com.balaji.provision.domain.model.ScratchReveal
@@ -116,7 +117,8 @@ class RewardsViewModel @Inject constructor(
     fun onReferralInputChange(value: String) {
         _state.update {
             it.copy(
-                referralInput = value.uppercase().take(16),
+                // Kept as typed: rewriting a field while someone types drops letters.
+                referralInput = value.take(40),
                 referralFeedback = null,
                 referralFeedbackIsError = false
             )
@@ -126,7 +128,7 @@ class RewardsViewModel @Inject constructor(
     fun submitReferralCode() {
         val current = _state.value
         if (current.isSubmittingReferral) return
-        val code = current.referralInput.trim().uppercase()
+        val code = cleanReferralCode(current.referralInput)
         if (code.length < 4) {
             _state.update {
                 it.copy(

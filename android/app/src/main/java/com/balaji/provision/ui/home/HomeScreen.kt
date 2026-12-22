@@ -83,7 +83,7 @@ import coil.compose.AsyncImage
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.ProductVariantGroup
 import com.balaji.provision.domain.model.toVariantGroups
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.MiniCartBar
 import com.balaji.provision.ui.components.basketPreview
 import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
@@ -215,7 +215,7 @@ fun HomeScreen(
             when {
                 q.deliveryFeePaise <= 0L -> "Free delivery unlocked"
                 q.amountToFreeDelivery > 0L ->
-                    "Add ${formatPaise(q.amountToFreeDelivery)} more for free delivery"
+                    "Add ${formatRupees(q.amountToFreeDelivery)} more for free delivery"
                 else -> null
             }
         }
@@ -573,7 +573,6 @@ private fun ComposedSectionBlock(
                 onWeight = onWeight,
                 // A manager-composed rail is one of the new surfaces the brief asked to read
                 // "₹60" instead of "₹60.00". The automatic rails above keep the exact amount.
-                wholeRupees = true
             )
 
             is ResolvedCategoryGrid -> {
@@ -707,7 +706,6 @@ internal fun ProductRail(
     onIncrease: (Product, Long) -> Unit,
     onDecrease: (Product, Long) -> Unit,
     onWeight: (Product) -> Unit,
-    wholeRupees: Boolean = false
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -725,7 +723,6 @@ internal fun ProductRail(
                 onIncrease = { cartItem?.let { onIncrease(product, it.qtyBase) } },
                 onDecrease = { cartItem?.let { onDecrease(product, it.qtyBase) } },
                 onWeight = { onWeight(product) },
-                wholeRupees = wholeRupees
             )
         }
     }

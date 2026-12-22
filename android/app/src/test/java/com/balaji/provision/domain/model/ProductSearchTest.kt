@@ -222,6 +222,20 @@ class ProductSearchTest {
     }
 
     @Test
+    fun `a loose item and a hand-typed pack are found in any spelling`() {
+        val loose = product("sugar", "Sugar Loose")
+            .copy(quantityType = QuantityType.WEIGHTED, priceBasisQty = 1000, unitLabel = "kg")
+        val packed = product("tea", "Red Label Tea", packSizeLabel = "100gm")
+        fun found(query: String) =
+            ProductSearch.search(listOf(loose, packed), listOf(dairy), query).map { it.id }
+
+        assertEquals(listOf("sugar"), found("sugar 1kg"))
+        assertEquals(listOf("sugar"), found("sugar 1000g"))
+        assertEquals(listOf("tea"), found("tea 100gm"))
+        assertEquals(listOf("tea"), found("tea 100g"))
+    }
+
+    @Test
     fun `a kilogram query finds the gram pack the store lists`() {
         val products = listOf(product("paneer", "Amul Paneer", packSizeLabel = "200 g"))
 

@@ -37,10 +37,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,7 +73,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.SubcomposeAsyncImage
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.QuantityType
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.ErrorState
 import com.balaji.provision.ui.components.LoadingState
 import com.balaji.provision.ui.components.StoreTopBar
@@ -523,7 +523,7 @@ private fun SwipeProductCard(
                     Text(
                         text = categoryName,
                         style = BalajiText.Metadata,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.appColors.accentText
                     )
                 }
 
@@ -565,7 +565,7 @@ private fun SwipeProductCard(
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = formatPaise(product.pricePaise),
+                        text = formatRupees(product.pricePaise),
                         style = BalajiText.Price,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -577,7 +577,7 @@ private fun SwipeProductCard(
                     if (product.hasDiscount) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = formatPaise(product.mrpPaise ?: 0L),
+                            text = formatRupees(product.mrpPaise ?: 0L),
                             style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

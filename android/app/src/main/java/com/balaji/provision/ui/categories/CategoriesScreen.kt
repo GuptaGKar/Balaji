@@ -64,7 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -103,7 +103,8 @@ import com.balaji.provision.ui.home.ResolvedSection
 import com.balaji.provision.ui.home.resolveStorefrontSections
 import com.balaji.provision.ui.home.ungroupedCategoryIds
 import com.balaji.provision.ui.components.categoryColors
-import com.balaji.provision.ui.components.formatRupeesWhole
+import com.balaji.provision.domain.model.formatRupees
+import com.balaji.provision.ui.components.ProductThumb
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.components.navPillReserve
 import com.balaji.provision.ui.theme.appColors
@@ -619,12 +620,6 @@ private fun ComposedCategoriesContent(
 /** A product tile for a composed rail on the browsing page: image and name, and it opens detail. */
 @Composable
 private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
-    // Same rule as the category tile: only a real URL is loaded. A relative path left in the
-    // column would otherwise be handed to the image loader and fail as a network error.
-    val imageUrl = product.imagePath?.takeIf {
-        it.startsWith("http://") || it.startsWith("https://")
-    }
-
     Column(
         modifier = Modifier
             .width(112.dp)
@@ -633,29 +628,13 @@ private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
             .padding(8.dp),
         horizontalAlignment = Alignment.Start
     ) {
-        Box(
+        ProductThumb(
+            name = product.name,
+            imageUrl = product.imagePath,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp)
-                .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            if (imageUrl != null) {
-                SubcomposeAsyncImage(
-                    model = imageUrl,
-                    contentDescription = product.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.BakeryDining,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+                .aspectRatio(1f)
+        )
         Text(
             text = product.name,
             maxLines = 2,
@@ -664,9 +643,7 @@ private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
             modifier = Modifier.padding(top = 6.dp)
         )
         Text(
-            // A composed rail on the Categories page is one of the new surfaces the brief asked
-            // to read "₹60" rather than "₹60.00". The listing grid keeps the exact amount.
-            text = formatRupeesWhole(product.pricePaise),
+            text = formatRupees(product.pricePaise),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold
         )
@@ -817,7 +794,7 @@ private fun CatalogueRefreshBanner(
             TextButton(onClick = onRetry) {
                 Text(
                     text = "Retry",
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.appColors.accentText,
                     fontWeight = FontWeight.SemiBold
                 )
             }

@@ -16,9 +16,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.balaji.provision.ui.theme.appColors
 
 /**
  * Dispatch and delivery proof. Photos and videos both count; the transition itself is
@@ -88,7 +89,7 @@ private fun ProofRow(
             Text(
                 text = detail,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (present) MaterialTheme.colorScheme.primary
+                color = if (present) MaterialTheme.appColors.accentText
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

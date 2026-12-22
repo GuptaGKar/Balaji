@@ -3,8 +3,10 @@ package com.balaji.provision.data.repository
 import com.balaji.provision.BuildConfig
 import com.balaji.provision.data.auth.AuthRepository
 import com.balaji.provision.data.network.EnterReferralCodeRequest
+import com.balaji.provision.data.network.ReferralOfferResponse
 import com.balaji.provision.data.network.ScratchMyCardRequest
 import com.balaji.provision.data.network.SupabaseApi
+import com.balaji.provision.domain.model.ReferralOffer
 import com.balaji.provision.domain.model.ReferralReward
 import com.balaji.provision.domain.model.ReferralSummary
 import com.balaji.provision.domain.model.ScratchCard
@@ -24,6 +26,18 @@ sealed interface RewardsResult<out T> {
     data class Success<T>(val value: T) : RewardsResult<T>
     data class Failure(val message: String) : RewardsResult<Nothing>
 }
+
+/** Codes are letters and digits; copying one out of a message brings spaces or dashes along. */
+fun cleanReferralCode(text: String): String = text.filter(Char::isLetterOrDigit).uppercase().take(16)
+
+private fun ReferralOfferResponse.toDomain() = ReferralOffer(
+    referralCount = referral_count,
+    discountType = discount_type,
+    discountValue = discount_value ?: 0,
+    minOrderPaise = min_order_paise ?: 0,
+    maxDiscountPaise = max_discount_paise,
+    freeItemNames = free_item_names
+)
 
 interface RewardsRepository {
     suspend fun loadReferralSummary(): RewardsResult<ReferralSummary>
@@ -93,7 +107,9 @@ class RewardsRepositoryImpl @Inject constructor(
                                 usageLimit = reward.usage_limit,
                                 createdAt = reward.created_at
                             )
-                        }
+                        },
+                        friendOffer = body.friend_offer?.toDomain(),
+                        offers = body.offers.map { it.toDomain() }
                     )
                 )
             }
@@ -104,7 +120,7 @@ class RewardsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun enterReferralCode(code: String): RewardsResult<String> {
-        val clean = code.trim().uppercase()
+        val clean = cleanReferralCode(code)
         if (clean.length < 4) {
             return RewardsResult.Failure("Enter a valid referral code.")
         }

@@ -28,12 +28,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +60,7 @@ import com.balaji.provision.domain.model.formatWeightGrams
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
+import com.balaji.provision.ui.theme.appColors
 
 /**
  * Two-column shopping-list notepad.
@@ -335,7 +336,7 @@ private fun StatusLine(
     modifier: Modifier = Modifier
 ) {
     val tint = when (success) {
-        true -> MaterialTheme.colorScheme.primary
+        true -> MaterialTheme.appColors.accentText
         false -> MaterialTheme.colorScheme.error
         null -> MaterialTheme.colorScheme.onSurfaceVariant
     }

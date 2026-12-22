@@ -8,6 +8,7 @@ import com.balaji.provision.data.auth.AuthSession
 import com.balaji.provision.data.auth.OtpResult
 import com.balaji.provision.data.auth.PhoneNumber
 import com.balaji.provision.data.repository.CartRepository
+import com.balaji.provision.data.repository.RecentSearchStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,7 +42,8 @@ data class AuthUiState(
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val cartRepository: CartRepository
+    private val cartRepository: CartRepository,
+    private val recentSearches: RecentSearchStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AuthUiState(session = authRepository.session.value))
@@ -171,6 +173,7 @@ class AuthViewModel @Inject constructor(
         resendJob?.cancel()
         viewModelScope.launch {
             cartRepository.clearCart()
+            recentSearches.clear()
             authRepository.signOut()
             _state.value = AuthUiState()
         }

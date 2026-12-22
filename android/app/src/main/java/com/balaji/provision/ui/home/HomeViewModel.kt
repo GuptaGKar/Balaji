@@ -10,7 +10,7 @@ import com.balaji.provision.data.repository.AccountRepository
 import com.balaji.provision.data.repository.AccountResult
 import com.balaji.provision.data.repository.StorefrontRepository
 import com.balaji.provision.data.repository.StorefrontSection
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -270,9 +270,9 @@ class HomeViewModel @Inject constructor(
             when {
                 fee.fee_paise <= 0L -> "Free delivery"
                 fee.amount_to_free_delivery > 0L ->
-                    "${formatPaise(fee.fee_paise)} delivery; free at or above " +
-                        formatPaise(fee.amount_to_free_delivery)
-                else -> "${formatPaise(fee.fee_paise)} delivery"
+                    "${formatRupees(fee.fee_paise)} delivery; free at or above " +
+                        formatRupees(fee.amount_to_free_delivery)
+                else -> "${formatRupees(fee.fee_paise)} delivery"
             }
         } catch (e: Exception) {
             null
@@ -282,9 +282,9 @@ class HomeViewModel @Inject constructor(
     private fun deliveryText(feePaise: Long?, thresholdPaise: Long?, freeThresholdPaise: Long?): String? {
         if (feePaise == null || thresholdPaise == null || thresholdPaise <= 0L) return null
         return if (freeThresholdPaise != null && freeThresholdPaise > 0L) {
-            "Free delivery on orders of ${formatPaise(freeThresholdPaise)} or more"
+            "Free delivery on orders of ${formatRupees(freeThresholdPaise)} or more"
         } else {
-            "${formatPaise(feePaise)} delivery below ${formatPaise(thresholdPaise)}; free at or above"
+            "${formatRupees(feePaise)} delivery below ${formatRupees(thresholdPaise)}; free at or above"
         }
     }
 

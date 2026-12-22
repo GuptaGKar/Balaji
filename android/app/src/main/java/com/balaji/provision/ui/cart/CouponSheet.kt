@@ -27,9 +27,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,10 +43,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.balaji.provision.domain.model.AvailableCoupon
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.i18n.tr
 import com.balaji.provision.ui.orders.formatOrderTimestamp
+import com.balaji.provision.ui.profile.ReferralCodeEntry
+import com.balaji.provision.ui.profile.ReferralFeedback
 import com.balaji.provision.ui.profile.ScratchCardsSection
 import com.balaji.provision.ui.rewards.RewardsUiState
 import com.balaji.provision.ui.theme.BalajiDesign
@@ -86,7 +88,7 @@ fun CouponRow(
     val accent = if (applied) {
         MaterialTheme.appColors.success
     } else {
-        MaterialTheme.colorScheme.primary
+        MaterialTheme.appColors.accentText
     }
     Surface(
         shape = RoundedCornerShape(BalajiDesign.RadiusCard),
@@ -187,6 +189,8 @@ fun CouponSheet(
     onScratchRetry: () -> Unit,
     onDismissRevealed: () -> Unit,
     onClearScratchFeedback: () -> Unit,
+    onReferralInputChange: (String) -> Unit,
+    onSubmitReferral: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
@@ -293,6 +297,13 @@ fun CouponSheet(
                     .forEach { coupon -> CouponOption(coupon) { onApplyCode(coupon.code) } }
             }
 
+            // A new customer looks for a place to type a friend's code here, not on Profile.
+            if (scratchState.referral?.canEnterCode == true) {
+                ReferralCodeEntry(scratchState, onReferralInputChange, onSubmitReferral)
+            } else {
+                ReferralFeedback(scratchState)
+            }
+
             // Nothing is said about scratch cards while the store has them switched off.
             if (scratchState.scratch?.enabled == true) {
                 ScratchCardsSection(
@@ -358,7 +369,7 @@ private fun CouponOption(coupon: AvailableCoupon, onApply: () -> Unit) {
                 }
                 if (coupon.minOrderPaise > 0L) {
                     Text(
-                        text = "For baskets of ${formatPaise(coupon.minOrderPaise)} or more",
+                        text = "For baskets of ${formatRupees(coupon.minOrderPaise)} or more",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -385,7 +396,7 @@ private fun CouponOption(coupon: AvailableCoupon, onApply: () -> Unit) {
                     text = "Tap to apply",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.appColors.accentText
                 )
             }
         }

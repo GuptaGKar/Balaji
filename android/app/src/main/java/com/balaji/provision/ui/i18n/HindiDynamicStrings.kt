@@ -31,8 +31,13 @@ internal val HindiDynamicStrings: List<Pair<Regex, String>> = listOf(
     Regex("^You saved (₹[0-9,.]+)$") to "आपने $1 बचाए",
     Regex("^Free delivery · saves (₹[0-9,.]+)$") to "मुफ़्त डिलीवरी · $1 की बचत",
     Regex("^Coupon (.+) applied$") to "कूपन $1 लागू हो गया",
+    Regex("^(\\d+) coupons?$") to "$1 कूपन",
     Regex("^(\\d+) coupons? you can use now$") to "$1 कूपन अभी इस्तेमाल कर सकते हैं",
     Regex("^(\\d+) coupons? available$") to "$1 कूपन उपलब्ध",
+    Regex("^You get for (\\d+) friends$") to "$1 दोस्तों पर आपको मिलेगा",
+    Regex("^(\\d+) more friends for your next coupon$") to "अगले कूपन के लिए $1 दोस्त और",
+    Regex("^Friends joined: (\\d+) · Orders delivered: (\\d+)$") to
+        "जुड़े दोस्त: $1 · पहुँचे ऑर्डर: $2",
     Regex("^For baskets of (₹[0-9,.]+) or more$") to "$1 या उससे अधिक की बास्केट पर",
     Regex("^Discount \\((.+)\\)$") to "छूट ($1)",
     Regex("^Add (.+) more for free delivery$") to "मुफ़्त डिलीवरी के लिए $1 और जोड़ें",

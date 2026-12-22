@@ -25,11 +25,11 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +57,7 @@ import com.balaji.provision.domain.model.withSavedLocation
 import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
+import com.balaji.provision.ui.theme.appColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -419,7 +420,7 @@ fun AddressEditorDialog(
                 liveFix?.let { fix ->
                     Text(
                         text = "GPS location attached (${String.format(Locale.US, "%.5f", fix.latitude)}, ${String.format(Locale.US, "%.5f", fix.longitude)}). Check the address fields before saving.",
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.appColors.accentText,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

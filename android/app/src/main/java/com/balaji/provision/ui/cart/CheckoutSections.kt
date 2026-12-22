@@ -5,17 +5,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material3.Button
@@ -26,11 +33,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.MoneyText
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,10 +52,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.balaji.provision.domain.model.QuoteBreakdown
 import com.balaji.provision.domain.model.SavedAddress
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.StatusPill
 import com.balaji.provision.ui.components.SuccessCheckMark
 import com.balaji.provision.ui.components.SummaryRow
@@ -167,6 +179,77 @@ fun DeliveryAddressCard(
                 color = MaterialTheme.colorScheme.error
             )
             TextButton(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}
+
+/**
+ * What the customer is about to pay, in view beside the slide however long the basket is. Both
+ * amounts are the server's.
+ *
+ * Coupons are offered here too: under a long basket customers never found the coupon row, which
+ * is why it used to sit above the items.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ToPayRow(
+    quote: QuoteBreakdown,
+    usableCoupons: Int,
+    onOpenCoupons: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) { }
+        ) {
+            Text(
+                text = "To pay",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // Wraps under the amount when large text leaves no room beside it.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MoneyText(
+                    text = formatRupees(quote.grandTotalPaise),
+                    style = BalajiText.Total,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (quote.savedPaise > 0L) {
+                    Surface(
+                        shape = RoundedCornerShape(BalajiDesign.RadiusSmall),
+                        color = MaterialTheme.appColors.successContainer,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Text(
+                            text = "You saved ${formatRupees(quote.savedPaise)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.appColors.onSuccessContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+        if (usableCoupons > 0) {
+            OutlinedButton(
+                onClick = onOpenCoupons,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.heightIn(min = BalajiDesign.MinTouchTarget)
+            ) {
+                Icon(
+                    Icons.Default.LocalOffer,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(if (usableCoupons == 1) "1 coupon" else "$usableCoupons coupons", maxLines = 1)
+            }
         }
     }
 }
@@ -430,7 +513,7 @@ fun OrderPlacedDialog(
                     Text(
                         "Order #$orderNumber",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.appColors.accentText
                     )
                 }
 

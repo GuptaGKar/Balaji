@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -118,7 +119,9 @@ fun StoreSearchBar(
     query: String? = null,
     onQueryChange: ((String) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
-    placeholder: String = "Search for milk, atta, snacksâ€¦",
+    /** The keyboard's Search key. The results are already on screen, so it only confirms them. */
+    onSearch: () -> Unit = {},
+    placeholder: String = "Search for milk, atta, snacks…",
     autoFocus: Boolean = false,
     trailing: @Composable (() -> Unit)? = null
 ) {
@@ -181,8 +184,10 @@ fun StoreSearchBar(
                             fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                             fontFamily = MaterialTheme.typography.bodyMedium.fontFamily
                         ),
+                        // The default cursor is black, which is invisible in the dark theme.
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { }),
+                        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
@@ -422,7 +427,7 @@ fun OutlinedQuantityStepper(
  * The price size on a narrow browse card.
  *
  * The card puts the price and the ADD pill on one 128 dp line, and a seven-glyph price
- * ("â‚¹249.99") already takes about 74 dp of it at 17 sp. Past that the two collide, so the price
+ * ("₹249.99") already takes about 74 dp of it at 17 sp. Past that the two collide, so the price
  * steps down a size rather than being ellipsised - hiding a digit of the amount the customer is
  * asked to pay is not an option. Amounts at or below seven glyphs keep the standard [BalajiText.Price].
  */
@@ -439,7 +444,7 @@ internal fun priceStyleFor(priceLabel: String): TextStyle = when {
 
 /**
  * Placeholder that mirrors [ProductGridCard] block for block: same card shape and fill, same
- * 124 dp image well, same two-line name block, pack line, price column and a pill-sized
+ * square photo, same two-line name block, pack line, price column and a pill-sized
  * control slot. The catalogue grid renders these in the identical grid container (same columns,
  * spacing and content padding) while nothing has loaded, so when the real cards arrive the
  * rows land in the same cells and the list does not jump.
@@ -465,7 +470,7 @@ fun ProductGridCardSkeleton(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(124.dp)
+                    .aspectRatio(1f)
                     .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
@@ -538,7 +543,7 @@ fun ProductRailSkeleton(modifier: Modifier = Modifier) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(100.dp)
+                            .aspectRatio(1f)
                             .clip(RoundedCornerShape(BalajiDesign.RadiusControl))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     )

@@ -175,7 +175,7 @@ class CartRepositoryTest {
         val coupon = result.coupons.single()
         assertTrue(coupon.showAsRupees)
         assertEquals(5000L, coupon.displayAmountPaise)
-        assertEquals("₹50.00 off", coupon.savingLabel)
+        assertEquals("₹50 off", coupon.savingLabel)
         assertTrue(coupon.ownerOnly)
         assertEquals("560001", requestCaptor.firstValue.p_pin_code)
         assertEquals(2L, requestCaptor.firstValue.p_items.single().qty_base)

@@ -102,17 +102,17 @@ data class AvailableCoupon(
     val reason: String? = null,
     val freeItemOptions: List<QuoteBreakdown.FreeItemOption> = emptyList()
 ) {
-    /** Short saving label, e.g. "₹40.00 off" for a low-percentage coupon. */
+    /** Short saving label, e.g. "₹40 off" for a low-percentage coupon. */
     val savingLabel: String
         get() = when {
             // The rupee amount is the server's own difference in delivery charge for this basket.
             discountType == "free_delivery" && deliverySavingsPaise > 0 ->
-                "Free delivery · saves ${formatPaise(deliverySavingsPaise)}"
+                "Free delivery · saves ${formatRupees(deliverySavingsPaise)}"
             discountType == "free_delivery" -> "Free delivery"
             discountType == "free_item" -> "Free item"
-            showAsRupees && displayAmountPaise > 0 -> "${formatPaise(displayAmountPaise)} off"
+            showAsRupees && displayAmountPaise > 0 -> "${formatRupees(displayAmountPaise)} off"
             discountType == "percent_off" && discountValue > 0 -> "$discountValue% off"
-            discountType == "rupees_off" && discountValue > 0 -> "${formatPaise(discountValue)} off"
+            discountType == "rupees_off" && discountValue > 0 -> "${formatRupees(discountValue)} off"
             else -> description
         }
 }
@@ -222,10 +222,10 @@ data class Product(
      * and finally the plain unit label. Weighted goods keep their basis weight.
      */
     val packLabel: String
-        get() = variantLabel?.takeIf { it.isNotBlank() }
-            ?: packSizeLabel?.takeIf { it.isNotBlank() }
+        get() = variantLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
+            ?: packSizeLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
             ?: when (quantityType) {
-                QuantityType.WEIGHTED -> "$priceBasisQty g"
+                QuantityType.WEIGHTED -> formatWeightGrams(priceBasisQty)
                 QuantityType.PACKED -> unitLabel
             }
 
@@ -251,7 +251,8 @@ fun Product.variantsMatch(query: String): Boolean {
     if (needle.isEmpty()) return false
     return packLabel.lowercase().contains(needle) ||
         sku.lowercase().contains(needle) ||
-        (variantLabel?.lowercase()?.contains(needle) == true)
+        (variantLabel?.lowercase()?.contains(needle) == true) ||
+        (packSizeLabel?.lowercase()?.contains(needle) == true)
 }
 
 enum class QuantityType {
@@ -367,6 +368,40 @@ fun formatPaise(paise: Long): String {
     }
     val sign = if (negative) "-" else ""
     return "$sign₹$grouped.${fraction.toString().padStart(2, '0')}"
+}
+
+/**
+ * A price as customers read it: "₹62", or "₹62.50" when there are paise. It never rounds.
+ * Bills keep [formatPaise], where every amount lines up to the paisa.
+ */
+fun formatRupees(paise: Long): String = formatPaise(paise).removeSuffix(".00")
+
+private val MEASURE = Regex(
+    "(\\d+(?:\\.\\d+)?)\\s*(g|gms?|grams?|kgs?|ml|l|lt|ltrs?|lit(?:re|er)s?)\\.?",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * One way to write a weight or a volume. Labels are typed by hand, and the server writes
+ * "1.000 kg", so "1000g", "1000 gm" and "1.000 kg" all read "1 kg", and "1 ltr" reads "1 L".
+ * Anything that is not simply an amount ("250g + 30g free", "Pack of 3") stays as written.
+ */
+fun tidyMeasure(label: String): String {
+    val text = label.trim()
+    val (number, unit) = MEASURE.matchEntire(text)?.destructured ?: return text
+    val name = unit.lowercase()
+    val liquid = name == "ml" || name.startsWith("l")
+    val alreadyLarge = name.startsWith("k") || name.startsWith("l")
+    val thousand = 1000.toBigDecimal()
+    val small = number.toBigDecimal().let { if (alreadyLarge) it * thousand else it }
+    val useLarge = small >= thousand
+    val amount = (if (useLarge) small.divide(thousand) else small).stripTrailingZeros().toPlainString()
+    return amount + when {
+        liquid && useLarge -> " L"
+        liquid -> " ml"
+        useLarge -> " kg"
+        else -> " g"
+    }
 }
 
 fun formatWeightGrams(grams: Long): String {
@@ -499,6 +534,27 @@ data class ReferralReward(
         get() = usageLimit != null && timesUsed >= usageLimit
 }
 
+/** A coupon the store promises: to a referred friend, or for [referralCount] friends' orders. */
+@Immutable
+data class ReferralOffer(
+    val referralCount: Int,
+    val discountType: String?,
+    val discountValue: Long,
+    val minOrderPaise: Long,
+    val maxDiscountPaise: Long?,
+    val freeItemNames: List<String>
+) {
+    val label: String
+        get() {
+            val label = rewardDiscountLabel(discountType, discountValue, maxDiscountPaise, minOrderPaise)
+            return if (discountType == "free_item" && freeItemNames.isNotEmpty()) {
+                label.replaceFirst("Free item", "Free " + freeItemNames.joinToString(" or "))
+            } else {
+                label
+            }
+        }
+}
+
 @Immutable
 data class ReferralSummary(
     val enabled: Boolean,
@@ -511,8 +567,23 @@ data class ReferralSummary(
     val rewardedReferrals: Int,
     val referrerRewardIssued: Boolean,
     val refereeRewardIssued: Boolean,
-    val rewards: List<ReferralReward>
-)
+    val rewards: List<ReferralReward>,
+    val friendOffer: ReferralOffer? = null,
+    val offers: List<ReferralOffer> = emptyList()
+) {
+    /** The next coupon this customer can earn by sharing, or null when there is none left. */
+    val nextOffer: ReferralOffer?
+        get() = offers.filter { it.referralCount > rewardedReferrals }.minByOrNull { it.referralCount }
+
+    /** While the programme is off, only coupons already earned are worth showing. */
+    val isShown: Boolean
+        get() = enabled || rewards.isNotEmpty()
+
+    /** Whether sharing the code would earn anyone anything, so it is worth suggesting. */
+    val isWorthSharing: Boolean
+        get() = enabled && !code.isNullOrBlank() &&
+            (nextOffer != null || !friendOffer?.label.isNullOrBlank())
+}
 
 @Immutable
 data class ScratchCard(
@@ -589,16 +660,16 @@ fun rewardDiscountLabel(
         "percent_off" -> {
             val cap = maxDiscountPaise?.takeIf { it > 0 }
             when {
-                discountValue in 1..19 && cap != null -> "Up to ${formatPaise(cap)} off"
-                cap != null -> "$discountValue% off (up to ${formatPaise(cap)})"
+                discountValue in 1..19 && cap != null -> "Up to ${formatRupees(cap)} off"
+                cap != null -> "$discountValue% off (up to ${formatRupees(cap)})"
                 else -> "$discountValue% off"
             }
         }
-        "rupees_off" -> "${formatPaise(discountValue)} off"
+        "rupees_off" -> "${formatRupees(discountValue)} off"
         "free_delivery" -> "Free delivery"
         "free_item" -> "Free item"
         else -> ""
     }
     if (base.isBlank()) return ""
-    return if (minOrderPaise > 0) "$base on orders of ${formatPaise(minOrderPaise)} or more" else base
+    return if (minOrderPaise > 0) "$base on orders of ${formatRupees(minOrderPaise)} or more" else base
 }

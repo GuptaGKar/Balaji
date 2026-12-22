@@ -11,8 +11,9 @@ import com.balaji.provision.data.network.ProductResponse
 import com.balaji.provision.data.network.SupabaseApi
 import com.balaji.provision.data.repository.CatalogRepository
 import com.balaji.provision.domain.model.ProductSearch
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.domain.model.formatWeightGrams
+import com.balaji.provision.domain.model.tidyMeasure
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -677,10 +678,10 @@ data class EditableProduct(
             maxOf(1L, minQty)
         }
     val packLabel: String
-        get() = packSizeLabel?.takeIf { it.isNotBlank() }
+        get() = packSizeLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
             ?: if (isWeighted) formatWeightGrams(maxOf(1L, priceBasisQty)) else unitLabel.ifBlank { "pack" }
     val priceLabel: String
-        get() = "${formatPaise(pricePaise)} / $packLabel"
+        get() = "${formatRupees(pricePaise)} / $packLabel"
 
     fun displayQty(qty: Long): String = when {
         isWeighted -> formatWeightGrams(qty)

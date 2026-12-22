@@ -23,10 +23,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +46,7 @@ import com.balaji.provision.domain.model.formatRupeesInput
 import com.balaji.provision.domain.model.parseRupeesToPaise
 import com.balaji.provision.ui.components.ProductThumb
 import com.balaji.provision.ui.components.formatSaving
+import com.balaji.provision.ui.theme.appColors
 
 @Composable
 internal fun PricesTab(
@@ -137,7 +138,7 @@ internal fun PricesTab(
                                     "Selling: ${formatPaise(product.pricePaise)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.appColors.accentText
                                 )
                                 if (product.hasDiscount) {
                                     Text(
@@ -217,7 +218,7 @@ internal fun EditPriceDialog(
                         Text(
                             "MRP is higher than selling price. Customer app will show $saving with the MRP struck through.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.appColors.accentText
                         )
                     }
                     mrpPaise != null && sellingPaise != null && mrpPaise <= sellingPaise -> Text(

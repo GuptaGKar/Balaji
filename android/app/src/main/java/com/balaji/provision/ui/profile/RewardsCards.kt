@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.profile
 
+import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
@@ -10,13 +11,16 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -29,10 +33,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,11 +49,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.balaji.provision.BuildConfig
 import com.balaji.provision.domain.model.ReferralReward
+import com.balaji.provision.domain.model.ReferralSummary
 import com.balaji.provision.domain.model.ScratchCard
 import com.balaji.provision.domain.model.ScratchReveal
 import com.balaji.provision.ui.components.liquidGlass
@@ -96,6 +107,59 @@ private fun RewardsGlassCard(
     }
 }
 
+/** Opens the phone's share sheet with this customer's code in a ready-made message. */
+@Composable
+private fun shareReferral(code: String?): () -> Unit {
+    val context = LocalContext.current
+    val message = LocalAppStrings.current.format(
+        AppPromotion.REFERRAL_TEMPLATE,
+        code.orEmpty(),
+        AppPromotion.webUrl(BuildConfig.APPLICATION_ID)
+    )
+    val title = tr("Share referral code")
+    return {
+        if (!code.isNullOrBlank()) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            context.startActivity(Intent.createChooser(send, title))
+        }
+    }
+}
+
+/**
+ * A short reminder of Refer & earn beside a delivered order, when a customer is happiest to
+ * recommend the store. Show it only while [ReferralSummary.isWorthSharing].
+ */
+@Composable
+fun ReferralInvite(referral: ReferralSummary) {
+    RewardsGlassCard(title = "Refer & earn", icon = Icons.Default.CardGiftcard) {
+        val offer = referral.nextOffer
+        if (offer != null) {
+            OfferRow("You get for ${friends(offer.referralCount)}", offer.label, earned = false)
+        } else {
+            OfferRow("Your friend gets", referral.friendOffer?.label.orEmpty(), earned = false)
+        }
+        OutlinedButton(
+            onClick = shareReferral(referral.code),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = BalajiDesign.MinTouchTarget)
+        ) {
+            Icon(
+                Icons.Default.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Share code")
+        }
+    }
+}
+
+private fun friends(count: Int): String = if (count == 1) "1 friend" else "$count friends"
+
 /**
  * Referral card: shares the customer's code, lets them enter a friend's code before
  * their first delivered order, and lists the personal coupons issued to them.
@@ -114,12 +178,12 @@ fun ReferralCard(
     var copiedCode by remember { mutableStateOf<String?>(null) }
     val referral = state.referral
     val code = referral?.code
+    // Nothing is said about referrals while the store has them switched off, or before the app
+    // knows whether they are on.
+    if (if (referral == null) state.referralError == null else !referral.isShown) return
 
     RewardsGlassCard(title = "Refer & earn", icon = Icons.Default.CardGiftcard) {
         when {
-            state.isLoadingReferral && referral == null -> {
-                LoadingRow("Loading referral details…")
-            }
             state.referralError != null && referral == null -> {
                 Text(
                     state.referralError,
@@ -128,26 +192,15 @@ fun ReferralCard(
                 )
                 TextButton(onClick = onRetry) { Text("Retry referral") }
             }
-            referral == null -> {
-                Text(
-                    "Sign in to refer friends and collect reward coupons.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            !referral.enabled -> {
-                Text(
-                    "The referral programme is currently unavailable.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            referral == null -> Unit
+            !referral.enabled -> ReferralCoupons(referral.rewards)
             else -> {
                 Text(
-                    "Share your code. Your friend gets a coupon after their first delivered order, and it counts towards your referral rewards.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Share your code. The coupons come after your friend's first order is delivered.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                ReferralOffers(referral)
 
                 if (state.referralError != null) {
                     Row(
@@ -196,9 +249,13 @@ fun ReferralCard(
                                     }
                                 },
                                 enabled = !code.isNullOrBlank(),
-                                modifier = Modifier.semantics {
-                                    contentDescription = "Copy referral code ${code.orEmpty()}"
-                                }
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = BalajiDesign.MinTouchTarget)
+                                    .semantics {
+                                        contentDescription = "Copy referral code ${code.orEmpty()}"
+                                    }
                             ) {
                                 Icon(
                                     Icons.Default.ContentCopy,
@@ -209,21 +266,12 @@ fun ReferralCard(
                                 Text(if (copiedCode == code) "Copied" else "Copy code")
                             }
                             OutlinedButton(
-                                onClick = {
-                                    if (!code.isNullOrBlank()) {
-                                        val message =
-                                            "Use my Balaji Provision referral code $code when you sign up. " +
-                                                "You get a coupon after your first delivered order!"
-                                        val send = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, message)
-                                        }
-                                        context.startActivity(
-                                            Intent.createChooser(send, "Share referral code")
-                                        )
-                                    }
-                                },
-                                enabled = !code.isNullOrBlank()
+                                onClick = shareReferral(code),
+                                enabled = !code.isNullOrBlank(),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = BalajiDesign.MinTouchTarget)
                             ) {
                                 Icon(
                                     Icons.Default.Share,
@@ -251,16 +299,7 @@ fun ReferralCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (referral.rewards.isNotEmpty()) {
-                    Text(
-                        "Your referral coupons",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    referral.rewards.forEach { reward ->
-                        ReferralRewardRow(reward)
-                    }
-                }
+                ReferralCoupons(referral.rewards)
 
                 Divider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -286,50 +325,13 @@ fun ReferralCard(
                             ) {
                                 "Your welcome coupon has been issued. Find it in your coupon list at checkout."
                             } else {
-                                "Your coupon and your friend's coupon will be issued after your first delivered order."
+                                "Your coupon comes after your first order is delivered."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    referral.canEnterCode -> {
-                        Text(
-                            "Referral Code",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        OutlinedTextField(
-                            value = state.referralInput,
-                            onValueChange = onInputChange,
-                            label = { Text("Enter referral code") },
-                            singleLine = true,
-                            enabled = !state.isSubmittingReferral,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Characters
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(BalajiDesign.RadiusCard)
-                        )
-                        Button(
-                            onClick = onSubmit,
-                            enabled = state.canEnterReferralCode &&
-                                state.referralInput.trim().isNotEmpty(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics {
-                                    contentDescription = "Apply referral code"
-                                }
-                        ) {
-                            if (state.isSubmittingReferral) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Text("Apply")
-                            }
-                        }
-                    }
+                    referral.canEnterCode -> ReferralCodeEntry(state, onInputChange, onSubmit)
                     referral.hasDeliveredOrder -> {
                         Text(
                             "Referral codes can only be entered before your first delivered order.",
@@ -339,20 +341,149 @@ fun ReferralCard(
                     }
                 }
 
-                if (!state.referralFeedback.isNullOrBlank()) {
-                    Text(
-                        state.referralFeedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (state.referralFeedbackIsError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.appColors.success
-                        }
-                    )
-                }
+                if (!referral.canEnterCode) ReferralFeedback(state)
             }
         }
     }
+}
+
+/** What the friend gets, every coupon the customer can earn, and how far the next one is. */
+@Composable
+private fun ReferralOffers(referral: ReferralSummary) {
+    val friend = referral.friendOffer?.label.orEmpty()
+    if (friend.isNotBlank()) OfferRow("Your friend gets", friend, earned = false)
+    referral.offers.forEach { offer ->
+        OfferRow(
+            "You get for ${friends(offer.referralCount)}",
+            offer.label,
+            earned = offer.referralCount <= referral.rewardedReferrals
+        )
+    }
+    referral.nextOffer?.let { next ->
+        val left = next.referralCount - referral.rewardedReferrals
+        Text(
+            if (left == 1) "1 more friend for your next coupon" else "$left more friends for your next coupon",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.appColors.accentText
+        )
+    }
+}
+
+@Composable
+private fun OfferRow(who: String, what: String, earned: Boolean) {
+    Column {
+        Text(
+            who,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                what,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (earned) {
+                Text(
+                    "Earned",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.appColors.success
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReferralCoupons(rewards: List<ReferralReward>) {
+    if (rewards.isEmpty()) return
+    Text(
+        "Your referral coupons",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    rewards.forEach { reward -> ReferralRewardRow(reward) }
+}
+
+/** Shows a code in capitals without changing what was typed. */
+private val ShowCapitals = VisualTransformation { typed ->
+    TransformedText(
+        AnnotatedString(typed.text.map(Char::uppercaseChar).joinToString("")),
+        OffsetMapping.Identity
+    )
+}
+
+/** The box for a friend's code. Used on Profile and on the basket's coupon card. */
+@Composable
+fun ReferralCodeEntry(
+    state: RewardsUiState,
+    onInputChange: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Have a friend's referral code?",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            "Enter it before your first order arrives. Your coupon comes after that delivery, for your next order.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = state.referralInput,
+            onValueChange = onInputChange,
+            label = { Text("Referral code") },
+            singleLine = true,
+            enabled = !state.isSubmittingReferral,
+            isError = state.referralFeedbackIsError,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrect = false,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            visualTransformation = ShowCapitals,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(BalajiDesign.RadiusControl)
+        )
+        ReferralFeedback(state)
+        val description = tr("Save referral code")
+        Button(
+            onClick = onSubmit,
+            enabled = state.canEnterReferralCode && state.referralInput.isNotBlank(),
+            shape = RoundedCornerShape(BalajiDesign.RadiusControl),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = BalajiDesign.MinTouchTarget)
+                .semantics { contentDescription = description }
+        ) {
+            if (state.isSubmittingReferral) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text("Save referral code")
+            }
+        }
+    }
+}
+
+@Composable
+fun ReferralFeedback(state: RewardsUiState) {
+    if (state.referralFeedback.isNullOrBlank()) return
+    Text(
+        state.referralFeedback,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (state.referralFeedbackIsError) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.appColors.success
+        }
+    )
 }
 
 @Composable

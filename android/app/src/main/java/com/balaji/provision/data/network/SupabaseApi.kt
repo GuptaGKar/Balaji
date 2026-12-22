@@ -1061,8 +1061,20 @@ data class ReferralSummaryResponse(
     val referrer_reward_issued: Boolean = false,
     val referee_reward_issued: Boolean = false,
     val rewards: List<ReferralRewardResponse> = emptyList(),
+    val friend_offer: ReferralOfferResponse? = null,
+    val offers: List<ReferralOfferResponse> = emptyList(),
     val error: String? = null,
     val message: String? = null
+)
+
+@Serializable
+data class ReferralOfferResponse(
+    val referral_count: Int = 0,
+    val discount_type: String? = null,
+    val discount_value: Long? = null,
+    val min_order_paise: Long? = null,
+    val max_discount_paise: Long? = null,
+    val free_item_names: List<String> = emptyList()
 )
 
 @Serializable

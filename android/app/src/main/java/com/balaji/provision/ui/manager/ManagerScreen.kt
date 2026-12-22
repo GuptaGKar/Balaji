@@ -29,7 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,6 +51,7 @@ import com.balaji.provision.domain.model.ManagerOrderLine
 import com.balaji.provision.ui.labels.BarcodeLabelScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.balaji.provision.ui.theme.appColors
 
 @Composable
 fun ManagerScreen(
@@ -249,7 +250,7 @@ fun ManagerScreen(
                             text = hours,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.appColors.accentText
                         )
                     }
                 }

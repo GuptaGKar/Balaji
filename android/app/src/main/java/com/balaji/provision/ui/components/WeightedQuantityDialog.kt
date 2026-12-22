@@ -27,8 +27,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
@@ -48,9 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.balaji.provision.domain.model.Product
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.domain.model.formatWeightGrams
 import com.balaji.provision.domain.model.lineTotalPaise
+import com.balaji.provision.ui.theme.appColors
 
 internal fun parseWeightInput(text: String, isKilograms: Boolean): Long {
     val trimmed = text.trim()
@@ -232,7 +231,7 @@ fun WeightedQuantityDialog(
                                 onClick = { inputText = preset },
                                 label = {
                                     Text(
-                                        if (selectedUnit == WeightUnit.GRAMS) "${preset}g" else "${preset}kg",
+                                        if (selectedUnit == WeightUnit.GRAMS) "$preset g" else "$preset kg",
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 },
@@ -260,10 +259,7 @@ fun WeightedQuantityDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(BalajiDesign.RadiusCard),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary
-                    )
+                    singleLine = true
                 )
                 
                 // Price Preview Card
@@ -297,9 +293,9 @@ fun WeightedQuantityDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             MoneyText(
-                                text = formatPaise(calculatedPricePaise),
+                                text = formatRupees(calculatedPricePaise),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.appColors.accentText
                             )
                         }
                     }

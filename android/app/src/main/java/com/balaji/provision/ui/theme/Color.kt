@@ -11,6 +11,13 @@ val BrandOrangeContainer = Color(0xFFFFE9D9)
 val BrandOrangeOnContainer = Color(0xFF3A1500)
 val BrandOrangeLight = Color(0xFFFFB547)
 
+/**
+ * The brand orange for words. [BrandOrange] is 2.9:1 on white, too faint for small text; this is
+ * 5.4:1 on white, 5.0:1 on the page and 4.6:1 on the peach panels. Buttons, icons and borders
+ * keep the bright brand colour.
+ */
+val BrandOrangeText = Color(0xFFB84600)
+
 val BrandAmber = Color(0xFFFFB547)
 
 val BrandAmberDeep = Color(0xFF6B4E00)
@@ -63,7 +70,15 @@ data class AppColors(
     val info: Color,
     val onInfo: Color,
     val infoContainer: Color,
-    val onInfoContainer: Color
+    val onInfoContainer: Color,
+    /** Orange words: links, text buttons, highlighted amounts. Never a fill. */
+    val accentText: Color,
+    /**
+     * The square every product photo sits on. Photos are multiplied by it, so a white background
+     * becomes this colour and, in the dark theme, no photo is brighter than it.
+     */
+    val photoPlate: Color,
+    val onPhotoPlate: Color
 )
 
 val LightAppColors = AppColors(
@@ -78,7 +93,10 @@ val LightAppColors = AppColors(
     info = Color(0xFF1D4ED8),
     onInfo = Color.White,
     infoContainer = Color(0xFFDBEAFE),
-    onInfoContainer = Color(0xFF1E3A8A)
+    onInfoContainer = Color(0xFF1E3A8A),
+    accentText = BrandOrangeText,
+    photoPlate = Color(0xFFF5F2EE),
+    onPhotoPlate = Color(0xFF6B5F56)
 )
 
 val DarkAppColors = AppColors(
@@ -93,5 +111,8 @@ val DarkAppColors = AppColors(
     info = Color(0xFF93C5FD),
     onInfo = Color(0xFF0B1F45),
     infoContainer = Color(0xFF1E3A8A),
-    onInfoContainer = Color(0xFFDBEAFE)
+    onInfoContainer = Color(0xFFDBEAFE),
+    accentText = BrandOrangeOnDark,
+    photoPlate = Color(0xFFD9D0C8),
+    onPhotoPlate = Color(0xFF5A4F47)
 )

@@ -34,15 +34,15 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.domain.model.formatWeightGrams
 import com.balaji.provision.ui.components.EmptyState
 import com.balaji.provision.ui.components.ErrorState
@@ -73,6 +73,8 @@ import com.balaji.provision.ui.components.ProductThumb
 import com.balaji.provision.ui.components.StatusPill
 import com.balaji.provision.ui.components.StoreTopBar
 import com.balaji.provision.ui.components.liquidGlass
+import com.balaji.provision.ui.profile.ReferralInvite
+import com.balaji.provision.ui.rewards.RewardsViewModel
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 import kotlinx.coroutines.launch
@@ -82,9 +84,16 @@ fun OrdersScreen(
     onNavigateToSignIn: () -> Unit = {},
     onOpenOrder: (orderId: String) -> Unit = {},
     onModifyOrder: (orderId: String) -> Unit = {},
-    viewModel: OrdersViewModel = hiltViewModel()
+    viewModel: OrdersViewModel = hiltViewModel(),
+    rewardsViewModel: RewardsViewModel = hiltViewModel()
 ) {
     val orders by viewModel.orders.collectAsState()
+    val rewards by rewardsViewModel.state.collectAsState()
+    // The newest order has arrived: the moment to mention Refer & earn, right under it.
+    val justDeliveredId = orders.firstOrNull()?.takeIf { it.status == "delivered" }?.id
+    LaunchedEffect(justDeliveredId) {
+        if (justDeliveredId != null) rewardsViewModel.loadReferral()
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val isCancelling by viewModel.isCancelling.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -221,14 +230,19 @@ fun OrdersScreen(
                             ) {
                                 items(visibleOrders, key = { it.id }) { order ->
                                     val live = isLiveOrder(order.status)
-                                    OrderCard(
-                                        order = order,
-                                        isCurrent = live,
-                                        onOpen = { onOpenOrder(order.id) },
-                                        onModify = { onModifyOrder(order.id) },
-                                        onReview = if (live) null else ({ reviewTarget = order }),
-                                        onCancel = { cancelTarget = order }
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        OrderCard(
+                                            order = order,
+                                            isCurrent = live,
+                                            onOpen = { onOpenOrder(order.id) },
+                                            onModify = { onModifyOrder(order.id) },
+                                            onReview = if (live) null else ({ reviewTarget = order }),
+                                            onCancel = { cancelTarget = order }
+                                        )
+                                        rewards.referral
+                                            ?.takeIf { order.id == justDeliveredId && it.isWorthSharing }
+                                            ?.let { ReferralInvite(it) }
+                                    }
                                 }
                             }
                         }
@@ -450,7 +464,7 @@ fun OrderCard(
                             }
                         }
                         MoneyText(
-                            text = if (item.removed) "Removed" else formatPaise(item.lineTotalPaise),
+                            text = if (item.removed) "Removed" else formatRupees(item.lineTotalPaise),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (item.removed) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -479,7 +493,7 @@ fun OrderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     MoneyText(
-                        text = formatPaise(order.grandTotalPaise),
+                        text = formatRupees(order.grandTotalPaise),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )

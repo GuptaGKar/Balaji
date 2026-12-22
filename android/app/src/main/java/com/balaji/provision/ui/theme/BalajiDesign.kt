@@ -155,9 +155,7 @@ object BalajiDesign {
     val CardPadding = 16.dp
     val CardPaddingCompact = 10.dp
 
-    /** Product photo height, so every card in a grid or a rail crops the same way. */
-    val GridImageHeight = 124.dp
-    val RailImageHeight = 104.dp
+    /** Width of a product card in a rail. Its photo is a square as wide as the card allows. */
     val RailCardWidth = 148.dp
 
     /** Rhythm between sections. */

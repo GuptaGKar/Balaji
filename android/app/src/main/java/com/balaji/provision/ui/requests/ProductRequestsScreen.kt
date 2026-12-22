@@ -28,12 +28,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import androidx.compose.material3.TopAppBar
@@ -57,6 +57,7 @@ import com.balaji.provision.data.repository.ProductRequest
 import com.balaji.provision.ui.components.liquidGlass
 import java.io.File
 import java.net.URI
+import com.balaji.provision.ui.theme.appColors
 
 /**
  * Customer-facing "ask the store to stock this" screen. A request is not an order:
@@ -466,7 +467,7 @@ private fun RequestCard(request: ProductRequest) {
                 Text(
                     text = "Store reply: $it",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.appColors.accentText
                 )
             }
         }

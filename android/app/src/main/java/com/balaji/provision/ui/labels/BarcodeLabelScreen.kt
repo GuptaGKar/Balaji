@@ -53,15 +53,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -459,7 +459,7 @@ private fun ProductSelectCard(
                         Text(
                             formatPaise(product.pricePaise),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.appColors.accentText
                         )
                         if (product.mrpPaise != null && product.mrpPaise > product.pricePaise) {
                             Text(
@@ -1150,7 +1150,7 @@ private fun PrinterDialog(
                                     if (device.bonded) "Paired" else "Tap to pair",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (device.bonded) BrandGreenDeep
-                                    else MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.appColors.accentText
                                 )
                             }
                             Divider()

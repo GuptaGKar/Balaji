@@ -36,14 +36,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +66,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.balaji.provision.domain.model.RiderOrder
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.proof.OrderProofViewModel
+import com.balaji.provision.ui.theme.appColors
 
 @Composable
 fun DriverScreen(
@@ -217,7 +218,7 @@ fun DriverScreen(
                             "A photo or video of the delivered items is required first."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (hasProof) MaterialTheme.colorScheme.primary
+                        color = if (hasProof) MaterialTheme.appColors.accentText
                         else MaterialTheme.colorScheme.error
                     )
                     OutlinedButton(
@@ -433,7 +434,7 @@ private fun RiderOrderCard(
                 Text(
                     "COD collected: ${formatPaise(order.codCollectedPaise)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.appColors.accentText
                 )
             }
 

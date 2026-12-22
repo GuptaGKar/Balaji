@@ -17,7 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.balaji.provision.ui.theme.appColors
 
 /**
  * Staff inbox for "please stock this" requests from customers. The app can accept or
@@ -106,7 +107,7 @@ internal fun StaffRequestsTab(
                             Text(
                                 text = request.status.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.appColors.accentText
                             )
                         }
                         Text(
@@ -149,7 +150,7 @@ internal fun StaffRequestsTab(
                             Text(
                                 text = "Reply: $it",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.appColors.accentText
                             )
                         }
                     }

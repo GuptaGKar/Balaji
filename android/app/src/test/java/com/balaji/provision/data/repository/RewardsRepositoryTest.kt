@@ -88,7 +88,38 @@ class RewardsRepositoryTest {
         assertEquals(10000L, reward.minOrderPaise)
         assertFalse(reward.isUsed)
         assertTrue(reward.discountLabel.startsWith("Up to ₹100"))
-        assertTrue(reward.discountLabel.contains("₹100.00 or more"))
+        assertTrue(reward.discountLabel.contains("₹100 or more"))
+    }
+
+    @Test
+    fun `referral offers say what the friend and the customer get`() = runTest {
+        signIn()
+        val json = """{"enabled":true,"code":"BPSABC234","rewarded_referrals":1,
+            "friend_offer":{"discount_type":"rupees_off","discount_value":3000,"min_order_paise":20000,"max_discount_paise":null,"free_item_names":[]},
+            "offers":[{"referral_count":1,"discount_type":"percent_off","discount_value":25,"min_order_paise":0,"max_discount_paise":10000,"free_item_names":[]},
+                      {"referral_count":3,"discount_type":"free_item","discount_value":0,"min_order_paise":0,"max_discount_paise":null,"free_item_names":["Tea","Sugar"]}]}"""
+        whenever(api.getMyReferralSummary(any(), any(), any(), any())).thenReturn(
+            Response.success(kotlinx.serialization.json.Json.decodeFromString<ReferralSummaryResponse>(json))
+        )
+
+        val summary = (repository.loadReferralSummary() as RewardsResult.Success).value
+
+        assertEquals("₹30 off on orders of ₹200 or more", summary.friendOffer?.label)
+        assertEquals(listOf("25% off (up to ₹100)", "Free Tea or Sugar"), summary.offers.map { it.label })
+        assertEquals("one friend is done, so three is next", 3, summary.nextOffer?.referralCount)
+        assertEquals(null, summary.copy(rewardedReferrals = 3).nextOffer)
+        assertTrue(summary.isShown)
+        assertFalse("nothing is shown while referrals are off", summary.copy(enabled = false).isShown)
+        assertTrue(summary.isWorthSharing)
+        assertTrue("the friend still gains", summary.copy(offers = emptyList()).isWorthSharing)
+        assertFalse(summary.copy(enabled = false).isWorthSharing)
+        assertFalse(summary.copy(code = null).isWorthSharing)
+        assertFalse(summary.copy(offers = emptyList(), friendOffer = null).isWorthSharing)
+    }
+
+    @Test
+    fun `a code copied with spaces or a dash is cleaned`() {
+        assertEquals("BPSABC234", cleanReferralCode(" bps-abc 234\n"))
     }
 
     @Test
@@ -333,7 +364,7 @@ class RewardsRepositoryTest {
         val reveal = (result as RewardsResult.Success).value
         assertEquals("card-1", requestCaptor.firstValue.p_card_id)
         assertEquals("SCR-9999", reveal.couponCode)
-        assertEquals("₹50.00 off", reveal.rewardLabel)
+        assertEquals("₹50 off", reveal.rewardLabel)
         assertFalse(reveal.alreadyRevealed)
     }
 

@@ -51,7 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.balaji.provision.data.location.GeoPoint
 import com.balaji.provision.data.location.ZoneGeometry
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -353,14 +353,14 @@ private fun SpotCheckBanner(
                 append(
                     when {
                         availability.feePaise <= 0L -> freeDelivery
-                        else -> "${formatPaise(availability.feePaise)} $deliveryWord"
+                        else -> "${formatRupees(availability.feePaise)} $deliveryWord"
                     }
                 )
                 if (availability.belowChargeThreshold && availability.amountToFreeDeliveryPaise > 0L) {
                     append(" · ")
                     append(freeAboveWord)
                     append(" ")
-                    append(formatPaise(availability.amountToFreeDeliveryPaise))
+                    append(formatRupees(availability.amountToFreeDeliveryPaise))
                 }
                 availability.zoneLabel?.let { append(" · $it") }
             }

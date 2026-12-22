@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
@@ -30,10 +32,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -54,11 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.ProductVariantGroup
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.components.MiniCartBar
 import com.balaji.provision.ui.components.basketPreview
 import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
@@ -66,6 +74,8 @@ import com.balaji.provision.ui.components.navPillReserve
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.balaji.provision.ui.cart.CartViewModel
 import com.balaji.provision.ui.components.EmptyState
 import com.balaji.provision.ui.components.ErrorState
@@ -73,6 +83,7 @@ import com.balaji.provision.ui.components.InlineLoader
 import com.balaji.provision.ui.components.ProductGridCard
 import com.balaji.provision.ui.components.ProductGridCardSkeleton
 import com.balaji.provision.ui.components.StoreSearchBar
+import com.balaji.provision.ui.components.TextButton
 import com.balaji.provision.ui.components.WeightedQuantityDialog
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.theme.BalajiDesign
@@ -144,7 +155,8 @@ fun CatalogScreen(
     onNavigateToCart: () -> Unit = {},
     onNavigateToProduct: (productId: String) -> Unit = {},
     /** Opens the "Request an item" screen; when null the empty state offers Clear search. */
-    onRequestItem: (() -> Unit)? = null
+    onRequestItem: (() -> Unit)? = null,
+    recentSearchesViewModel: RecentSearchesViewModel = hiltViewModel()
 ) {
     val categories by viewModel.categories.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
@@ -152,6 +164,8 @@ fun CatalogScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val recentSearches by recentSearchesViewModel.searches.collectAsState()
+    val focusManager = LocalFocusManager.current
     val cart by cartViewModel.cart.collectAsState()
     val cartQuote by cartViewModel.quote.collectAsState()
 
@@ -167,6 +181,11 @@ fun CatalogScreen(
     fun updateQuery(query: String) {
         entryQuery = query
         viewModel.setSearchQuery(query)
+    }
+
+    /** A search is worth keeping once the customer acts on it, not while they are typing it. */
+    fun keepSearch() {
+        if (entryQuery.isNotBlank()) recentSearchesViewModel.remember(entryQuery)
     }
 
     var searchOpen by rememberSaveable { mutableStateOf(focusSearch) }
@@ -216,6 +235,10 @@ fun CatalogScreen(
 
     val gridState = rememberCatalogueGridState(sortOption)
 
+    // Read once, above the content switch: the empty state shrinks itself when the keyboard
+    // steals half the screen, and it cannot see this value from inside the `when` arms.
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Header: back, title, search.
         Row(
@@ -247,12 +270,30 @@ fun CatalogScreen(
 
         if (searchOpen || searchQuery.isNotBlank()) {
             StoreSearchBar(
-                query = searchQuery,
+                // This screen's own copy: reading the text back through the view model is a frame
+                // late, and that drops letters typed fast.
+                query = entryQuery,
                 onQueryChange = { updateQuery(it) },
-                autoFocus = focusSearch && searchQuery.isBlank(),
+                onSearch = {
+                    keepSearch()
+                    focusManager.clearFocus()
+                },
+                autoFocus = focusSearch && entryQuery.isBlank(),
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp)
             )
+            // Only while the keyboard is up: after that the products need the room.
+            if (imeVisible && entryQuery.isBlank() && recentSearches.isNotEmpty()) {
+                RecentSearches(
+                    searches = recentSearches,
+                    onSelect = { search ->
+                        updateQuery(search)
+                        keepSearch()
+                        focusManager.clearFocus()
+                    },
+                    onClear = recentSearchesViewModel::clear
+                )
+            }
         }
 
         // Category chips: switch aisle without going back to the Categories tab.
@@ -404,10 +445,6 @@ fun CatalogScreen(
             }
         }
 
-        // Read once, above the content switch: the empty state shrinks itself when the keyboard
-        // steals half the screen, and it cannot see this value from inside the `when` arms.
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-
         Box(modifier = Modifier.weight(1f)) {
             // The handoff is a crossfade inside one container: the skeleton grid and the real
             // grid use the same columns, spacing and content padding, so rows land in the same
@@ -531,8 +568,14 @@ fun CatalogScreen(
                         ProductGridCard(
                             product = product,
                             cartItem = cartItem,
-                            onOpenDetails = { onNavigateToProduct(product.id) },
-                            onAdd = { cartViewModel.addItem(product.id, product.minQty) },
+                            onOpenDetails = {
+                                keepSearch()
+                                onNavigateToProduct(product.id)
+                            },
+                            onAdd = {
+                                keepSearch()
+                                cartViewModel.addItem(product.id, product.minQty)
+                            },
                             onIncrease = {
                                 cartItem?.let { line ->
                                     cartViewModel.updateQuantity(
@@ -550,7 +593,10 @@ fun CatalogScreen(
                                     )
                                 }
                             },
-                            onWeight = { weightDialogProduct = product }
+                            onWeight = {
+                                keepSearch()
+                                weightDialogProduct = product
+                            }
                         )
                     }
                     } // end real grid branch
@@ -565,7 +611,7 @@ fun CatalogScreen(
                 when {
                     q.deliveryFeePaise <= 0L -> "Free delivery unlocked"
                     q.amountToFreeDelivery > 0L ->
-                        "Add ${formatPaise(q.amountToFreeDelivery)} more for free delivery"
+                        "Add ${formatRupees(q.amountToFreeDelivery)} more for free delivery"
                     else -> null
                 }
             }
@@ -585,6 +631,60 @@ fun CatalogScreen(
                 // otherwise cover the running total.
                 modifier = Modifier.padding(bottom = NAV_PILL_RESERVE_DP.dp)
             )
+        }
+    }
+}
+
+/** What this customer looked for before, one tap away while the search box is empty. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentSearches(
+    searches: List<String>,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Recent searches",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            val clearLabel = tr("Clear recent searches")
+            TextButton(
+                onClick = onClear,
+                modifier = Modifier.semantics { contentDescription = clearLabel }
+            ) {
+                Text("Clear")
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            searches.forEach { search ->
+                AssistChip(
+                    onClick = { onSelect(search) },
+                    label = {
+                        // The customer's own words, shown as typed.
+                        Text(
+                            search,
+                            localize = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize)
+                        )
+                    }
+                )
+            }
         }
     }
 }
@@ -658,7 +758,7 @@ private fun ControlPill(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (active) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.appColors.accentText
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }

@@ -34,21 +34,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.size.Scale
 import com.balaji.provision.BuildConfig
+import com.balaji.provision.ui.theme.appColors
 
 /**
  * Shared building blocks for the storefront UI. Every screen uses these so the
@@ -388,8 +394,12 @@ fun resolveProductImageUrl(imageUrl: String?): String? {
 /**
  * Product visual: the real image when the catalogue provides one, otherwise a
  * branded initials tile so the grid never shows an empty hole.
- * Uses ContentScale.Fit with padded container so product packaging fills its space
- * cleanly on mobile screens without being cropped or distorted.
+ *
+ * Every photo is the same square on the same plate (see [SquarePhoto]), and is multiplied by the
+ * plate's colour. White times the plate is the plate, so a white background vanishes into the
+ * tile instead of showing as a rectangle of its own shape, glaring in the dark theme.
+ *
+ * @param wholePhoto shows all of a photo that would otherwise be cropped to its square.
  */
 @Composable
 fun ProductThumb(
@@ -397,10 +407,10 @@ fun ProductThumb(
     modifier: Modifier = Modifier,
     size: Int? = null,
     imageUrl: String? = null,
-    contentScale: ContentScale = ContentScale.Fit,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-    shape: Shape = RoundedCornerShape(BalajiDesign.RadiusControl)
+    shape: Shape = RoundedCornerShape(BalajiDesign.RadiusControl),
+    wholePhoto: Boolean = false
 ) {
+    val plate = MaterialTheme.appColors.photoPlate
     val boxModifier = if (size != null) {
         modifier.size(size.dp)
     } else {
@@ -409,22 +419,30 @@ fun ProductThumb(
     Box(
         modifier = boxModifier
             .clip(shape)
-            .background(backgroundColor),
+            .background(plate),
         contentAlignment = Alignment.Center
     ) {
         val initials = name.trim().take(1).uppercase()
         val usableImage = resolveProductImageUrl(imageUrl)
 
         if (usableImage != null) {
+            val context = LocalContext.current
+            val request = remember(context, usableImage, wholePhoto) {
+                ImageRequest.Builder(context)
+                    .data(usableImage)
+                    // Load enough of a tall or wide photo that its square is still sharp.
+                    .scale(Scale.FILL)
+                    .transformations(SquarePhoto(whole = wholePhoto))
+                    .build()
+            }
             SubcomposeAsyncImage(
-                model = usableImage,
+                model = request,
                 contentDescription = name,
-                contentScale = contentScale,
+                contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.tint(plate, BlendMode.Modulate),
                 loading = { ThumbInitials(initials) },
                 error = { ThumbInitials(initials) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp)
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             ThumbInitials(initials)
@@ -533,7 +551,7 @@ fun SummaryRow(
     value: String,
     modifier: Modifier = Modifier,
     emphasise: Boolean = false,
-    valueColor: Color = if (emphasise) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    valueColor: Color = if (emphasise) MaterialTheme.appColors.accentText else MaterialTheme.colorScheme.onSurface
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),

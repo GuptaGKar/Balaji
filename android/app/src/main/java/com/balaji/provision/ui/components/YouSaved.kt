@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 import com.balaji.provision.ui.i18n.LocalizedText as Text
@@ -27,7 +27,7 @@ fun YouSaved(savedPaise: Long, modifier: Modifier = Modifier) {
         color = MaterialTheme.appColors.successContainer
     ) {
         Text(
-            text = "You saved ${formatPaise(savedPaise)}",
+            text = "You saved ${formatRupees(savedPaise)}",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.appColors.onSuccessContainer,

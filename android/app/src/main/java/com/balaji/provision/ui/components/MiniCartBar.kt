@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.balaji.provision.ui.theme.appColors
 
 /** How many product pictures the basket bar shows before it counts the rest. */
 const val BASKET_PREVIEW_LIMIT = 3
@@ -143,8 +144,6 @@ private fun BasketPictures(preview: BasketPreview) {
                     name = picture.name,
                     imageUrl = picture.imagePath,
                     size = 36,
-                    // Catalogue photos have white backgrounds in both themes.
-                    backgroundColor = Color.White,
                     shape = CircleShape
                 )
             }
@@ -153,7 +152,7 @@ private fun BasketPictures(preview: BasketPreview) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.onPrimary,
-                contentColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.appColors.accentText,
                 modifier = Modifier.border(2.dp, ring, CircleShape).padding(2.dp)
             ) {
                 Box(

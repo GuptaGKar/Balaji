@@ -74,10 +74,14 @@ class RewardsViewModelTest {
     }
 
     @Test
-    fun `referral input is uppercase and capped`() {
-        viewModel.onReferralInputChange("bpsabc234")
+    fun `referral input stays as typed and is tidied when sent`() = runTest(dispatcher) {
+        viewModel.onReferralInputChange("bps-abc 234")
+        assertEquals("bps-abc 234", viewModel.state.value.referralInput)
 
-        assertEquals("BPSABC234", viewModel.state.value.referralInput)
+        viewModel.submitReferralCode()
+        advanceUntilIdle()
+
+        assertEquals("BPSABC234", repository.lastCodeEntered)
     }
 
     @Test
@@ -118,7 +122,7 @@ class RewardsViewModelTest {
         viewModel.submitReferralCode()
         advanceUntilIdle()
 
-        assertEquals("BPSOWN123", viewModel.state.value.referralInput)
+        assertEquals("bpsown123", viewModel.state.value.referralInput)
         assertEquals("You cannot use your own referral code.", viewModel.state.value.referralFeedback)
         assertTrue(viewModel.state.value.referralFeedbackIsError)
         assertFalse(viewModel.state.value.isSubmittingReferral)

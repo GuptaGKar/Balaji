@@ -1,5 +1,6 @@
 package com.balaji.provision.ui.profile
 
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.material3.IconButton
 import com.balaji.provision.ui.theme.BalajiDesign
 import android.content.Intent
@@ -38,11 +39,11 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.balaji.provision.ui.components.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedTextField
 import androidx.compose.material3.Switch
 import com.balaji.provision.ui.i18n.LocalizedText as Text
-import androidx.compose.material3.TextButton
+import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,6 +80,7 @@ import com.balaji.provision.ui.i18n.tr
 import com.balaji.provision.ui.rewards.RewardsViewModel
 import com.balaji.provision.ui.theme.captureThemeTransitionOrigin
 import com.balaji.provision.ui.theme.rememberThemeTransitionController
+import com.balaji.provision.ui.theme.appColors
 
 @Composable
 fun ProfileScreen(
@@ -106,7 +108,8 @@ fun ProfileScreen(
     val state by homeViewModel.state.collectAsState()
     val authState by authViewModel.state.collectAsState()
     val accountState by accountViewModel.state.collectAsState()
-    val rewardsState by rewardsViewModel.state.collectAsState()
+    // Immediate: the referral box reads its text back, and a frame of delay drops letters typed fast.
+    val rewardsState by rewardsViewModel.state.collectAsState(Dispatchers.Main.immediate)
     val session = authState.session
     val storePhone = state.contactPhone?.filter { it.isDigit() || it == '+' }?.takeIf { it.isNotBlank() }
     val displayName = accountState.profile?.displayName?.takeIf { it.isNotBlank() }
@@ -461,6 +464,14 @@ fun ProfileScreen(
                 }
             }
 
+            // Near the top (owner, 2026-12-22): under the saved addresses nobody saw it.
+            ReferralCard(
+                state = rewardsState,
+                onInputChange = rewardsViewModel::onReferralInputChange,
+                onSubmit = rewardsViewModel::submitReferralCode,
+                onRetry = rewardsViewModel::loadReferral
+            )
+
             var switchBounds by remember { mutableStateOf<Rect?>(null) }
             val transitionController = rememberThemeTransitionController()
             val reduceMotion = rememberReduceMotion()
@@ -686,13 +697,6 @@ fun ProfileScreen(
                 }
             }
 
-            ReferralCard(
-                state = rewardsState,
-                onInputChange = rewardsViewModel::onReferralInputChange,
-                onSubmit = rewardsViewModel::submitReferralCode,
-                onRetry = rewardsViewModel::loadReferral
-            )
-
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -892,7 +896,7 @@ fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
-            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            color = if (onClick != null) MaterialTheme.appColors.accentText else MaterialTheme.colorScheme.onSurface
         )
     }
 }

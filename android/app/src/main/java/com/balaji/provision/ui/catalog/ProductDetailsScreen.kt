@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,7 +78,7 @@ import com.balaji.provision.domain.model.Cart
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.ProductVariantGroup
 import com.balaji.provision.domain.model.QuantityType
-import com.balaji.provision.domain.model.formatPaise
+import com.balaji.provision.domain.model.formatRupees
 import com.balaji.provision.domain.model.formatWeightGrams
 import com.balaji.provision.domain.model.lineTotalPaise
 import com.balaji.provision.ui.components.MoneyText
@@ -446,9 +447,8 @@ fun ProductDetailsLoading(onBack: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProductImage(product: Product) {
-    // Flat hero, not the podium: every catalogue image is a white-background JPEG, so a stage
-    // under it only framed the white rectangle. The label is resolved outside the semantics
-    // lambda because tr() is a composable call and the lambda is not.
+    // The label is resolved outside the semantics lambda because tr() is a composable call and
+    // the lambda is not.
     val images = product.galleryImages
     Box(
         modifier = Modifier
@@ -524,19 +524,21 @@ private fun GalleryImage(
     imageUrl: String?,
     description: String
 ) {
-    ProductThumb(
-        name = product.name,
-        imageUrl = imageUrl,
-        contentScale = ContentScale.Fit,
-        shape = RoundedCornerShape(0.dp),
-        backgroundColor = Color.Transparent,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .clearAndSetSemantics {
-                contentDescription = description
-            }
-    )
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ProductThumb(
+            name = product.name,
+            imageUrl = imageUrl,
+            shape = RoundedCornerShape(BalajiDesign.RadiusHero),
+            wholePhoto = true,
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxHeight()
+                .aspectRatio(1f)
+                .clearAndSetSemantics {
+                    contentDescription = description
+                }
+        )
+    }
 }
 
 
@@ -558,13 +560,13 @@ private fun PriceBlock(product: Product) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         MoneyText(
-            text = formatPaise(product.pricePaise),
+            text = formatRupees(product.pricePaise),
             style = BalajiText.Price.copy(fontSize = 22.sp, lineHeight = 27.sp),
             color = MaterialTheme.colorScheme.onSurface
         )
         if (product.hasDiscount) {
             Text(
-                text = formatPaise(product.mrpPaise!!),
+                text = formatRupees(product.mrpPaise!!),
                 style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 2.dp)
@@ -675,7 +677,7 @@ private fun PackSelector(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.appColors.accentText
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             }
@@ -686,20 +688,20 @@ private fun PackSelector(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${formatPaise(variant.pricePaise)}${perUnitLabel(variant)}",
+                                    text = "${formatRupees(variant.pricePaise)}${perUnitLabel(variant)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = formatPaise(variant.mrpPaise!!),
+                                    text = formatRupees(variant.mrpPaise!!),
                                     style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         } else {
                             Text(
-                                text = "${formatPaise(variant.pricePaise)}${perUnitLabel(variant)}",
+                                text = "${formatRupees(variant.pricePaise)}${perUnitLabel(variant)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -852,7 +854,7 @@ private fun PurchaseBar(
         if (inCart) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "In cart · ${formatPaise(lineTotalPaise(product.pricePaise, product.priceBasisQty, quantity))}",
+                    text = "In cart · ${formatRupees(lineTotalPaise(product.pricePaise, product.priceBasisQty, quantity))}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -863,7 +865,7 @@ private fun PurchaseBar(
                         "$quantity ${product.unitLabel}"
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.appColors.accentText
                 )
             }
             OutlinedQuantityStepper(
@@ -985,7 +987,7 @@ private fun PurchaseBar(
                     // The amount on the button is the line the customer is about to create, from
                     // the same server price the bill will use - never a rounded guess.
                     Text(
-                        text = "Add to Cart · " + formatPaise(
+                        text = "Add to Cart · " + formatRupees(
                             lineTotalPaise(product.pricePaise, product.priceBasisQty, quantity)
                         ),
                         style = MaterialTheme.typography.labelLarge,

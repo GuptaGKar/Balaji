@@ -47,7 +47,7 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = Color(0xFF2A1000),
     primaryContainer = Color(0xFF5C2800),
     onPrimaryContainer = Color(0xFFFFDCC7),
-    inversePrimary = BrandOrange,
+    inversePrimary = BrandOrangeText,
     secondary = BrandAmber,
     onSecondary = Color(0xFF2B1C00),
     // Warm brown from the brand orange; the former dark yellow rendered as olive green.

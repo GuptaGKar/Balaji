@@ -20,6 +20,46 @@ class PriceFormattingTest {
     }
 
     @Test
+    fun `customers see whole rupees without paise`() {
+        assertEquals("₹62", formatRupees(6200))
+        assertEquals("₹0", formatRupees(0))
+        assertEquals("₹1,23,456", formatRupees(12345600))
+        assertEquals("-₹50", formatRupees(-5000))
+    }
+
+    @Test
+    fun `an amount with paise is shown exactly and never rounded`() {
+        assertEquals("₹62.50", formatRupees(6250))
+        assertEquals("₹62.05", formatRupees(6205))
+        assertEquals("₹0.33", formatRupees(33))
+    }
+
+    @Test
+    fun `weights and volumes read one way however they were typed`() {
+        assertEquals("100 g", tidyMeasure("100g"))
+        assertEquals("100 g", tidyMeasure("100gm"))
+        assertEquals("1 kg", tidyMeasure("1000 g"))
+        assertEquals("1 kg", tidyMeasure("1kg"))
+        assertEquals("1.5 kg", tidyMeasure("1500 GM"))
+        assertEquals("500 g", tidyMeasure("0.5 kg"))
+        assertEquals("180 ml", tidyMeasure("180ml"))
+        assertEquals("1 L", tidyMeasure("1 litre"))
+        assertEquals("2 L", tidyMeasure("2 ltr"))
+        // The server writes a basket line's weight like this.
+        assertEquals("1 kg", tidyMeasure("1.000 kg"))
+        assertEquals("1.25 kg", tidyMeasure("1.250 kg"))
+        assertEquals("100 g", tidyMeasure("0.100 kg"))
+    }
+
+    @Test
+    fun `a pack label that is more than an amount stays as written`() {
+        listOf(
+            "250g + 30g free", "Pack of 3", "1 pc", "4 Pc Set", "Rs 20", "9W", "AA size",
+            "25 mtr", "Small (2 pants)", "2 x 500 g", "2 pack"
+        ).forEach { assertEquals(it, tidyMeasure(it)) }
+    }
+
+    @Test
     fun `formatWeightGrams uses integer arithmetic`() {
         assertEquals("250 g", formatWeightGrams(250))
         assertEquals("1 kg", formatWeightGrams(1000))

@@ -697,5 +697,40 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Share" to "साझा करें",
     AppPromotion.SHARE_TEMPLATE to
         "मैं अपने स्थानीय बालाजी प्रोविजन स्टोर से इस ऐप पर किराना मँगाता हूँ — " +
-            "लाइव कीमतें, असली स्टॉक और कैश ऑन डिलीवरी। यहाँ इंस्टॉल करें: %s"
+            "लाइव कीमतें, असली स्टॉक और कैश ऑन डिलीवरी। यहाँ इंस्टॉल करें: %s",
+
+    // The basket's pay bar and the search box.
+    "To pay" to "भुगतान राशि",
+    "Add a delivery address" to "डिलीवरी का पता जोड़ें",
+    "Add a delivery address before placing the order." to
+        "ऑर्डर करने से पहले डिलीवरी का पता जोड़ें।",
+    "Recent searches" to "हाल की खोजें",
+    "Clear recent searches" to "हाल की खोजें साफ़ करें",
+
+    // Refer & earn.
+    AppPromotion.REFERRAL_TEMPLATE to
+        "बालाजी प्रोविजन स्टोर से किराना मँगाएँ। पहला ऑर्डर पहुँचने से पहले, प्रोफ़ाइल > रेफ़र करें और " +
+            "कमाएँ में मेरा रेफ़रल कोड %s डालें और कूपन पाएँ। ऐप इंस्टॉल करें: %s",
+    "Refer & earn" to "रेफ़र करें और कमाएँ",
+    "Share your code. The coupons come after your friend's first order is delivered." to
+        "अपना कोड साझा करें। दोस्त का पहला ऑर्डर पहुँचने के बाद कूपन मिलेंगे।",
+    "Your friend gets" to "आपके दोस्त को मिलेगा",
+    "You get for 1 friend" to "1 दोस्त पर आपको मिलेगा",
+    "1 more friend for your next coupon" to "अगले कूपन के लिए 1 दोस्त और",
+    "Earned" to "मिल गया",
+    "Your referral code" to "आपका रेफ़रल कोड",
+    "Copy code" to "कोड कॉपी करें",
+    "Copied" to "कॉपी हो गया",
+    "Referral code copied." to "रेफ़रल कोड कॉपी हो गया।",
+    "Share code" to "कोड साझा करें",
+    "Share referral code" to "रेफ़रल कोड साझा करें",
+    "Your referral coupons" to "आपके रेफ़रल कूपन",
+    "Have a friend's referral code?" to "दोस्त का रेफ़रल कोड है?",
+    "Enter it before your first order arrives. Your coupon comes after that delivery, for your next order." to
+        "पहला ऑर्डर पहुँचने से पहले इसे डालें। कूपन उस डिलीवरी के बाद अगले ऑर्डर के लिए मिलेगा।",
+    "Referral code" to "रेफ़रल कोड",
+    "Save referral code" to "रेफ़रल कोड सेव करें",
+    "Enter a valid referral code." to "सही रेफ़रल कोड डालें।",
+    "Referral code not found." to "यह रेफ़रल कोड नहीं मिला।",
+    "You cannot use your own referral code." to "आप अपना ही रेफ़रल कोड इस्तेमाल नहीं कर सकते।"
 )

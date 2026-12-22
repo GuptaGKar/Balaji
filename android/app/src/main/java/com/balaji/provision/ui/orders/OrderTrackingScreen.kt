@@ -32,7 +32,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.balaji.provision.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +54,8 @@ import com.balaji.provision.ui.components.LoadingState
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
+import com.balaji.provision.ui.profile.ReferralInvite
+import com.balaji.provision.ui.rewards.RewardsViewModel
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 import kotlinx.coroutines.delay
@@ -75,12 +77,18 @@ fun OrderTrackingScreen(
     onBack: () -> Unit,
     /** Opens the modify screen; only offered while [orderActionFor] says the order is editable. */
     onModify: () -> Unit = {},
-    viewModel: OrdersViewModel = hiltViewModel()
+    viewModel: OrdersViewModel = hiltViewModel(),
+    rewardsViewModel: RewardsViewModel = hiltViewModel()
 ) {
     val orders by viewModel.orders.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val order = remember(orders, orderId) { orders.firstOrNull { it.id == orderId } }
+    val rewards by rewardsViewModel.state.collectAsState()
+    val delivered = order?.status == "delivered"
+    LaunchedEffect(delivered) {
+        if (delivered) rewardsViewModel.loadReferral()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.fetchOrders()
@@ -164,6 +172,10 @@ fun OrderTrackingScreen(
                                 order = order,
                                 cancelled = cancelled
                             )
+                        }
+
+                        rewards.referral?.takeIf { delivered && it.isWorthSharing }?.let {
+                            item(key = "referral") { ReferralInvite(it) }
                         }
 
                         if (steps.isNotEmpty() && !cancelled) {

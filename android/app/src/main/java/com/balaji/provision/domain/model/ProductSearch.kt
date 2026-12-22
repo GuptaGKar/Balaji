@@ -143,7 +143,12 @@ object ProductSearch {
             nameScore(ownName, word),
             minOf(otherNames.maxOfOrNull { nameScore(it, word) } ?: 0, OTHER_NAME_LIMIT)
         )
-        val packLabel: String = product.packLabel.lowercase()
+        // As shown and as the store typed it, so "100 g" and "100gm" both find the pack.
+        val packLabel: String =
+            listOfNotNull(product.packLabel, product.variantLabel, product.packSizeLabel)
+                .distinct()
+                .joinToString(" | ")
+                .lowercase()
         val compactPack: String = compact(packLabel)
         val sku: String = product.sku.lowercase()
         val description: String = product.description?.lowercase().orEmpty()

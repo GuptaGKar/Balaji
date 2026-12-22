@@ -228,7 +228,7 @@ class CartViewModelTest {
         val coupon = AvailableCoupon(code = "FREE", discountType = "free_delivery")
         assertEquals("Free delivery", coupon.savingLabel)
         assertEquals(
-            "Free delivery · saves ₹30.00",
+            "Free delivery · saves ₹30",
             coupon.copy(deliverySavingsPaise = 3000).savingLabel
         )
     }

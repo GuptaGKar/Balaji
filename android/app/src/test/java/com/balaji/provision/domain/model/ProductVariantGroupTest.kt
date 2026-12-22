@@ -200,7 +200,7 @@ class ProductVariantGroupTest {
 
         assertEquals("500 ml", withVariant.packLabel)
         assertEquals("Family Pack", withPackSize.packLabel)
-        assertEquals("1000 g", weighted.packLabel)
+        assertEquals("1 kg", weighted.packLabel)
     }
 
     @Test
