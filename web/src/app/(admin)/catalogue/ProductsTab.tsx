@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase";
 import { productSchema, type Product, type ProductInput } from "@/lib/schemas";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { shownWeightPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { namesFor, splitNames, type NameRule } from "@/lib/search-words";
 import { SafeImage } from "@/components/SafeImage";
@@ -372,6 +373,7 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
         variant_label: _variantLabel,
         category_ids: _categoryIds,
         other_names: otherNames,
+        price_display_qty: displayQty,
         product_categories: _productCategories,
         image_path: rawImagePath,
         ...productFields
@@ -391,9 +393,20 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
       const supportsOtherNames = products.some((product) =>
         Object.prototype.hasOwnProperty.call(product, "other_names"),
       );
+      // And for the display weight, added by 20261224000001.
+      const supportsDisplayWeight = products.some((product) =>
+        Object.prototype.hasOwnProperty.call(product, "price_display_qty"),
+      );
+      if (isWeighted && displayQty && !supportsDisplayWeight) {
+        toast.error("The display weight needs database update 20261224000001 first.");
+        return;
+      }
       const payload: Record<string, unknown> = {
         ...productFields,
         ...(supportsOtherNames ? { other_names: otherNames ?? [] } : {}),
+        ...(supportsDisplayWeight
+          ? { price_display_qty: isWeighted ? (displayQty ?? null) : null }
+          : {}),
         sku: generatedSku,
         description: data.description?.trim() || null,
         image_path: rawImagePath?.trim() || null,
@@ -1005,6 +1018,16 @@ export default function ProductsTab({ canManage }: { canManage: boolean }) {
                               / {isWeighted ? "1 kg" : prod.unit_label || "1 pc"}
                             </span>
                           </div>
+                          {isWeighted && prod.price_display_qty && (
+                            <div className="text-xs font-normal text-slate-500">
+                              Shown as{" "}
+                              {shownWeightPrice(
+                                prod.price_paise,
+                                prod.price_basis_qty,
+                                prod.price_display_qty,
+                              )}
+                            </div>
+                          )}
                           {prod.mrp_paise && prod.mrp_paise > prod.price_paise && (
                             <div className="text-xs text-slate-400 line-through">
                               MRP ₹{(prod.mrp_paise / 100).toFixed(2)}
@@ -1151,6 +1174,11 @@ function ProductFormCard({
   const selectedCategoryIds = form.watch("category_ids") ?? [];
   const quantityTypeRegister = form.register("quantity_type");
   const stepQty = form.watch("step_qty");
+  const shownPriceText = shownWeightPrice(
+    Math.round((Number.isFinite(priceRupees) ? priceRupees : 0) * 100),
+    form.watch("price_basis_qty"),
+    form.watch("price_display_qty"),
+  );
 
   /**
    * Unit defaults for a quantity type, applied only when the manager actually picks a
@@ -1161,6 +1189,7 @@ function ProductFormCard({
   const applyQuantityTypeDefaults = (value: string) => {
     const weighted = value?.toLowerCase() === "weighted";
     form.setValue("price_basis_qty", weighted ? 1000 : 1);
+    form.setValue("price_display_qty", null);
     form.setValue("unit_label", weighted ? "kg" : "pack");
     form.setValue("step_qty", weighted ? 10 : 1);
     form.setValue("min_qty", weighted ? 100 : 1);
@@ -1611,6 +1640,47 @@ function ProductFormCard({
                 : "Price entered is for 1 unit / pack"}
             </span>
           </div>
+
+          {isWeighted && (
+            <div>
+              <label
+                htmlFor="product-display-qty"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Show the price for (grams)
+              </label>
+              <input
+                id="product-display-qty"
+                type="number"
+                min="1"
+                max="1000"
+                step="1"
+                aria-invalid={Boolean(errors.price_display_qty)}
+                aria-describedby={
+                  errors.price_display_qty
+                    ? "product-display-qty-error"
+                    : "product-display-qty-hint"
+                }
+                {...form.register("price_display_qty", {
+                  setValueAs: (value) =>
+                    value === "" || value === null || value === undefined ? null : Number(value),
+                })}
+                className={cn(
+                  "w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-slate-900 text-sm font-semibold focus:ring-2 focus:ring-primary-500",
+                  errors.price_display_qty ? "border-red-400" : "border-slate-300",
+                )}
+                placeholder="Empty shows it per kg"
+              />
+              <span id="product-display-qty-hint" className="text-[11px] text-slate-500 mt-1 block">
+                Customers see <strong>{shownPriceText}</strong>. Only the display changes: the
+                basket, bills and stock still use the price per kg.
+              </span>
+              <FieldError
+                id="product-display-qty-error"
+                message={errors.price_display_qty?.message}
+              />
+            </div>
+          )}
 
           <div>
             <label

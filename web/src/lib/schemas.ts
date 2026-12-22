@@ -128,6 +128,17 @@ export const productSchema = z
     price_paise: z.number().int().min(0),
     mrp_paise: z.number().int().min(0).optional().nullable(),
     price_basis_qty: z.number().int().positive(),
+    /**
+     * Grams the app shows a weighted product's price for ("₹50 / 10 g"). Display only: quotes,
+     * bills and reports never read it. Empty shows the price for price_basis_qty.
+     */
+    price_display_qty: z
+      .number("Enter a weight in grams, or leave it empty.")
+      .int("The weight must be whole grams.")
+      .min(1, "The weight must be 1 to 1000 g.")
+      .max(1000, "The weight must be 1 to 1000 g.")
+      .optional()
+      .nullable(),
     unit_label: z.string().min(1).max(20),
     pack_size_label: z.string().max(50).optional().nullable(),
     step_qty: z.number().int().positive(),

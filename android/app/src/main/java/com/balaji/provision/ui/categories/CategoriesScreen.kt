@@ -605,7 +605,7 @@ private fun ComposedProductTile(product: Product, onClick: () -> Unit) {
             modifier = Modifier.padding(top = 6.dp)
         )
         Text(
-            text = formatRupees(product.pricePaise),
+            text = formatRupees(product.shownPricePaise),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold
         )

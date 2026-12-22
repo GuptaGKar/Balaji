@@ -15,7 +15,7 @@ const moneyModule = new Module(filename, module);
 moneyModule.filename = filename;
 moneyModule.paths = Module._nodeModulePaths(path.dirname(filename));
 moneyModule._compile(compiled, filename);
-const { formatRupeesWhole, paiseToRupeesCompact, formatRupees } = moneyModule.exports;
+const { formatRupeesWhole, paiseToRupeesCompact, formatRupees, shownWeightPrice } = moneyModule.exports;
 
 // The storefront rails, the item picker and the dashboard preview show whole rupees only.
 // Everything else keeps formatRupees / paiseToRupeesCompact with their decimals, so this
@@ -61,4 +61,16 @@ test("whole-rupee math stays in integers, never floating-point division", () => 
   // 0.1 + 0.2 style drift is the reason money is paise; a large odd value catches it.
   assert.equal(formatRupeesWhole(999999999), "₹1,00,00,000");
   assert.equal(formatRupeesWhole(1234567891), "₹1,23,45,679");
+});
+
+test("a loose item's price can be shown for a small weight", () => {
+  // The same cases are asserted for the app in ShownPriceTest.kt.
+  assert.equal(shownWeightPrice(500000, 1000, 10), "₹50 / 10 g");
+  assert.equal(shownWeightPrice(500000, 1000, null), "₹5,000 / 1 kg");
+  assert.equal(shownWeightPrice(500000, 1000, undefined), "₹5,000 / 1 kg");
+  assert.equal(shownWeightPrice(12345, 1000, 50), "₹6.17 / 50 g");
+  assert.equal(shownWeightPrice(12000, 100, 10), "₹12 / 10 g");
+  // Would round to nothing, so the usual price shows.
+  assert.equal(shownWeightPrice(10, 1000, 10), "₹0.1 / 1 kg");
+  assert.equal(shownWeightPrice(500000, 1000, NaN), "₹5,000 / 1 kg");
 });

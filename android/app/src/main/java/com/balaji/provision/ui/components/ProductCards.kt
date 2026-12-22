@@ -98,8 +98,8 @@ private fun ProductCard(
     modifier: Modifier = Modifier
 ) {
     val weighted = product.quantityType == QuantityType.WEIGHTED
-    val priceLabel = formatRupees(product.pricePaise)
-    val mrpLabel = product.mrpPaise?.takeIf { product.hasDiscount }?.let(::formatRupees)
+    val priceLabel = formatRupees(product.shownPricePaise)
+    val mrpLabel = product.shownMrpPaise?.takeIf { product.hasDiscount }?.let(::formatRupees)
     Card(
         modifier = modifier.liquidGlass(
             shape = RoundedCornerShape(BalajiDesign.RadiusCard),

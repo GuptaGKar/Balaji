@@ -897,7 +897,7 @@ fun CartItemRow(
                         // for a weight, the rate has to stay visible or it reads as a price change.
                         val rateText = when {
                             isWeighted && unitPaise > 0L ->
-                                "${formatRupees(unitPaise)} / ${product?.priceUnitLabel ?: "kg"}"
+                                weightRateText(unitPaise, product)
                             multiplePacks -> "${formatRupees(unitPaise)} each"
                             else -> null
                         }
@@ -1459,4 +1459,15 @@ private fun FreeItemRow(
             }
         }
     }
+}
+
+/** The rate the server charged for a weighted line, for the same weight as on the product's card. */
+private fun weightRateText(unitPaise: Long, product: Product?): String {
+    if (product == null) return "${formatRupees(unitPaise)} / kg"
+    val shown = if (product.shownQty == product.priceBasisQty) {
+        unitPaise
+    } else {
+        lineTotalPaise(unitPaise, product.priceBasisQty, product.shownQty)
+    }
+    return "${formatRupees(shown)} / ${product.priceUnitLabel}"
 }

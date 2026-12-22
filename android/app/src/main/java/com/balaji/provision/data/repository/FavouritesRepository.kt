@@ -4,6 +4,7 @@ import com.balaji.provision.BuildConfig
 import com.balaji.provision.data.auth.AuthRepository
 import com.balaji.provision.data.network.FavouriteRequest
 import com.balaji.provision.data.network.SupabaseApi
+import com.balaji.provision.domain.model.QuantityType
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -44,15 +45,17 @@ object FavouritesModule {
     @Singleton
     fun provideFavouritesRepository(
         api: SupabaseApi,
-        authRepository: AuthRepository
-    ): FavouritesRepository = FavouritesRepositoryImpl(api, authRepository)
+        authRepository: AuthRepository,
+        catalogue: CatalogRepository
+    ): FavouritesRepository = FavouritesRepositoryImpl(api, authRepository, catalogue)
 }
 
 /** F3 favourites: owner-only rows, one per (customer, product). */
 @Singleton
 class FavouritesRepositoryImpl @Inject constructor(
     private val api: SupabaseApi,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val catalogue: CatalogRepository
 ) : FavouritesRepository {
 
     override suspend fun load(): RequestOutcome<List<FavouriteProduct>> {
@@ -68,13 +71,16 @@ class FavouritesRepositoryImpl @Inject constructor(
             }
             val items = response.body().orEmpty().mapNotNull { row ->
                 val product = row.products ?: return@mapNotNull null
+                // A loose item shows the same price and weight here as on its card.
+                val loose = catalogue.findProductById(row.product_id)
+                    ?.takeIf { it.quantityType == QuantityType.WEIGHTED }
                 FavouriteProduct(
                     productId = row.product_id,
                     name = product.name.orEmpty(),
-                    pricePaise = product.price_paise ?: 0L,
-                    unitLabel = product.unit_label.orEmpty(),
+                    pricePaise = loose?.shownPricePaise ?: product.price_paise ?: 0L,
+                    unitLabel = loose?.priceUnitLabel ?: product.unit_label.orEmpty(),
                     imagePath = product.image_path,
-                    mrpPaise = product.mrp_paise
+                    mrpPaise = if (loose != null) loose.shownMrpPaise else product.mrp_paise
                 )
             }
             RequestOutcome.Success(items)

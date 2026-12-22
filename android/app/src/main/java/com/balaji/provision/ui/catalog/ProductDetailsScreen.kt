@@ -560,18 +560,18 @@ private fun PriceBlock(product: Product) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         MoneyText(
-            text = formatRupees(product.pricePaise),
+            text = formatRupees(product.shownPricePaise),
             style = BalajiText.Price.copy(fontSize = 22.sp, lineHeight = 27.sp),
             color = MaterialTheme.colorScheme.onSurface
         )
         if (product.hasDiscount) {
             Text(
-                text = formatRupees(product.mrpPaise!!),
+                text = formatRupees(product.shownMrpPaise!!),
                 style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 2.dp)
             )
-            val savings = savingsChipLabel(product.mrpPaise, product.pricePaise)
+            val savings = savingsChipLabel(product.shownMrpPaise, product.shownPricePaise)
             if (savings != null) {
                 // Green, not orange: orange means "press this to buy" in this app, and a saving is
                 // a fact about the price, not an action.
@@ -688,20 +688,20 @@ private fun PackSelector(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${formatRupees(variant.pricePaise)}${perUnitLabel(variant)}",
+                                    text = "${formatRupees(variant.shownPricePaise)}${perUnitLabel(variant)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = formatRupees(variant.mrpPaise!!),
+                                    text = formatRupees(variant.shownMrpPaise!!),
                                     style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         } else {
                             Text(
-                                text = "${formatRupees(variant.pricePaise)}${perUnitLabel(variant)}",
+                                text = "${formatRupees(variant.shownPricePaise)}${perUnitLabel(variant)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1001,10 +1001,9 @@ private fun PurchaseBar(
 }
 
 private fun perUnitLabel(product: Product): String = when (product.quantityType) {
-    QuantityType.WEIGHTED -> when (product.priceBasisQty) {
+    QuantityType.WEIGHTED -> when (product.shownQty) {
         1000L -> "/ kg"
-        100L -> "/ 100 g"
-        else -> "/ g"
+        else -> "/ ${formatWeightGrams(product.shownQty)}"
     }
     QuantityType.PACKED -> "/ ${product.unitLabel}"
 }

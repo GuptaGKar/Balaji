@@ -164,10 +164,34 @@ data class Product(
      * Persistent scannable barcode assigned by the label module. Null on a database
      * that has not run migration 20261214000001, or before the product is first printed.
      */
-    val barcode: String? = null
+    val barcode: String? = null,
+    /**
+     * Grams a loose item's price is shown for, chosen by the manager: "₹50 / 10 g" instead of
+     * "₹5,000 / kg". Only the shown… values below read it. What a line costs is always worked out
+     * from [pricePaise] and [priceBasisQty].
+     */
+    val displayQty: Long? = null
 ) {
+    /** The weight or pack the shown price is for. */
+    val shownQty: Long
+        get() = displayQty?.takeIf {
+            // A price that would round to nothing is shown the usual way.
+            quantityType == QuantityType.WEIGHTED && it > 0 &&
+                lineTotalPaise(pricePaise, priceBasisQty, it) > 0
+        } ?: priceBasisQty
+
+    /** The price to show beside [priceUnitLabel] or [packLabel]. Never for a calculation. */
+    val shownPricePaise: Long
+        get() = shown(pricePaise)
+
+    val shownMrpPaise: Long?
+        get() = mrpPaise?.let(::shown)
+
+    private fun shown(paise: Long): Long =
+        if (shownQty == priceBasisQty) paise else lineTotalPaise(paise, priceBasisQty, shownQty)
+
     val displayPrice: String
-        get() = formatPrice(pricePaise, priceBasisQty, quantityType)
+        get() = "${formatPaise(shownPricePaise)} / $priceUnitLabel"
 
     /**
      * Every image the product page should page through, cover first and without duplicates.
@@ -183,14 +207,14 @@ data class Product(
         }
 
     val hasDiscount: Boolean
-        get() = mrpPaise != null && mrpPaise > pricePaise
+        get() = (shownMrpPaise ?: 0L) > shownPricePaise
 
-    /** MRP less the selling price, per priced pack; 0 when there is no offer. */
+    /** MRP less the selling price, for the pack or weight shown; 0 when there is no offer. */
     val savingPaise: Long
-        get() = if (hasDiscount) mrpPaise!! - pricePaise else 0L
+        get() = if (hasDiscount) shownMrpPaise!! - shownPricePaise else 0L
 
     val displayMrp: String?
-        get() = if (hasDiscount) formatPrice(mrpPaise!!, priceBasisQty, quantityType) else null
+        get() = if (hasDiscount) "${formatPaise(shownMrpPaise!!)} / $priceUnitLabel" else null
 
     val discountPercent: Int
         get() {
@@ -208,7 +232,11 @@ data class Product(
         get() = discountPercent > 0
 
     val priceUnitLabel: String
-        get() = priceBasisLabel(quantityType, priceBasisQty)
+        get() = if (shownQty == priceBasisQty) {
+            priceBasisLabel(quantityType, priceBasisQty)
+        } else {
+            formatWeightGrams(shownQty)
+        }
 
     val displayStep: String
         get() = when (quantityType) {
@@ -222,7 +250,9 @@ data class Product(
      * and finally the plain unit label. Weighted goods keep their basis weight.
      */
     val packLabel: String
-        get() = variantLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
+        // The label sits beside the shown price, so it has to name the same weight.
+        get() = shownQty.takeIf { it != priceBasisQty }?.let(::formatWeightGrams)
+            ?: variantLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
             ?: packSizeLabel?.takeIf { it.isNotBlank() }?.let(::tidyMeasure)
             ?: when (quantityType) {
                 QuantityType.WEIGHTED -> formatWeightGrams(priceBasisQty)

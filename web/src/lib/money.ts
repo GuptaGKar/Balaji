@@ -36,6 +36,23 @@ export function formatRupeesWhole(paise: number | null | undefined): string {
   return `₹${wholeRupees.toLocaleString("en-IN")}`;
 }
 
+/**
+ * The price of a loose item as customers see it: "₹50 / 10 g" when a display weight is set,
+ * "₹5,000 / 1 kg" when it is not. Same rule as Product.shownPricePaise in the app, including half
+ * up rounding and the usual price when the small weight would round to nothing.
+ */
+export function shownWeightPrice(
+  pricePaise: number,
+  basisQty: number,
+  displayQty: number | null | undefined,
+): string {
+  const forWeight = (grams: number) =>
+    Math.floor((pricePaise * grams + Math.floor(basisQty / 2)) / basisQty);
+  const wanted = displayQty && Number.isInteger(displayQty) && displayQty > 0 ? displayQty : 0;
+  const grams = wanted && forWeight(wanted) > 0 ? wanted : basisQty;
+  return `${paiseToRupeesCompact(forWeight(grams))} / ${formatGrams(grams)}`;
+}
+
 export function parseRupees(input: string): number | null {
   const cleaned = input.replace(/[₹,\s]/g, "");
   const match = cleaned.match(/^(\d+)(\.\d{1,2})?$/);

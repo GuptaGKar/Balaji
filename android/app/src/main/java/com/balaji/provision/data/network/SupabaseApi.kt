@@ -817,7 +817,9 @@ data class ProductResponse(
      * that has not run migration 20261105000001, and also null when the retry dropped the
      * embed - the caller then treats the primary as the only membership.
      */
-    val product_categories: List<CategoryRefResponse>? = null
+    val product_categories: List<CategoryRefResponse>? = null,
+    /** Grams the price is shown for (migration 20261224000001). */
+    val price_display_qty: Long? = null
 )
 
 @Serializable
@@ -1576,7 +1578,8 @@ fun ProductResponse.toDomain(): Product = Product(
     available = available,
     variantGroupId = variant_group_id,
     variantLabel = variant_label,
-    barcode = barcode
+    barcode = barcode,
+    displayQty = price_display_qty
 )
 @Serializable
 data class ManagerOrderResponse(

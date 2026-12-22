@@ -181,11 +181,20 @@ class ProductViewModel @Inject constructor(
     }
 
     private suspend fun fetchProducts(anonKey: String): Response<List<ProductResponse>> {
-        // Four tiers, newest first. A database that has not run 20261203000001 rejects the
+        // Five tiers, newest first. A database without 20261224000001 rejects the display weight.
+        // One that has not run 20261203000001 rejects the
         // gallery embed with 400; one that has not run 20261105000001 also rejects the category
         // membership embed, and an older one rejects the variant columns. Each retry drops only
         // what the server actually refused, so an un-migrated store still loads its catalogue
         // instead of showing an empty shelf.
+        val withDisplayWeight = api.getProducts(
+            apiKey = anonKey,
+            auth = "Bearer $anonKey",
+            select = "$PRODUCT_SELECT_WITH_GALLERY,price_display_qty",
+            limit = CATALOGUE_LIMIT
+        )
+        if (withDisplayWeight.isSuccessful || withDisplayWeight.code() != 400) return withDisplayWeight
+
         val withGallery = api.getProducts(
             apiKey = anonKey,
             auth = "Bearer $anonKey",

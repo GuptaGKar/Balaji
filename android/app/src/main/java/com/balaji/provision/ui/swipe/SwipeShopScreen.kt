@@ -565,7 +565,7 @@ private fun SwipeProductCard(
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = formatRupees(product.pricePaise),
+                        text = formatRupees(product.shownPricePaise),
                         style = BalajiText.Price,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -577,7 +577,7 @@ private fun SwipeProductCard(
                     if (product.hasDiscount) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = formatRupees(product.mrpPaise ?: 0L),
+                            text = formatRupees(product.shownMrpPaise ?: 0L),
                             style = BalajiText.Mrp.copy(textDecoration = TextDecoration.LineThrough),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

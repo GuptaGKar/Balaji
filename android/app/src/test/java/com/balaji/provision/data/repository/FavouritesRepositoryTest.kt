@@ -26,7 +26,7 @@ class FavouritesRepositoryTest {
 
     private val api: SupabaseApi = mock()
     private val auth: AuthRepository = mock()
-    private val repository = FavouritesRepositoryImpl(api, auth)
+    private val repository = FavouritesRepositoryImpl(api, auth, CatalogRepository())
 
     private suspend fun signIn() {
         whenever(auth.session).thenReturn(
