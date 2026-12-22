@@ -42,6 +42,14 @@ data class ManagerOrder(
     val stopAction: ManagerOrderAction?
         get() = actions.firstOrNull { it.destructive }
 
+    /** Accepted and not yet packed: the items are ticked off as they go into the bag. */
+    val isPacking: Boolean
+        get() = status == "accepted" || status == "preparing"
+
+    /** The items can still be reduced or removed; the server decides the same way. */
+    val canChangeItems: Boolean
+        get() = status == "pending_review" || isPacking
+
     val canAssignRider: Boolean
         get() = status == "ready_for_dispatch" || status == "out_for_delivery"
 
@@ -97,8 +105,15 @@ data class ManagerOrderLine(
     val removed: Boolean,
     val removedReason: String?,
     val imagePath: String? = null,
-    val isFreeItem: Boolean = false
-)
+    val isFreeItem: Boolean = false,
+    val productId: String? = null,
+    val qtyBase: Long = 0L,
+    val quantityType: String? = null,
+    val unitLabel: String? = null
+) {
+    val isWeighted: Boolean
+        get() = isWeightedType(quantityType)
+}
 
 data class LowStockProduct(
     val id: String,
@@ -115,6 +130,10 @@ data class LowStockProduct(
     val quantityLabel: String
         get() = formatBaseQuantity(quantityType, stockQty, unitLabel)
 
+    /** "52 kg" for loose items, a bare count for packs. */
+    val plainStock: String
+        get() = if (isWeighted) quantityLabel else stockQty.toString()
+
     val hasDiscount: Boolean
         get() = mrpPaise != null && mrpPaise > pricePaise
 
@@ -127,15 +146,29 @@ data class LowStockProduct(
 
     /** The unit the stored price applies to, so a weighted price is never mistaken for a pack. */
     val priceUnitLabel: String
-        get() = when (quantityType) {
-            "weighted" -> when (priceBasisQty) {
-                1000L -> "kg"
-                100L -> "100g"
-                else -> "g"
-            }
-            else -> "pack"
+        get() = when {
+            !isWeighted -> "pack"
+            priceBasisQty == 1000L -> "kg"
+            priceBasisQty == 100L -> "100g"
+            else -> "g"
         }
+
+    val isWeighted: Boolean
+        get() = isWeightedType(quantityType)
 }
+
+/** A notification a manager typed for every customer. [status]: sent, sending, not_sent or failed. */
+data class Announcement(
+    val id: String,
+    val title: String,
+    val body: String,
+    val phones: Int,
+    val createdAt: String,
+    val status: String
+)
+
+/** The latest notifications, and how many customer phones the next one would reach. */
+data class Announcements(val phones: Int, val items: List<Announcement>)
 
 data class RiderOption(
     val id: String,
@@ -143,8 +176,11 @@ data class RiderOption(
     val phone: String?
 )
 
+/** Sold by weight. The live shop stores "WEIGHTED", older test data "weighted". */
+fun isWeightedType(quantityType: String?): Boolean = quantityType.equals("weighted", ignoreCase = true)
+
 fun formatBaseQuantity(quantityType: String?, qtyBase: Long, unitLabel: String?): String {
-    if (quantityType == "weighted") {
+    if (isWeightedType(quantityType)) {
         val kg = qtyBase / 1000
         val grams = qtyBase % 1000
         return when {

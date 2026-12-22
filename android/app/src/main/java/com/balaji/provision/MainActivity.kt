@@ -169,8 +169,8 @@ fun MainAppScreen(
 ) {
     // The opening animation lies over the live app, so startup work continues underneath. It ends
     // itself after its three seconds, or on a tap; the limit here only covers a phone that cannot
-    // play it. With reduced motion the still logo shows briefly instead.
-    var splashVisible by rememberSaveable { mutableStateOf(true) }
+    // play it. With reduced motion the still logo shows briefly instead. The staff app has none.
+    var splashVisible by rememberSaveable { mutableStateOf(!BuildConfig.IS_STAFF) }
     val reduceMotion = rememberReduceMotion()
 
     LaunchedEffect(reduceMotion) {

@@ -116,8 +116,8 @@ private val OrderGroup.label: String
     }
 
 /**
- * One order with its next step on it, so most orders are moved on without opening them. A step
- * that needs a photo opens the order, where the photo is taken.
+ * One order with its next step on it, so most orders are moved on without opening them. Packing and
+ * a step that needs a photo open the order, where the items are ticked and the photo is taken.
  */
 @Composable
 internal fun StaffOrderCard(
@@ -175,8 +175,9 @@ internal fun StaffOrderCard(
             ) {
                 val step = order.nextStep
                 if (step != null) {
+                    val packing = step.toStatus == "ready_for_dispatch"
                     Button(
-                        onClick = { if (step.proofStage == null) onStep(step) else onOpen() },
+                        onClick = { if (step.proofStage == null && !packing) onStep(step) else onOpen() },
                         enabled = !state.isActionInProgress,
                         modifier = Modifier.weight(1f).heightIn(min = BalajiDesign.MinTouchTarget),
                         shape = RoundedCornerShape(BalajiDesign.RadiusControl)
@@ -184,7 +185,7 @@ internal fun StaffOrderCard(
                         if (state.busyOrderId == order.id) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Text(stepLabel(step))
+                            Text(if (packing) "Pack items" else stepLabel(step))
                         }
                     }
                 } else {

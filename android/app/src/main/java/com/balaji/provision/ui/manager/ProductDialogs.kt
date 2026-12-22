@@ -2,11 +2,16 @@ package com.balaji.provision.ui.manager
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,17 +19,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.balaji.provision.domain.model.LowStockProduct
 import com.balaji.provision.domain.model.filterRupeesInput
 import com.balaji.provision.domain.model.formatRupeesInput
 import com.balaji.provision.domain.model.parseRupeesToPaise
+import com.balaji.provision.ui.components.OutlinedButton
 import com.balaji.provision.ui.components.OutlinedTextField
 import com.balaji.provision.ui.components.TextButton
 import com.balaji.provision.ui.components.formatSaving
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
+import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 
 @Composable
@@ -33,13 +41,14 @@ internal fun AdjustStockDialog(
     stockBusy: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onConfirmStock: (Long, String?) -> Unit
+    onConfirmStock: (Long, String?) -> Unit,
+    onOutOfStock: () -> Unit
 ) {
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(true) }
     val delta = stockAdjustmentDelta(amount, adding, product.stockQty)
-    val unit = if (product.quantityType == "weighted") "grams" else "packs"
+    val unit = if (product.isWeighted) "grams" else "packs"
     val newStock = delta?.let { product.stockQty + it }
 
     val busy = stockBusy
@@ -63,6 +72,37 @@ internal fun AdjustStockDialog(
                     onSelect = { if (!busy) adding = it },
                     modifier = Modifier
                 )
+                if (adding) {
+                    Text("Tap to add now", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickStockAmounts(product.isWeighted).forEach { (quantity, label) ->
+                            FilledTonalButton(
+                                onClick = { onConfirmStock(quantity, null) },
+                                enabled = !busy,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = BalajiDesign.MinTouchTarget)
+                            ) { Text(label, localize = false, maxLines = 1, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    Text("Or type how much", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                } else {
+                    OutlinedButton(
+                        onClick = onOutOfStock,
+                        enabled = !busy && product.stockQty > 0,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = BalajiDesign.MinTouchTarget)
+                    ) { Text("Set as out of stock") }
+                    Text(
+                        "Customers cannot order it until you add stock.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("Or type how much to remove", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                }
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { amount = it },

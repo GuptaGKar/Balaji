@@ -1,0 +1,27 @@
+<!-- Staff logo in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M120,768V640C120,520 200,436 318,416H450C568,436 648,520 648,640V768zM328.4,501.6H439.4a14.4,14.4,0,0,1,14.4,14.4V601.2a14.4,14.4,0,0,1,-14.4,14.4H328.4a14.4,14.4,0,0,1,-14.4,-14.4V516a14.4,14.4,0,0,1,14.4,-14.4zM358.1,531.6a7.5,7.5,0,0,0,0,15H409.7a7.5,7.5,0,0,0,0,-15zM345,501.6A39,37.2,0,0,1,422.2,501.6H407.1A24,22.2,0,0,0,360.1,501.6zM415.5,475.2A27.7,16.4,-28,1,1,464.3,449.3A27.7,16.4,-28,1,1,415.5,475.2z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M384,150C458,150 504,204 504,276C504,322 494,356 470,382H298C274,356 264,322 264,276C264,204 310,150 384,150zM302,286C322,276 352,272 384,272C416,272 446,276 466,286C464,342 430,392 384,392C338,392 304,342 302,286zM280,238C300,206 340,194 384,194C428,194 468,206 488,238C494,250 490,266 476,264C446,256 416,254 384,254C352,254 322,256 292,264C278,266 274,250 280,238z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M342,318a10,13 0 1 1 20,0a10,13 0 1 1 -20,0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M406,318a10,13 0 1 1 20,0a10,13 0 1 1 -20,0z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M354,346Q384,372 414,346" />
+</vector>

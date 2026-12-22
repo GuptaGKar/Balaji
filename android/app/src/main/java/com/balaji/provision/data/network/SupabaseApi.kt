@@ -227,13 +227,36 @@ interface SupabaseApi {
         @Body body: Map<String, String> = emptyMap()
     ): Response<List<LowStockProductResponse>>
 
-    @POST("rest/v1/rpc/remove_order_item")
-    suspend fun removeOrderItem(
+    @POST("rest/v1/rpc/set_out_of_stock")
+    suspend fun setOutOfStock(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Body body: OutOfStockRequest
+    ): Response<AdjustStockResponse>
+
+    /** Send fewer of an item than was ordered, or none. The server works the bill out again. */
+    @POST("rest/v1/rpc/reduce_order_item")
+    suspend fun reduceOrderItem(
         @Header("apikey") apiKey: String,
         @Header("Authorization") auth: String,
         @Header("Content-Type") contentType: String = "application/json",
-        @Body body: RemoveOrderItemRequest
-    ): Response<RemoveOrderItemResponse>
+        @Body body: ReduceOrderItemRequest
+    ): Response<ReduceOrderItemResponse>
+
+    /** Managers only: a notification to every customer phone. */
+    @POST("rest/v1/rpc/send_broadcast_notification")
+    suspend fun sendBroadcast(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Body body: BroadcastRequest
+    ): Response<BroadcastSentResponse>
+
+    @POST("rest/v1/rpc/list_broadcast_notifications")
+    suspend fun listBroadcasts(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") auth: String,
+        @Body body: Map<String, String> = emptyMap()
+    ): Response<BroadcastListResponse>
 
     @POST("rest/v1/rpc/transition_order")
     suspend fun transitionOrder(
@@ -1603,6 +1626,7 @@ data class ManagerOrderResponse(
 @Serializable
 data class ManagerOrderItemResponse(
     val id: String,
+    val product_id: String? = null,
     val sku_snapshot: String? = null,
     val name_snapshot: String,
     val quantity_type_snapshot: String? = null,
@@ -1640,14 +1664,46 @@ data class LowStockProductResponse(
 )
 
 @Serializable
-data class RemoveOrderItemRequest(
+data class ReduceOrderItemRequest(
     val p_order_id: String,
     val p_item_id: String,
-    val p_reason: String
+    val p_new_qty_base: Long,
+    val p_reason: String,
+    val p_out_of_stock: Boolean
 )
 
 @Serializable
-data class RemoveOrderItemResponse(
+data class OutOfStockRequest(val p_product_id: String)
+
+@Serializable
+data class BroadcastRequest(val p_title: String, val p_body: String)
+
+@Serializable
+data class BroadcastSentResponse(
+    val success: Boolean? = null,
+    val device_count: Int = 0,
+    val error: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class BroadcastListResponse(
+    val device_count: Int = 0,
+    val items: List<BroadcastResponse> = emptyList()
+)
+
+@Serializable
+data class BroadcastResponse(
+    val id: String,
+    val title: String,
+    val body: String,
+    val device_count: Int = 0,
+    val created_at: String,
+    val status: String
+)
+
+@Serializable
+data class ReduceOrderItemResponse(
     val success: Boolean? = null,
     val order_cancelled: Boolean? = null,
     val coupon_removed: Boolean? = null,

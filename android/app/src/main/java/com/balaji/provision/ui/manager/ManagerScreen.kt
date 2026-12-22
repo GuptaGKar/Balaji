@@ -60,6 +60,11 @@ private val STAFF_TABS = listOf(
     NavItem("more", "More", Icons.Filled.Menu)
 )
 
+private enum class StaffPage(val title: String) {
+    Requests("Customer requests"),
+    Announce("Send a notification")
+}
+
 /**
  * The staff app for managers and store staff, in the customer app's look: what to do now, orders,
  * products, and the rest. An order opens as a page of its own.
@@ -78,12 +83,13 @@ fun ManagerScreen(
     var group by rememberSaveable { mutableStateOf(OrderGroup.New) }
     var lowOnly by rememberSaveable { mutableStateOf(false) }
     var labelsOpen by rememberSaveable { mutableStateOf(false) }
-    var requestsOpen by rememberSaveable { mutableStateOf(false) }
+    // A page opened from More.
+    var page by rememberSaveable { mutableStateOf<StaffPage?>(null) }
     var reasonAction by remember { mutableStateOf<ReasonAction?>(null) }
     var showRiderPicker by remember { mutableStateOf(false) }
     var adjustingProduct by remember { mutableStateOf<LowStockProduct?>(null) }
     var editingPriceProduct by remember { mutableStateOf<Product?>(null) }
-    var removingItem by remember { mutableStateOf<ManagerOrderLine?>(null) }
+    var changingItem by remember { mutableStateOf<ManagerOrderLine?>(null) }
 
     // Dispatch/delivery proof. The server rejects the transition without it; the UI
     // blocks it first so staff get an explanation instead of an error.
@@ -187,8 +193,8 @@ fun ManagerScreen(
     }
 
     LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbarHostState.showSnackbar(strings.text(it))
+        state.message?.let { message ->
+            snackbarHostState.showSnackbar(message.lines().joinToString("\n") { strings.text(it) })
             viewModel.consumeMessage()
         }
     }
@@ -208,11 +214,11 @@ fun ManagerScreen(
     }
 
     val order = state.selectedOrder
-    val inPage = order != null || requestsOpen
+    val inPage = order != null || page != null
     fun back() {
         when {
             state.selectedOrderId != null -> viewModel.closeOrder()
-            requestsOpen -> requestsOpen = false
+            page != null -> page = null
             else -> tab = "home"
         }
     }
@@ -236,7 +242,7 @@ fun ManagerScreen(
         topBar = {
             when {
                 order != null -> StaffHeader("#${order.orderNumber}", null, onBack = ::back)
-                requestsOpen -> StaffHeader("Customer requests", null, onBack = ::back)
+                page != null -> StaffHeader(page!!.title, null, onBack = ::back)
                 else -> StaffHeader(
                     title = STAFF_TABS.first { it.route == tab }.let { if (it.route == "home") "Balaji Staff" else it.label },
                     subtitle = if (role == "manager") "Manager" else "Store staff",
@@ -257,7 +263,8 @@ fun ManagerScreen(
                     actions = OrderPageActions(
                         step = { step(order, it) },
                         stop = { step(order, it) },
-                        removeItem = { removingItem = it },
+                        changeItem = { changingItem = it },
+                        setPacked = viewModel::setPacked,
                         retryItems = viewModel::reloadOrderItems,
                         assignRider = {
                             viewModel.loadRiders()
@@ -272,7 +279,8 @@ fun ManagerScreen(
                         }
                     )
                 )
-                requestsOpen -> StaffRequestsTab()
+                page == StaffPage.Requests -> StaffRequestsTab()
+                page == StaffPage.Announce -> AnnouncementsPage()
                 state.isInitialLoading && tab in setOf("home", "orders") ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.error != null && state.orders.isEmpty() && tab in setOf("home", "orders") ->
@@ -314,7 +322,8 @@ fun ManagerScreen(
                 else -> MoreTab(
                     isManager = role == "manager",
                     look = look,
-                    onRequests = { requestsOpen = true },
+                    onRequests = { page = StaffPage.Requests },
+                    onAnnounce = { page = StaffPage.Announce },
                     onLabels = { labelsOpen = true },
                     onSignOut = onSignOut
                 )
@@ -345,13 +354,16 @@ fun ManagerScreen(
         )
     }
 
-    removingItem?.let { item ->
-        ReasonDialog(
-            title = "Remove ${item.name}",
-            onDismiss = { removingItem = null },
-            onConfirm = { reason ->
-                viewModel.removeOrderItem(item, reason)
-                removingItem = null
+    changingItem?.let { item ->
+        ChangeItemDialog(
+            item = item,
+            step = state.quantityStep(item),
+            // A coupon gift does not keep an order open on its own.
+            isLastItem = !item.isFreeItem && state.itemsToPack.count { !it.isFreeItem } == 1,
+            onDismiss = { changingItem = null },
+            onSave = { change ->
+                viewModel.changeItem(item, change)
+                changingItem = null
             }
         )
     }
@@ -380,7 +392,8 @@ fun ManagerScreen(
             },
             onConfirmStock = { delta, note ->
                 viewModel.adjustStock(product, delta, note) { adjustingProduct = null }
-            }
+            },
+            onOutOfStock = { viewModel.setOutOfStock(product) { adjustingProduct = null } }
         )
     }
 

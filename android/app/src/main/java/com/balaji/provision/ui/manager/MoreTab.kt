@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Language
@@ -53,6 +54,7 @@ internal fun MoreTab(
     isManager: Boolean,
     look: AppLook,
     onRequests: () -> Unit,
+    onAnnounce: () -> Unit,
     onLabels: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -63,6 +65,10 @@ internal fun MoreTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = navPillReserve() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // The server lets only managers write to customers.
+        if (isManager) item {
+            MoreRow(Icons.Default.Campaign, "Send a notification", "Write a message to all customers", onAnnounce)
+        }
         item { MoreRow(Icons.Default.AddComment, "Customer requests", "Items customers asked you to stock", onRequests) }
         item { MoreRow(Icons.Default.QrCode2, "Barcode labels", "Print labels on a Bluetooth printer", onLabels) }
         if (dashboard.isNotBlank()) {

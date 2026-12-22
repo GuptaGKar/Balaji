@@ -40,4 +40,24 @@ class OrderStepsTest {
             assertEquals(it, OrderGroup.Done, order(it).group)
         }
     }
+
+    @Test
+    fun `a loose item reads as a weight however the shop stores its type`() {
+        listOf("WEIGHTED", "weighted").forEach {
+            assertEquals("500 g", formatBaseQuantity(it, 500, "kg"))
+            assertEquals("1 kg 250 g", formatBaseQuantity(it, 1250, "kg"))
+        }
+        assertEquals("2 x pack", formatBaseQuantity("PACKED", 2, "pack"))
+    }
+
+    @Test
+    fun `items are ticked after accepting and changed until packed`() {
+        assertEquals(listOf("accepted", "preparing"), statuses.filter { order(it).isPacking })
+        assertEquals(listOf("pending_review", "accepted", "preparing"), statuses.filter { order(it).canChangeItems })
+    }
+
+    private val statuses = listOf(
+        "pending_review", "accepted", "preparing", "ready_for_dispatch", "out_for_delivery", "delivered",
+        "rejected", "cancelled", "delivery_failed"
+    )
 }

@@ -50,7 +50,7 @@ class ManagerStockViewModelTest {
         stubReads()
         whenever(repository.loadOrders()).thenReturn(ManagerResult.Failure("Orders unavailable"))
         whenever(repository.loadAllProducts()).thenReturn(ManagerResult.Failure("Check your connection"))
-        val vm = ManagerViewModel(repository)
+        val vm = ManagerViewModel(repository, FakePackedItems())
         advanceUntilIdle()
         assertEquals("Check your connection", vm.state.value.productsError)
         assertFalse(vm.state.value.isProductsLoading)
@@ -65,7 +65,7 @@ class ManagerStockViewModelTest {
         stubReads()
         whenever(repository.adjustStock(any(), any(), any(), anyOrNull()))
             .thenReturn(ManagerResult.Success(15L))
-        val vm = ManagerViewModel(repository)
+        val vm = ManagerViewModel(repository, FakePackedItems())
         advanceUntilIdle()
         var confirmations = 0
         vm.adjustStock(product, 5, "Restock") { confirmations++ }
@@ -78,11 +78,31 @@ class ManagerStockViewModelTest {
     }
 
     @Test
+    fun `out of stock empties the shelf in one tap, and loose stock is told in kilos`() = runTest(dispatcher) {
+        stubReads()
+        whenever(repository.setOutOfStock("rice")).thenReturn(ManagerResult.Success(Unit))
+        whenever(repository.adjustStock(any(), any(), any(), anyOrNull())).thenReturn(ManagerResult.Success(52_000L))
+        val vm = ManagerViewModel(repository, FakePackedItems())
+        advanceUntilIdle()
+        var closed = 0
+        vm.setOutOfStock(product) { closed++ }
+        vm.setOutOfStock(product) { closed++ }
+        advanceUntilIdle()
+        verify(repository, times(1)).setOutOfStock("rice")
+        assertEquals(1, closed)
+        assertEquals("Rice: out of stock now.", vm.state.value.message)
+
+        vm.adjustStock(product.copy(quantityType = "WEIGHTED"), 50_000, null)
+        advanceUntilIdle()
+        assertEquals("Rice: stock updated to 52 kg.", vm.state.value.message)
+    }
+
+    @Test
     fun `failed stock update exposes error and keeps editor open`() = runTest(dispatcher) {
         stubReads()
         whenever(repository.adjustStock(any(), any(), any(), anyOrNull()))
             .thenReturn(ManagerResult.Failure("Could not reach the store"))
-        val vm = ManagerViewModel(repository)
+        val vm = ManagerViewModel(repository, FakePackedItems())
         advanceUntilIdle()
         var confirmations = 0
         vm.adjustStock(product, -2, null) { confirmations++ }
@@ -101,7 +121,7 @@ class ManagerStockViewModelTest {
                 listOf(catalogueProduct("rice", "Rice", "RICE-1"), catalogueProduct("oil", "Oil", "OIL-1"))
             )
         )
-        val vm = ManagerViewModel(repository)
+        val vm = ManagerViewModel(repository, FakePackedItems())
         advanceUntilIdle()
         assertEquals(listOf("rice", "oil"), vm.state.value.products(lowOnly = false).map { it.id })
         vm.setProductSearch(" oil ")
@@ -115,7 +135,7 @@ class ManagerStockViewModelTest {
         whenever(repository.loadOrders()).thenReturn(ManagerResult.Success(listOf(order, order("o2", "accepted"))))
         whenever(repository.loadAllProducts()).thenReturn(ManagerResult.Success(emptyList()))
         whenever(repository.transitionOrder("o1", "accepted", null)).thenReturn(ManagerResult.Success(Unit))
-        val vm = ManagerViewModel(repository)
+        val vm = ManagerViewModel(repository, FakePackedItems())
         advanceUntilIdle()
         vm.transitionOrder("o1", "accepted")
         advanceUntilIdle()

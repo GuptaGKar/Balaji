@@ -4,13 +4,15 @@ import com.balaji.provision.data.auth.AuthRepository
 import com.balaji.provision.data.network.AdjustStockRequest
 import com.balaji.provision.data.network.AdjustStockResponse
 import com.balaji.provision.data.network.AssignOrderRequest
+import com.balaji.provision.data.network.BroadcastRequest
+import com.balaji.provision.data.network.BroadcastSentResponse
 import com.balaji.provision.data.network.LowStockProductResponse
 import com.balaji.provision.data.network.ManagerActionResponse
 import com.balaji.provision.data.network.ManagerOrderItemResponse
 import com.balaji.provision.data.network.ManagerOrderResponse
 import com.balaji.provision.data.network.RiderAddressSnapshot
-import com.balaji.provision.data.network.RemoveOrderItemRequest
-import com.balaji.provision.data.network.RemoveOrderItemResponse
+import com.balaji.provision.data.network.ReduceOrderItemRequest
+import com.balaji.provision.data.network.ReduceOrderItemResponse
 import com.balaji.provision.data.network.RiderProfileResponse
 import com.balaji.provision.data.network.SupabaseApi
 import com.balaji.provision.data.network.TransitionOrderRequest
@@ -189,57 +191,47 @@ class ManagerRepositoryTest {
     }
 
     @Test
-    fun `remove unavailable item sends a reason and reports cancellation`() = runTest {
+    fun `changing an item sends the new quantity, reason and stock choice, and reads back the total`() = runTest {
         signIn()
-        whenever(api.removeOrderItem(any(), any(), any(), any())).thenReturn(
-            Response.success(RemoveOrderItemResponse(success = true, order_cancelled = true))
+        whenever(api.reduceOrderItem(any(), any(), any(), any())).thenReturn(
+            Response.success(ReduceOrderItemResponse(success = true, coupon_removed = true, grand_total_paise = 13000))
         )
 
-        val result = repository.removeOrderItem("order-1", "item-1", "  out of stock  ")
+        val result = repository.reduceOrderItem("order-1", "item-1", 1, "  Damaged ", outOfStock = true)
 
         assertEquals(
-            ManagerResult.Success(RemoveItemOutcome(orderCancelled = true, couponRemoved = false)),
+            ManagerResult.Success(ChangeItemOutcome(orderCancelled = false, couponRemoved = true, newTotalPaise = 13000)),
             result
         )
-        val captor = argumentCaptor<RemoveOrderItemRequest>()
-        verify(api).removeOrderItem(any(), any(), any(), captor.capture())
-        assertEquals("out of stock", captor.firstValue.p_reason)
+        val sent = argumentCaptor<ReduceOrderItemRequest>()
+        verify(api).reduceOrderItem(any(), any(), any(), sent.capture())
+        assertEquals(ReduceOrderItemRequest("order-1", "item-1", 1, "Damaged", p_out_of_stock = true), sent.firstValue)
     }
 
     @Test
-    fun `remove unavailable item reports a coupon the server took off`() = runTest {
+    fun `reducing an item after its bill was made shows the server's reason`() = runTest {
         signIn()
-        whenever(api.removeOrderItem(any(), any(), any(), any())).thenReturn(
-            Response.success(RemoveOrderItemResponse(success = true, coupon_removed = true))
+        whenever(api.reduceOrderItem(any(), any(), any(), any())).thenReturn(
+            Response.success(ReduceOrderItemResponse(error = "BILL_ISSUED", message = "The bill for this order is already made"))
         )
-
-        val result = repository.removeOrderItem("order-1", "item-1", "out of stock")
-
         assertEquals(
-            ManagerResult.Success(RemoveItemOutcome(orderCancelled = false, couponRemoved = true)),
-            result
+            ManagerResult.Failure("The bill for this order is already made"),
+            repository.reduceOrderItem("order-1", "item-1", 1, "x", outOfStock = false)
         )
     }
 
     @Test
-    fun `remove unavailable item surfaces server rejection`() = runTest {
+    fun `a notification is trimmed, and a refusal is not reported as sent`() = runTest {
         signIn()
-        whenever(api.removeOrderItem(any(), any(), any(), any())).thenReturn(
-            Response.success(
-                RemoveOrderItemResponse(
-                    error = "INVALID_STATUS",
-                    message = "Item removal is only allowed before dispatch"
-                )
-            )
+        whenever(api.sendBroadcast(any(), any(), any())).thenReturn(
+            Response.success(BroadcastSentResponse(success = true, device_count = 7)),
+            Response.success(BroadcastSentResponse(error = "TOO_SOON", message = "Wait a moment"))
         )
-
-        val result = repository.removeOrderItem("order-1", "item-1", "out of stock")
-
-        assertTrue(result is ManagerResult.Failure)
-        assertEquals(
-            "Item removal is only allowed before dispatch",
-            (result as ManagerResult.Failure).message
-        )
+        assertEquals(ManagerResult.Success(7), repository.sendAnnouncement(" Fresh rusk ", " In the shop now "))
+        assertEquals(ManagerResult.Failure("Wait a moment"), repository.sendAnnouncement("Again", "Again"))
+        val sent = argumentCaptor<BroadcastRequest>()
+        verify(api, org.mockito.kotlin.times(2)).sendBroadcast(any(), any(), sent.capture())
+        assertEquals(BroadcastRequest("Fresh rusk", "In the shop now"), sent.firstValue)
     }
 
     @Test

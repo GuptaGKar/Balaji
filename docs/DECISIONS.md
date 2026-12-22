@@ -3876,3 +3876,37 @@ The owner gave the approved name on 2026-12-22 and it matches the saved setting 
 not the cause. That leaves the 2Factor account: the template not approved for SMS OTP, its sender ID or
 DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents do not cover it.
 **Waiting for** the owner to check the account's OTP report. Nothing on the live server was changed.
+
+## Staff app: logo, notifications, packing ticks, sending fewer — 2026-12-23 (owner request)
+
+- **Opening animation:** customer app only. **Logo:** the staff app shows a delivery rider in an orange
+  helmet and shirt with the customer app's logo in white, on dark brown (`src/staff/res`), so the two
+  icons are not mixed up.
+- **Notifications:** managers type a title and message in More; it uses the web page's
+  `send_broadcast_notification`, with its limits, and asks before sending to everyone. Staff who are
+  not managers do not see it, because the server refuses them.
+- **Packing ticks:** each item has a tick box once the order is accepted, until it is packed. "Packed
+  and ready" asks first if something is not ticked, and never blocks. The ticks are kept on that phone:
+  they work without internet, but another phone does not show them. Orders being prepared open from
+  their card instead of moving on, because the items have to be seen.
+- **Sending fewer** (`20261225000001_reduce_order_item.sql`, test 071): before accepting or while
+  packing, staff say how many they can send. The missing part becomes its own removed line and goes
+  through `remove_order_item`, so the delivery charge, coupon, tax and stock follow the rules that
+  already exist, and the customer sees what was left out. The price stays the one at ordering, unlike
+  `modify_order_items`, which re-prices. Only fewer than ordered; none removes the item; refused once a
+  bill is issued. Staff must choose a reason (short, damaged, expired or their own words), which the
+  customer sees.
+- **Out of stock:** the same box, and Remove stock on Products, can set the product's stock to zero
+  (`set_out_of_stock`), recorded as a correction. It is done inside the one server step, with the
+  product briefly not for sale, so customers waiting for it are not told "back in stock" by mistake;
+  they still hear when stock is really added. Nothing else about the product changes.
+- **One-tap stock:** +10, +20, +50 packs, or +2, +10, +50 kg for loose items, saved at once.
+- Known effects of those rules: a smaller basket can fall below the delivery-charge threshold, so a
+  delivery charge can appear. The missing part also goes back to stock unless staff set the product
+  out of stock.
+- **Fixed on the way:** the staff order page compared the item type with "weighted", but the live shop
+  stores "WEIGHTED", so 500 g read "500 x kg". Only the wording was wrong.
+- **Open:** `remove_order_item` is still allowed after a bill is issued, which leaves that bill with the
+  old total. Not changed, as it alters billing.
+- Applied to the live database on 2026-12-23 with the owner's approval. **Not run:** a real order
+  reduced on the live shop, and a real notification to customers.

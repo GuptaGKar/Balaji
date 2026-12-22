@@ -1,8 +1,10 @@
 package com.balaji.provision.ui.manager
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,13 +20,14 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,9 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.balaji.provision.domain.model.ManagerOrder
 import com.balaji.provision.domain.model.ManagerOrderAction
@@ -42,6 +50,7 @@ import com.balaji.provision.domain.model.RiderOption
 import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.components.OutlinedButton
 import com.balaji.provision.ui.components.ProductThumb
+import com.balaji.provision.ui.components.TextButton
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
 import com.balaji.provision.ui.theme.BalajiDesign
@@ -51,7 +60,8 @@ import com.balaji.provision.ui.theme.appColors
 internal class OrderPageActions(
     val step: (ManagerOrderAction) -> Unit,
     val stop: (ManagerOrderAction) -> Unit,
-    val removeItem: (ManagerOrderLine) -> Unit,
+    val changeItem: (ManagerOrderLine) -> Unit,
+    val setPacked: (ManagerOrderLine, Boolean) -> Unit,
     val retryItems: () -> Unit,
     val assignRider: () -> Unit,
     val addProof: (String) -> Unit,
@@ -149,7 +159,7 @@ internal fun OrderPage(
             }
         }
         order.nextStep?.let { step ->
-            NextStepBar(step, state, proofs, uploadingStage, actions)
+            NextStepBar(step, order, state, proofs, uploadingStage, actions)
         }
     }
 }
@@ -158,6 +168,7 @@ internal fun OrderPage(
 @Composable
 private fun NextStepBar(
     step: ManagerOrderAction,
+    order: ManagerOrder,
     state: ManagerUiState,
     proofs: Map<String, String>,
     uploadingStage: String?,
@@ -165,9 +176,31 @@ private fun NextStepBar(
 ) {
     val photo = step.proofStage?.takeIf { it !in proofs }
     val busy = state.isActionInProgress || uploadingStage != null
+    val unticked = if (step.toStatus == "ready_for_dispatch") state.itemsToPack.size - state.packedCount else 0
+    var askUnticked by remember(order.id) { mutableStateOf(false) }
+    if (askUnticked) {
+        AlertDialog(
+            onDismissRequest = { askUnticked = false },
+            title = { Text("Is everything in the bag?") },
+            text = { Text(if (unticked == 1) "1 item is not ticked yet." else "$unticked items are not ticked yet.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askUnticked = false
+                    actions.step(step)
+                }) { Text("Yes, all packed") }
+            },
+            dismissButton = { TextButton(onClick = { askUnticked = false }) { Text("Go back") } }
+        )
+    }
     Surface(shadowElevation = 12.dp, color = MaterialTheme.colorScheme.surface) {
         Button(
-            onClick = { if (photo != null) actions.addProof(photo) else actions.step(step) },
+            onClick = {
+                when {
+                    photo != null -> actions.addProof(photo)
+                    unticked > 0 -> askUnticked = true
+                    else -> actions.step(step)
+                }
+            },
             enabled = !busy,
             shape = RoundedCornerShape(BalajiDesign.RadiusCard),
             modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = BalajiDesign.PrimaryCtaHeight)
@@ -193,12 +226,23 @@ private fun NextStepBar(
 
 @Composable
 private fun OrderItems(order: ManagerOrder, state: ManagerUiState, actions: OrderPageActions) {
-    Text(
-        "Items",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.semantics { heading() }
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Items",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        if (order.isPacking && state.itemsToPack.isNotEmpty()) {
+            val done = state.packedCount == state.itemsToPack.size
+            Text(
+                "${state.packedCount} of ${state.itemsToPack.size} packed",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (done) MaterialTheme.appColors.success else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
     when {
         state.isDetailLoading && state.selectedItems.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -209,14 +253,16 @@ private fun OrderItems(order: ManagerOrder, state: ManagerUiState, actions: Orde
         }
         state.selectedItems.isEmpty() -> Text("No items recorded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else -> StaffCard {
-            Column(Modifier.padding(horizontal = 14.dp)) {
+            Column {
                 state.selectedItems.forEachIndexed { index, item ->
                     if (index > 0) Divider(color = MaterialTheme.colorScheme.outlineVariant)
                     ItemRow(
                         item = item,
-                        canRemove = !item.removed && !state.isActionInProgress &&
-                            order.status in setOf("pending_review", "accepted", "preparing"),
-                        onRemove = { actions.removeItem(item) }
+                        packed = (item.id in state.packedItemIds).takeIf { order.isPacking && !item.removed },
+                        onPacked = { actions.setPacked(item, it) },
+                        onChange = { actions.changeItem(item) }
+                            .takeIf { order.canChangeItems && !item.removed },
+                        enabled = !state.isActionInProgress
                     )
                 }
             }
@@ -224,47 +270,74 @@ private fun OrderItems(order: ManagerOrder, state: ManagerUiState, actions: Orde
     }
 }
 
+/** One item. While packing ([packed] is not null) the whole row ticks it off, so no aiming is needed. */
 @Composable
-private fun ItemRow(item: ManagerOrderLine, canRemove: Boolean, onRemove: () -> Unit) {
+private fun ItemRow(
+    item: ManagerOrderLine,
+    packed: Boolean?,
+    onPacked: (Boolean) -> Unit,
+    onChange: (() -> Unit)?,
+    enabled: Boolean
+) {
+    val tick = if (packed == null) Modifier else {
+        Modifier
+            .background(if (packed) MaterialTheme.appColors.success.copy(alpha = 0.10f) else Color.Transparent)
+            .toggleable(value = packed, role = Role.Checkbox, onValueChange = onPacked)
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().then(tick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ProductThumb(name = item.name, imageUrl = item.imagePath, size = 56)
+        if (packed != null) {
+            Checkbox(
+                checked = packed,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.appColors.success),
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        ProductThumb(name = item.name, imageUrl = item.imagePath, size = if (packed == null) 56 else 48)
         Column(Modifier.weight(1f)) {
             Text(item.name, localize = false, style = MaterialTheme.typography.titleSmall)
             Text(
                 item.quantityLabel,
                 localize = false,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textDecoration = if (item.removed) TextDecoration.LineThrough else null
             )
             if (item.removed) {
                 Text(
-                    listOfNotNull(tr("Removed"), item.removedReason).joinToString(": "),
+                    listOfNotNull(tr("Removed"), item.removedReason?.let { tr(it) }).joinToString(": "),
                     localize = false,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
             }
-            if (canRemove) {
-                TextButton(onClick = onRemove, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("Remove item")
-                }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                // Staff need the reason a line costs nothing.
+                text = when {
+                    item.removed -> "—"
+                    item.isFreeItem -> tr("Free with coupon")
+                    else -> formatPaise(item.lineTotalPaise)
+                },
+                localize = false,
+                fontWeight = FontWeight.SemiBold,
+                color = if (item.isFreeItem) MaterialTheme.appColors.success else MaterialTheme.colorScheme.onSurface
+            )
+            if (onChange != null) {
+                val label = tr("Change quantity of ${item.name}")
+                TextButton(
+                    onClick = onChange,
+                    enabled = enabled,
+                    contentPadding = PaddingValues(start = 12.dp),
+                    modifier = Modifier.semantics { contentDescription = label }
+                ) { Text("Change") }
             }
         }
-        Text(
-            // Staff need the reason a line costs nothing.
-            text = when {
-                item.removed -> "—"
-                item.isFreeItem -> tr("Free with coupon")
-                else -> formatPaise(item.lineTotalPaise)
-            },
-            localize = false,
-            fontWeight = FontWeight.SemiBold,
-            color = if (item.isFreeItem) MaterialTheme.appColors.success else MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 

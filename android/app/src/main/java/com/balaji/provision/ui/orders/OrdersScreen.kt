@@ -392,7 +392,7 @@ fun OrderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "${order.items.size} ${if (order.items.size == 1) "item" else "items"}",
+                        itemCountLabel(order.items),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -687,4 +687,10 @@ fun OrderStatusChip(status: String) {
         containerColor = containerColor,
         contentColor = contentColor
     )
+}
+
+/** What is being delivered. An order with everything taken off still says what it was for. */
+internal fun itemCountLabel(items: List<OrderItemView>): String {
+    val count = items.count { !it.removed }.takeIf { it > 0 } ?: items.size
+    return if (count == 1) "1 item" else "$count items"
 }

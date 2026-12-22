@@ -21,6 +21,14 @@ internal fun Product.toStockAdjustmentProduct() = LowStockProduct(
     mrpPaise = mrpPaise
 )
 
+/** One-tap amounts for a delivery: packs, or grams shown as kilos. */
+internal fun quickStockAmounts(weighted: Boolean): List<Pair<Long, String>> =
+    if (weighted) {
+        listOf(2L, 10L, 50L).map { it * 1000 to "+$it kg" }
+    } else {
+        listOf(10L, 20L, 50L).map { it to "+$it" }
+    }
+
 /** Input assistance only; adjust_stock validates and applies the delta under a row lock. */
 internal fun stockAdjustmentDelta(amount: String, adding: Boolean, currentStock: Long): Long? {
     val text = amount.trim()

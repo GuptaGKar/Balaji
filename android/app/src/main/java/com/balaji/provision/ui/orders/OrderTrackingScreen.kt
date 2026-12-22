@@ -287,7 +287,8 @@ private fun OrderItemsCard(order: OrderView) {
                         )
                         Text(
                             if (item.removed) {
-                                "Removed" + (item.removedReason?.takeIf { it.isNotBlank() }
+                                // With its quantity: the store may have left out only part of the item.
+                                "${item.qtyLabel()} · Removed" + (item.removedReason?.takeIf { it.isNotBlank() }
                                     ?.let { " · $it" } ?: "")
                             } else {
                                 item.qtyLabel() + if (item.isFreeItem) " · Free item" else ""

@@ -406,6 +406,9 @@ internal val HindiStrings: Map<String, String> = mapOf(
     "Out for delivery" to "डिलीवरी के लिए निकला",
     "Delivered" to "पहुँचा दिया",
     "Removed" to "हटाया गया",
+    "Not enough in stock" to "स्टॉक में कम था",
+    "Damaged" to "ख़राब था",
+    "Expired" to "तारीख़ निकल गई थी",
     "Waiting" to "इंतज़ार",
     "Waiting for a delivery partner to be assigned." to
         "डिलीवरी पार्टनर के असाइन होने का इंतज़ार है।",

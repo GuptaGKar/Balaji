@@ -13,9 +13,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.balaji.provision.BuildConfig
 import com.balaji.provision.R
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BrandOrange
@@ -47,11 +49,14 @@ fun Modifier.brandHeaderBackground(arc: Boolean = true): Modifier = drawBehind {
     )
 }
 
-/** The store's logo on its own orange, as on the phone's home screen. Decorative. */
+/** The staff app's icon colour (`src/staff/res/drawable/ic_launcher_background.xml`). */
+private val StaffLogoBrown = Color(0xFF2B1A10)
+
+/** This app's logo on its own colour, as on the phone's home screen. Decorative. */
 @Composable
 fun StoreLogo(modifier: Modifier = Modifier, size: Dp = 64.dp) {
     Box(
-        modifier = modifier.size(size).clip(CircleShape).background(BrandOrange),
+        modifier = modifier.size(size).clip(CircleShape).background(if (BuildConfig.IS_STAFF) StaffLogoBrown else BrandOrange),
         contentAlignment = Alignment.Center
     ) {
         // The launcher artwork keeps a third of its square free around the logo.

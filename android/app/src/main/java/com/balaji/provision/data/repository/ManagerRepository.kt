@@ -5,14 +5,18 @@ import com.balaji.provision.data.auth.AuthRepository
 import com.balaji.provision.data.network.AdjustStockRequest
 import com.balaji.provision.data.network.AdjustStockResponse
 import com.balaji.provision.data.network.AssignOrderRequest
+import com.balaji.provision.data.network.BroadcastRequest
 import com.balaji.provision.data.network.LowStockProductResponse
 import com.balaji.provision.data.network.ManagerActionResponse
 import com.balaji.provision.data.network.ManagerOrderItemResponse
-import com.balaji.provision.data.network.RemoveOrderItemRequest
-import com.balaji.provision.data.network.RemoveOrderItemResponse
+import com.balaji.provision.data.network.OutOfStockRequest
+import com.balaji.provision.data.network.ReduceOrderItemRequest
+import com.balaji.provision.data.network.ReduceOrderItemResponse
 import com.balaji.provision.data.network.SupabaseApi
 import com.balaji.provision.data.network.TransitionOrderRequest
 import com.balaji.provision.data.network.toDomain
+import com.balaji.provision.domain.model.Announcement
+import com.balaji.provision.domain.model.Announcements
 import com.balaji.provision.domain.model.LowStockProduct
 import com.balaji.provision.domain.model.ManagerOrder
 import com.balaji.provision.domain.model.ManagerOrderLine
@@ -45,7 +49,21 @@ interface ManagerRepository {
     suspend fun loadRiders(): ManagerResult<List<RiderOption>>
     suspend fun loadLowStock(): ManagerResult<List<LowStockProduct>>
     suspend fun loadAllProducts(): ManagerResult<List<com.balaji.provision.domain.model.Product>>
-    suspend fun removeOrderItem(orderId: String, itemId: String, reason: String): ManagerResult<RemoveItemOutcome>
+    /**
+     * Sends [newQtyBase] of an item instead of what was ordered; 0 takes it off the order. With
+     * [outOfStock] the product's stock becomes zero in the same step.
+     */
+    suspend fun reduceOrderItem(
+        orderId: String,
+        itemId: String,
+        newQtyBase: Long,
+        reason: String,
+        outOfStock: Boolean
+    ): ManagerResult<ChangeItemOutcome>
+    suspend fun setOutOfStock(productId: String): ManagerResult<Unit>
+    suspend fun loadAnnouncements(): ManagerResult<Announcements>
+    /** Returns how many phones it was queued for. */
+    suspend fun sendAnnouncement(title: String, body: String): ManagerResult<Int>
     suspend fun transitionOrder(orderId: String, toStatus: String, reason: String?): ManagerResult<Unit>
     suspend fun assignOrder(orderId: String, riderId: String): ManagerResult<Unit>
     suspend fun adjustStock(
@@ -69,7 +87,12 @@ data class StoreStatus(
     val closesAt: String? = null
 )
 
-data class RemoveItemOutcome(val orderCancelled: Boolean, val couponRemoved: Boolean)
+/** What the server made of the order. [newTotalPaise] is its total afterwards. */
+data class ChangeItemOutcome(
+    val orderCancelled: Boolean,
+    val couponRemoved: Boolean,
+    val newTotalPaise: Long? = null
+)
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -175,7 +198,7 @@ class ManagerRepositoryImpl @Inject constructor(
             apiKey = BuildConfig.SUPABASE_ANON_KEY,
             auth = "Bearer $token",
             orderId = "eq.$orderId",
-            select = "id,sku_snapshot,name_snapshot,quantity_type_snapshot,unit_label_snapshot," +
+            select = "id,product_id,sku_snapshot,name_snapshot,quantity_type_snapshot,unit_label_snapshot," +
                 "qty_base,unit_price_paise,line_total_paise,removed_at,removed_reason,is_free_item,products(image_path)",
             order = null
         )
@@ -217,33 +240,78 @@ class ManagerRepositoryImpl @Inject constructor(
         ManagerResult.Success(products.map { it.toDomain() })
     }
 
-    override suspend fun removeOrderItem(
+    override suspend fun reduceOrderItem(
         orderId: String,
         itemId: String,
-        reason: String
-    ): ManagerResult<RemoveItemOutcome> = call { token ->
-        val response = api.removeOrderItem(
+        newQtyBase: Long,
+        reason: String,
+        outOfStock: Boolean
+    ): ManagerResult<ChangeItemOutcome> = call { token ->
+        val response = api.reduceOrderItem(
             apiKey = BuildConfig.SUPABASE_ANON_KEY,
             auth = "Bearer $token",
-            body = RemoveOrderItemRequest(
+            body = ReduceOrderItemRequest(
                 p_order_id = orderId,
                 p_item_id = itemId,
-                p_reason = reason.trim()
+                p_new_qty_base = newQtyBase,
+                p_reason = reason.trim(),
+                p_out_of_stock = outOfStock
             )
         )
-        if (!response.isSuccessful) {
-            return@call response.failure("Could not remove this item.")
-        }
+        val fallback = "Could not change this item."
         val body = response.body()
-            ?: return@call ManagerResult.Failure("Could not remove this item.")
-        val message = body.errorMessage()
-        if (message != null) return@call ManagerResult.Failure(message)
+        if (!response.isSuccessful || body == null) return@call response.failure(fallback)
+        if (body.error != null || body.success != true) {
+            return@call ManagerResult.Failure(body.message ?: fallback)
+        }
         ManagerResult.Success(
-            RemoveItemOutcome(
+            ChangeItemOutcome(
                 orderCancelled = body.order_cancelled == true,
-                couponRemoved = body.coupon_removed == true
+                couponRemoved = body.coupon_removed == true,
+                newTotalPaise = body.grand_total_paise
             )
         )
+    }
+
+    override suspend fun setOutOfStock(productId: String): ManagerResult<Unit> = call { token ->
+        val response = api.setOutOfStock(
+            BuildConfig.SUPABASE_ANON_KEY,
+            "Bearer $token",
+            OutOfStockRequest(productId)
+        )
+        val body = response.body()
+        if (!response.isSuccessful || body == null) return@call response.failure("Could not adjust stock.")
+        body.errorMessage()?.let { return@call ManagerResult.Failure(it) }
+        ManagerResult.Success(Unit)
+    }
+
+    override suspend fun loadAnnouncements(): ManagerResult<Announcements> = call { token ->
+        val response = api.listBroadcasts(BuildConfig.SUPABASE_ANON_KEY, "Bearer $token")
+        val body = response.body()
+        if (!response.isSuccessful || body == null) return@call response.failure("Could not load the notifications.")
+        ManagerResult.Success(
+            Announcements(
+                phones = body.device_count,
+                items = body.items.map {
+                    Announcement(it.id, it.title, it.body, it.device_count, it.created_at, it.status)
+                }
+            )
+        )
+    }
+
+    override suspend fun sendAnnouncement(title: String, body: String): ManagerResult<Int> = call { token ->
+        val response = api.sendBroadcast(
+            BuildConfig.SUPABASE_ANON_KEY,
+            "Bearer $token",
+            BroadcastRequest(p_title = title.trim(), p_body = body.trim())
+        )
+        val fallback = "Could not send the notification."
+        val answer = response.body()
+        when {
+            !response.isSuccessful || answer == null -> response.failure(fallback)
+            answer.error != null || answer.success != true -> ManagerResult.Failure(answer.message ?: fallback)
+            else -> ManagerResult.Success(answer.device_count)
+        }
     }
 
     override suspend fun transitionOrder(
@@ -360,10 +428,6 @@ class ManagerRepositoryImpl @Inject constructor(
         return parsed?.message ?: parsed?.msg ?: parsed?.error ?: parsed?.details ?: fallback
     }
 
-    private fun RemoveOrderItemResponse.errorMessage(): String? =
-        error?.let { message ?: "Could not remove this item." }
-            ?: message?.takeIf { success != true }
-
     private fun ManagerActionResponse.actionError(): String? {
         val okValue = ok ?: success
         if (error != null) return message ?: error
@@ -395,7 +459,11 @@ private fun ManagerOrderItemResponse.toDomain(): ManagerOrderLine = ManagerOrder
     removed = !removed_at.isNullOrBlank(),
     removedReason = removed_reason,
     imagePath = products?.image_path,
-    isFreeItem = is_free_item
+    isFreeItem = is_free_item,
+    productId = product_id,
+    qtyBase = qty_base,
+    quantityType = quantity_type_snapshot,
+    unitLabel = unit_label_snapshot
 )
 
 private fun LowStockProductResponse.toDomain(): LowStockProduct = LowStockProduct(

@@ -110,7 +110,11 @@ private fun ProductRow(product: Product, low: Boolean, busy: Boolean, onStock: (
                 Column(Modifier.weight(1f)) {
                     Text(product.name, localize = false, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (low) "${tr("Only")} $stock ${tr("left")}" else "${tr("In stock")}: $stock",
+                        when {
+                            product.stockQty <= 0 -> tr("Out of stock")
+                            low -> "${tr("Only")} $stock ${tr("left")}"
+                            else -> "${tr("In stock")}: $stock"
+                        },
                         localize = false,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (low) FontWeight.Bold else FontWeight.Normal,

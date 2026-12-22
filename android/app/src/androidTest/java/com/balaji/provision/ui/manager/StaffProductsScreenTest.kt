@@ -62,7 +62,7 @@ class StaffProductsScreenTest {
                 AdjustStockDialog(
                     product = product().toStockAdjustmentProduct(),
                     stockBusy = false, error = null,
-                    onDismiss = {}, onConfirmStock = { _, _ -> }
+                    onDismiss = {}, onConfirmStock = { _, _ -> }, onOutOfStock = {}
                 )
             }
         }
@@ -79,7 +79,7 @@ class StaffProductsScreenTest {
                 AdjustStockDialog(
                     product = product().toStockAdjustmentProduct(),
                     stockBusy = false, error = error.value,
-                    onDismiss = {}, onConfirmStock = { _, _ -> }
+                    onDismiss = {}, onConfirmStock = { _, _ -> }, onOutOfStock = {}
                 )
             }
         }
@@ -87,6 +87,25 @@ class StaffProductsScreenTest {
         compose.runOnIdle { error.value = "Could not reach the store" }
         compose.onNodeWithText("Could not reach the store").assertIsDisplayed()
         compose.onNodeWithText("3").assertIsDisplayed()
+    }
+
+    @Test
+    fun oneTapAddsStockAndEmptiesIt() {
+        var added = 0L
+        var emptied = false
+        compose.setContent {
+            MaterialTheme {
+                AdjustStockDialog(
+                    product = product().toStockAdjustmentProduct(), stockBusy = false, error = null,
+                    onDismiss = {}, onConfirmStock = { delta, _ -> added = delta }, onOutOfStock = { emptied = true }
+                )
+            }
+        }
+        compose.onNodeWithText("+20").performClick()
+        assertEquals(20L, added)
+        compose.onNodeWithText("Remove stock").performClick()
+        compose.onNodeWithText("Set as out of stock").performClick()
+        assertEquals(true, emptied)
     }
 
     private fun product() = Product(

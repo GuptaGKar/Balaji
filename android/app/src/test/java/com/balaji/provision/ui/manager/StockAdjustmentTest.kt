@@ -37,6 +37,12 @@ class StockAdjustmentTest {
     }
 
     @Test
+    fun `one-tap amounts are packs, or kilos counted in grams`() {
+        assertEquals(listOf(10L to "+10", 20L to "+20", 50L to "+50"), quickStockAmounts(weighted = false))
+        assertEquals(listOf(2000L to "+2 kg", 10000L to "+10 kg", 50000L to "+50 kg"), quickStockAmounts(weighted = true))
+    }
+
+    @Test
     fun `adjustments accept exact whole units and allow removing all stock`() {
         assertEquals(1250L, stockAdjustmentDelta(" 1250 ", true, 0))
         assertEquals(-12L, stockAdjustmentDelta("12", false, 12))
