@@ -91,7 +91,6 @@ import com.balaji.provision.ui.components.OutlinedTextField
 import com.balaji.provision.ui.components.ProductThumb
 import com.balaji.provision.ui.components.TextButton
 import com.balaji.provision.ui.components.liquidGlass
-import com.balaji.provision.ui.components.rememberVoiceInput
 import com.balaji.provision.ui.i18n.LocalAppStrings
 import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.i18n.tr
@@ -124,6 +123,21 @@ fun ShoppingListScreen(
     val focusRequester = remember { FocusRequester() }
     var changingLineId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSavedLists by rememberSaveable { mutableStateOf(false) }
+    var speaking by rememberSaveable { mutableStateOf(false) }
+
+    if (speaking) {
+        SpeakListSheet(
+            heard = viewModel.heard.collectAsState().value,
+            hints = remember { viewModel.speechHints() },
+            onHeard = viewModel::hear,
+            onRemove = viewModel::removeHeard,
+            onAdd = {
+                viewModel.addHeard()
+                speaking = false
+            },
+            onDismiss = { speaking = false }
+        )
+    }
 
     LaunchedEffect(Unit) { viewModel.refreshMatches() }
 
@@ -228,7 +242,7 @@ fun ShoppingListScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "add_box") {
-                AddBox(onAdd = viewModel::addText)
+                AddBox(onAdd = viewModel::addText, onSpeak = { speaking = true })
             }
 
             if (state.suggestions.isNotEmpty()) {
@@ -295,11 +309,10 @@ private fun ListCard(content: @Composable () -> Unit) {
 
 /** One box for a whole list: typed, pasted from a chat, or spoken. */
 @Composable
-private fun AddBox(onAdd: (String) -> Unit) {
+private fun AddBox(onAdd: (String) -> Unit, onSpeak: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
-    val speak = rememberVoiceInput(tr("Say your list, like chini 2 kilo, atta 5 kilo"), onAdd)
     fun submit() {
         if (text.isBlank()) return
         onAdd(text)
@@ -314,7 +327,7 @@ private fun AddBox(onAdd: (String) -> Unit) {
                 label = { Text("Type or paste your list") },
                 placeholder = { Text("chini 2 kg, atta 5 kg, doodh 2") },
                 trailingIcon = {
-                    IconButton(onClick = speak) {
+                    IconButton(onClick = onSpeak) {
                         Icon(
                             Icons.Filled.Mic,
                             contentDescription = tr("Speak your list"),
@@ -641,7 +654,7 @@ private fun ProductOptionsSheet(
                             }
                         )
                     }
-                    MoneyText(text = formatRupees(product.pricePaise), style = BalajiText.Price)
+                    MoneyText(text = formatRupees(product.shownPricePaise), style = BalajiText.Price)
                     if (product.id == chosenId) {
                         Icon(
                             Icons.Filled.CheckCircle,

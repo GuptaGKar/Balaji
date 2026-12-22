@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "How Balaji Provision Store collects, uses and deletes customer and staff data.",
 };
 
-const updated = "23 October 2026";
+const updated = "22 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -41,6 +41,11 @@ export default function PrivacyPage() {
               an address. You can type an address without granting location access.
             </li>
             <li>Order details: items, quantities, prices, delivery status, notes and bills.</li>
+            <li>
+              Your voice, only while you speak a shopping list with the microphone open. Your
+              phone&apos;s speech service (usually Google&apos;s) turns it into text. We do not
+              record, keep or receive the sound. You can type the list instead.
+            </li>
             <li>Photos and videos uploaded with orders or for dispatch and delivery proof.</li>
             <li>
               Payment method and status for cash-on-delivery orders. We do not receive card numbers.

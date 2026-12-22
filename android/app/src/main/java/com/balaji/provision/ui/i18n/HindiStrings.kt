@@ -720,8 +720,30 @@ internal val HindiStrings: Map<String, String> = mapOf(
         "चीनी 2 किलो, आटा 5 किलो, दूध 2",
     "Speak your list" to
         "सूची बोलें",
-    "Say your list, like chini 2 kilo, atta 5 kilo" to
-        "सूची बोलें, जैसे चीनी 2 किलो, आटा 5 किलो",
+    "Listening. Say all your items." to
+        "सुन रहे हैं। अपना सारा सामान बोलें।",
+    "Tap the microphone to speak" to
+        "बोलने के लिए माइक दबाएँ",
+    "Like: chini 2 kilo, rusk, bread, doodh 2 packet" to
+        "जैसे: चीनी 2 किलो, रस्क, ब्रेड, दूध 2 पैकेट",
+    "Allow the microphone to speak your list." to
+        "सूची बोलने के लिए माइक की अनुमति दें।",
+    "Open settings" to
+        "सेटिंग खोलें",
+    "No internet connection. Check it and tap the microphone." to
+        "इंटरनेट नहीं है। कनेक्शन जाँचें और माइक दबाएँ।",
+    "The microphone could not start. Try again, or type your list." to
+        "माइक शुरू नहीं हो सका। फिर कोशिश करें या सूची लिखें।",
+    "Stop listening" to
+        "सुनना बंद करें",
+    "Start listening" to
+        "सुनना शुरू करें",
+    "Not found in the store" to
+        "स्टोर में नहीं मिला",
+    "Add to list" to
+        "सूची में जोड़ें",
+    "Add 1 item to list" to
+        "1 सामान सूची में जोड़ें",
     "Paste a list" to
         "सूची पेस्ट करें",
     "You bought before" to

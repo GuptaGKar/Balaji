@@ -8,12 +8,16 @@ import com.balaji.provision.data.repository.OrderedProducts
 import com.balaji.provision.data.repository.ShoppingListRepository
 import com.balaji.provision.domain.model.CartItem
 import com.balaji.provision.domain.model.Product
+import com.balaji.provision.domain.model.ProductSearch
 import com.balaji.provision.domain.model.SavedShoppingList
+import com.balaji.provision.domain.model.ShoppingEntry
 import com.balaji.provision.domain.model.ShoppingListLine
 import com.balaji.provision.domain.model.ShoppingListMatch
 import com.balaji.provision.domain.model.ShoppingListMatcher
+import com.balaji.provision.domain.model.SpokenListReader
 import com.balaji.provision.domain.model.parseShoppingText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -55,6 +62,15 @@ data class ShoppingListUiState(
     val canStartAgain: Boolean
         get() = addableCount == 0 && lines.any { it.done }
 }
+
+/** One item heard by the microphone, waiting to be added to the list. */
+data class HeardItem(
+    val id: String,
+    val item: String,
+    val quantity: String,
+    /** What the store has for it, or null when nothing fits. */
+    val product: Product?
+)
 
 /**
  * Drives the shopping-list notepad.
@@ -141,13 +157,87 @@ class ShoppingListViewModel @Inject constructor(
         }
     }
 
-    /** Adds everything in a typed, pasted or spoken [text]. */
+    private val _heard = MutableStateFlow<List<HeardItem>>(emptyList())
+
+    /** What was said so far. It outlives the sheet, so closing it by accident loses nothing. */
+    val heard: StateFlow<List<HeardItem>> = _heard.asStateFlow()
+
+    /** Keeps stretches of speech in order: they are read off the main thread. */
+    private val hearing = Mutex()
+    private var speechReader: Pair<Int, SpokenListReader>? = null
+
+    /** The words the microphone should expect: those in the store's product names, commonest first. */
+    fun speechHints(): List<String> = catalogRepository.liveProducts.asSequence()
+        .flatMap { product -> ProductSearch.tokens(product.name).filter { it.length >= 3 && it.all(Char::isLetter) } }
+        .groupingBy { it }.eachCount().entries
+        .sortedByDescending { it.value }.take(MAX_HINTS).map { it.key }
+
+    /** Reads the recogniser's [guesses] for one stretch of speech into items. */
+    fun hear(guesses: List<String>) {
+        viewModelScope.launch {
+            hearing.withLock {
+                val products = catalogRepository.liveProducts
+                val categories = catalogRepository.liveCategories
+                val words = catalogRepository.searchWords
+                val version = catalogRepository.catalogueVersion.value
+                val before = _heard.value
+                val items = withContext(Dispatchers.Default) {
+                    val reader = speechReader?.takeIf { it.first == version }?.second
+                        ?: SpokenListReader(ProductSearch.nameTest(products, words))
+                            .also { speechReader = version to it }
+                    fun heard(id: String, item: String, quantity: String) = HeardItem(
+                        id, item, quantity,
+                        ShoppingListMatcher.match(
+                            listOf(ShoppingListLine(id, item, quantity)), products, categories, words
+                        ).single().product.takeIf { products.isNotEmpty() }
+                    )
+                    reader.read(guesses).fold(before) { items, entry ->
+                        val last = items.lastOrNull()
+                        when {
+                            entry.item.isNotBlank() ->
+                                items + heard(UUID.randomUUID().toString(), entry.item, entry.quantity)
+                            // "rusk" ... "2 packet"
+                            last != null && last.quantity.isBlank() ->
+                                items.dropLast(1) + heard(last.id, last.item, entry.quantity)
+                            else -> items
+                        }
+                    }
+                }
+                // An item removed while this was being read stays removed.
+                _heard.update { now ->
+                    val kept = now.map { it.id }.toSet()
+                    val known = before.map { it.id }.toSet()
+                    items.filter { it.id in kept || it.id !in known }
+                }
+            }
+        }
+    }
+
+    fun removeHeard(id: String) = _heard.update { items -> items.filterNot { it.id == id } }
+
+    /** Puts everything heard on the list, once the last words have been read. */
+    fun addHeard() {
+        viewModelScope.launch {
+            hearing.withLock {
+                val items = _heard.value
+                _heard.value = emptyList()
+                addEntries(items.map { ShoppingEntry(it.item, it.quantity) })
+            }
+        }
+    }
+
+    /** Adds everything in a typed or pasted [text]. */
     fun addText(text: String) {
         val entries = parseShoppingText(text)
         if (entries.isEmpty()) {
             _state.update { it.copy(message = "No items found. Try: chini 2 kg, atta 5 kg") }
             return
         }
+        addEntries(entries)
+    }
+
+    private fun addEntries(entries: List<ShoppingEntry>) {
+        if (entries.isEmpty()) return
         change { lines -> lines + entries.map { newLine(it.item, it.quantity) } }
         _state.update {
             it.copy(message = if (entries.size == 1) "1 item added to the list." else "${entries.size} items added to the list.")
@@ -335,5 +425,6 @@ class ShoppingListViewModel @Inject constructor(
 
     private companion object {
         const val MAX_SUGGESTIONS = 10
+        const val MAX_HINTS = 200
     }
 }

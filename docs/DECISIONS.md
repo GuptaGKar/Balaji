@@ -3798,3 +3798,35 @@ stay at 1.21 (23) until the owner says to release. The notes written for 1.21 be
 
 Publishing a section on the Storefront page hid the Buy Again row. It now sits directly above the
 manager's sections. Without sections Home is unchanged, and a customer with no orders sees no row.
+
+## Speaking a whole shopping list — 2026-12-22 (owner request)
+
+- **Inside the app:** the microphone no longer opens Google's screen. The phone's speech service
+  (Google's on most phones) still turns sound into words, so the app now asks for the microphone
+  permission. It listens only while the sheet is open and stops when the app leaves the screen. The
+  app never records or receives the sound; both privacy policies say so. The staff app does not
+  declare the permission. The Play data safety form has to be checked at the next release.
+- **Many items:** a speech service ends at each pause, so a new session starts until the customer
+  stops. After three silent sessions the microphone turns itself off.
+- **Where an item ends:** speech has no commas, so the words are cut by what the store sells ("rusk
+  bread milk" is three items). Words the store does not know stay as an item, marked as not found.
+- **Mishearing:** product-name words are given to the speech service as hints (Android 13 and later),
+  and of its guesses the one the store can sell wins. Hindi letters are also read in English letters,
+  so "रस्क" finds rusk. That helps typed searches too.
+- **Nothing is added by itself:** items collect on the sheet and go on the list when the customer
+  presses the button.
+- The search microphone on the Categories page still opens Google's screen: not asked for.
+
+## The weight a loose item's price is shown for — 2026-12-22 (owner request)
+
+Migration `20261224000001_price_display_weight.sql`, tested on the local database only. **Not applied
+live.** The dashboard and the app both work without it and show prices per kg.
+
+- **Per product, 1 to 1000 g**, set in the product form ("Show the price for"). Empty means per kg.
+- **Display only.** Quotes, orders, bills, stock, the staff app and labels keep the price per kg. A
+  test fails if any database function reads the new column.
+- **Shown on** product cards, the product page, favourites, the swipe page, the list's product choice
+  and the rate line in the basket. MRP and the saving are shown for the same weight. Order and bill
+  pages keep what was charged. Sorting by price still compares prices per kg.
+- **Rounding** is half up to the paisa. If the small weight would show ₹0, the usual price shows.
+- The smallest weight a customer can buy is a separate setting and does not change with it.

@@ -32,6 +32,7 @@ internal val HindiDynamicStrings: List<Pair<Regex, String>> = listOf(
     Regex("^Free delivery · saves (₹[0-9,.]+)$") to "मुफ़्त डिलीवरी · $1 की बचत",
     Regex("^Coupon (.+) applied$") to "कूपन $1 लागू हो गया",
     Regex("^Add (\\d+) items to basket$") to "$1 सामान बास्केट में जोड़ें",
+    Regex("^Add (\\d+) items to list$") to "$1 सामान सूची में जोड़ें",
     Regex("^(\\d+) items added to the list\\.$") to "$1 सामान सूची में जुड़े।",
     Regex("^(\\d+) items added to basket\\.$") to "$1 सामान बास्केट में जुड़े।",
     Regex("^(.+) is out of stock\\.$") to "$1 स्टॉक में नहीं है।",

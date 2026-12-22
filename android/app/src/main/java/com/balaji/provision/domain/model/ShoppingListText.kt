@@ -29,7 +29,7 @@ private const val MAX_ENTRIES = 60
 private val CHAT_PREFIX = Regex("^\\s*\\[[^\\]]*\\]\\s*[^:]{1,40}:\\s*")
 
 /** A comma between two digits is a decimal comma, not the end of an item. */
-private val SEPARATOR = Regex("[;•●|]|,(?!\\d)|(?<!\\d),|\\s(?:aur|और)\\s", RegexOption.IGNORE_CASE)
+internal val SEPARATOR = Regex("[;•●|]|,(?!\\d)|(?<!\\d),|\\s(?:aur|और)\\s", RegexOption.IGNORE_CASE)
 
 /** "1. ", "2) " and "- " in front of an item. */
 private val BULLET = Regex("^\\s*(?:[-–*·]+|\\d{1,2}[.)])\\s+")
@@ -47,7 +47,7 @@ private val PACKS_OF = Regex(
 )
 private val TIMES = Regex("(?<=\\d)\\s*[x×*](?=\\s)|(?<=\\s)[x×*]\\s*(?=\\d)", RegexOption.IGNORE_CASE)
 
-private val NUMBER_WORDS: Map<String, String> = mapOf(
+internal val NUMBER_WORDS: Map<String, String> = mapOf(
     "1" to "ek one एक", "2" to "do two दो", "3" to "teen three तीन", "4" to "char chaar four चार",
     "5" to "paanch panch five पांच पाँच", "6" to "chhe che six छह छः छे", "7" to "saat seven सात",
     "8" to "aath eight आठ", "9" to "nau nine नौ", "10" to "das ten दस",
@@ -59,11 +59,12 @@ private val WORD_BEFORE_UNIT = Regex(
     "(?<![\\p{L}\\p{M}])(${NUMBER_WORDS.keys.sortedByDescending { it.length }.joinToString("|")})\\s+(?=(?:$UNIT_WORDS)(?![\\p{L}\\p{M}]))"
 )
 
-private fun composed(text: String): String =
+internal fun composed(text: String): String =
     Normalizer.normalize(text.lowercase(), Normalizer.Form.NFC)
 
-private fun readEntries(raw: String): List<ShoppingEntry> {
-    val text = raw.replace(BULLET, "")
+/** One item's words with digits, "do kilo" and "2 x 500 g" written the one way that is read. */
+internal fun plainQuantities(raw: String): String =
+    raw.replace(BULLET, "")
         .map { char -> if (char.isDigit()) Character.digit(char, 10).toString() else char.toString() }
         .joinToString("")
         .let { line ->
@@ -77,7 +78,13 @@ private fun readEntries(raw: String): List<ShoppingEntry> {
         }
         .replace(PACKS_OF, "$2 $1")
         .replace(TIMES, " ")
-    val found = QUANTITY.findAll(text).toList()
+
+/** A quantity such as "2 kilo" or "500 g" where it stands in the text. */
+internal fun quantitiesIn(text: String): List<MatchResult> = QUANTITY.findAll(text).toList()
+
+private fun readEntries(raw: String): List<ShoppingEntry> {
+    val text = plainQuantities(raw)
+    val found = quantitiesIn(text)
     if (found.isEmpty()) return listOf(ShoppingEntry(tidyName(text), ""))
 
     val quantities = found.map { it.value.trim().trimEnd('.') }
@@ -129,7 +136,7 @@ private fun quantityFirst(quantities: List<String>, words: List<String>): List<S
 }
 
 /** Drops the punctuation and joining words left at either end of a name. */
-private fun tidyName(raw: String): String {
+internal fun tidyName(raw: String): String {
     var name = raw.trim()
     while (true) {
         val next = name.trim(' ', '-', '–', ':', '=', '.', ',', '+', '&', '(', ')', '/', '*')

@@ -44,6 +44,8 @@ data class SearchWords(
 
 object ProductSearch {
 
+    private const val NEAR_SPELLING_SCORE = 50
+
     /** The minimum token score that counts as a real name match. */
     const val NAME_MATCH_SCORE = 60
 
@@ -106,6 +108,26 @@ object ProductSearch {
         itemText: String,
         words: SearchWords = SearchWords.None
     ): Product? = search(products, categories, itemText, words).firstOrNull()
+
+    /**
+     * A test for "do these words name something the store sells?". Speech has no commas, so this
+     * is what shows where one item ends and the next begins. Only names count, the store's other
+     * names and near spellings included; a description, pack size or category does not.
+     */
+    fun nameTest(products: List<Product>, words: SearchWords = SearchWords.None): (String) -> Boolean {
+        val entries = products.map { Entry(it, words.byProduct[it.id].orEmpty()) }
+        return test@{ query ->
+            val tokens = meaningfulTokens(query)
+            // One or two letters start or sit inside far too many names to say anything.
+            if (tokens.isEmpty() || tokens.any { it.length < 3 && it.none(Char::isDigit) }) return@test false
+            // "5" names 5 Star, but must not stand for the 500 in a pack size.
+            val numbers = tokens.filter { it.all(Char::isDigit) }
+            val segments = segments(tokens, words, entries)
+            entries.any { entry ->
+                entry.words.containsAll(numbers) && segments.all { segmentScore(entry, emptyList(), it) >= NEAR_SPELLING_SCORE * it.tokens.size }
+            }
+        }
+    }
 
     /** Splits a query the way a customer thinks of words: spaces and punctuation. */
     fun tokens(query: String): List<String> =
@@ -188,7 +210,9 @@ object ProductSearch {
                 entries.any { it.isNamed(token) }
             Token(
                 text = token,
-                terms = termsFor(token, words),
+                // "रस्क" has no other name in the store's list; written "rask" it is near "rusk".
+                terms = termsFor(token, words) +
+                    if (recognised) emptySet() else setOfNotNull(hindiInLatin(token)),
                 allowsTypos = !recognised,
                 others = listed ?: if (recognised) emptyList() else misspelt(token, words)
             )
@@ -277,7 +301,7 @@ object ProductSearch {
                 token.allowsTypos && term.length >= 4 && entry.words.any { word ->
                     word.length >= 3 && boundedEditDistance(word, term, fuzzyBudget(term)) <=
                         fuzzyBudget(term)
-                } -> 50
+                } -> NEAR_SPELLING_SCORE
                 term.length >= 2 &&
                     (entry.packLabel.contains(term) ||
                         (compactTerm.length >= 2 && entry.compactPack.contains(compactTerm)) ||
