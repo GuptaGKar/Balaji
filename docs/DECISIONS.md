@@ -3693,3 +3693,56 @@ the Android app only.
 - **Applied to live 2026-12-21:** both migrations. Afterwards 84 rules were present, the fingerprint of
   all 466 products' price, stock and visibility was unchanged, and an anonymous caller could neither
   read the rules nor save names. No product was filled automatically; that is the manager's button.
+
+## Referrals made ready — 2026-12-21 (owner request)
+
+Migration `20261223000001_referral_ready.sql`, test 069, app 1.20. Reward rules are the owner's of
+2026-12-21 (M6) and are unchanged; the programme stays OFF until the owner switches it on.
+
+- **The app now says what is earned:** the friend's coupon, every coupon for sharing, and how many
+  friends are left to the next one. While referrals are off the card is hidden, except to show
+  coupons already earned.
+- **Coupon notifications:** both customers get one with their code when it is issued.
+- **Lost rewards fixed:** if issuing failed at the friend's first delivery it was never tried again,
+  because only a first delivery counted. It is now tried again at the next delivery. A code can only
+  be entered before the first delivery, so this cannot pay for an old customer.
+- **Codes:** the box is also on the basket's coupon card; spaces and dashes in a copied code are
+  ignored; the share message includes the Play link.
+- **Choice made while building, owner may change:** two customers cannot each use the other's code.
+- **Admin:** the page opens with "Referrals are on/off" and its own switch, saved at once.
+- **Known limit:** a customer who deletes their account and signs up again with the same number
+  counts as new. Stopping that means keeping some trace of deleted numbers: owner decision.
+
+## Customer app screens tidied — 2026-12-22 (owner request)
+
+From a review of the customer app the owner chose seven of ten suggestions, all in app 1.20. Not
+chosen: a search bar on Home, removing Home's four badge tiles, and an "Order again" button.
+
+- **Basket order:** the items now open the page. This replaces two earlier requests, the address on
+  top and the coupon row above the items (2026-12-21). What those were for is kept in view: the
+  address is under the title and opens its card, and a coupon button sits beside the total.
+- **To pay:** the server's total is always above the slide. It is not inside the slide's label.
+- **Prices:** customers see "₹62", or "₹62.50" when there are paise; an amount is never rounded.
+  The basket's bill and an order's bill keep the paise. This replaced the rail prices that did round
+  to whole rupees. The staff app's own screens are unchanged.
+- **Weights:** a loose item reads "1 kg" instead of "1000 g", and hand-typed labels ("100g",
+  "100gm", "1 ltr") are shown one way. Only the display changes; search still finds both spellings.
+- **Recent searches:** the last six, shown while the search box is empty and the keyboard is open. Kept on the phone only,
+  cleared on sign-out. A search is kept when the customer acts on it, not on every letter.
+- **Refer & earn:** directly under the customer's details in Profile, and mentioned on the Orders
+  page and the order's own page once an order is delivered. Nothing shows while referrals are off.
+- **Product photos:** one square tile everywhere. White backgrounds take the tile's colour, so
+  they no longer glare in the dark theme. A tall photo loses a little top and bottom; a wide one or
+  a packet on white is shown whole, because cutting its sides removed letters from names. Checked
+  against 166 of the live photos. The product page always shows the whole photo.
+- **Orange words:** `accentText` #B84600 is at least 4.5:1 on white, on the page and on the peach
+  panels. Buttons, icons and borders keep the brand #FF6B00, so the exception accepted on
+  2026-11-06 (white on orange buttons, BUG-028) still stands. It is a shared colour, so the staff
+  app's orange words change with its next build.
+- **Fast typing:** the product search box could drop letters, like the referral code box did. It
+  now keeps its own copy of the text.
+- **Noted, not changed:** the microphone in the product list's search box and the heart on product
+  cards do nothing when tapped. Of the 355 photos
+  customers see, 336 are loaded from other websites, which can change or remove them. The live
+  Home banner reads "Minimum Order ₹250", which contradicts the no-minimum rule: ₹250 is only where
+  delivery becomes free. It is the owner's own picture, so changing it is theirs to do.
