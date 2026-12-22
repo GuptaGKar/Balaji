@@ -19,7 +19,7 @@ import {
   Gift,
   Users,
 } from "lucide-react";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 
 type RewardType = "percent_off" | "rupees_off" | "free_delivery" | "free_item";
 
@@ -78,7 +78,6 @@ type RewardDraft = {
 };
 
 type SettingsForm = {
-  enabled: boolean;
   expiryDays: string;
   referee: RewardDraft;
 };
@@ -114,7 +113,6 @@ function draftFromSettings(
 
 function formFromSettings(settings: ReferralSettings): SettingsForm {
   return {
-    enabled: settings.enabled,
     expiryDays: String(settings.referee_expiry_days ?? settings.coupon_expiry_days ?? 30),
     referee: draftFromSettings(
       settings.referee_reward_type,
@@ -162,10 +160,10 @@ function parseRewardDraft(
 
   if (type === "percent_off") {
     const num = Number(draft.value.trim());
-    if (!Number.isFinite(num) || num <= 0 || num > 100) {
-      throw new Error(`${label} percentage must be between 1 and 100.`);
+    if (!Number.isInteger(num) || num < 1 || num > 100) {
+      throw new Error(`${label} percentage must be a whole number between 1 and 100.`);
     }
-    value = Math.round(num);
+    value = num;
   } else if (type === "rupees_off") {
     const parsed = parseRupees(draft.value);
     if (parsed === null || parsed <= 0) {
@@ -245,6 +243,7 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
   const [products, setProducts] = useState<ProductLite[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [switching, setSwitching] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -337,7 +336,6 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
       const { data, error } = await supabase
         .from("referral_settings")
         .update({
-          enabled: form.enabled,
           referee_expiry_days: expiryDays,
           ...refereePayload,
           updated_by: userData.user?.id ?? null,
@@ -358,6 +356,33 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Its own save, so switching never depends on, or saves, half-typed rewards below.
+  const switchProgramme = async (enabled: boolean) => {
+    if (
+      !window.confirm(
+        enabled
+          ? "Switch referrals on? Customers will see their code and the coupons saved on this page."
+          : "Switch referrals off? No new codes can be used. Friends who already joined still get their coupons.",
+      )
+    )
+      return;
+    setSwitching(true);
+    const { data: userData } = await supabase.auth.getUser();
+    const { data, error } = await supabase
+      .from("referral_settings")
+      .update({ enabled, updated_by: userData.user?.id ?? null })
+      .eq("id", true)
+      .select()
+      .single();
+    setSwitching(false);
+    if (error) {
+      toast.error(`Could not switch referrals ${enabled ? "on" : "off"}. ${error.message}`);
+      return;
+    }
+    setSettings(data as ReferralSettings);
+    toast.success(`Referrals are ${enabled ? "on" : "off"}`);
   };
 
   if (loading) {
@@ -388,8 +413,6 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="space-y-6">
-      <Toaster position="top-right" richColors />
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
@@ -424,6 +447,41 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
           </div>
         </div>
       )}
+
+      <section
+        aria-label="Referral status"
+        className={cn(
+          "flex flex-col gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center sm:justify-between",
+          settings.enabled ? "border-green-300 bg-green-50" : "border-amber-300 bg-amber-50",
+        )}
+      >
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">
+            Referrals are {settings.enabled ? "on" : "off"}
+          </h2>
+          <p className="mt-1 text-sm text-slate-700">
+            {settings.enabled
+              ? "Customers can share their code and enter a friend's code in the app."
+              : "Customers do not see referrals in the app. Check both rewards below, then switch on."}
+          </p>
+        </div>
+        {canManage && (
+          <button
+            type="button"
+            disabled={switching}
+            onClick={() => void switchProgramme(!settings.enabled)}
+            className={cn(
+              "inline-flex min-h-11 flex-shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold disabled:opacity-60",
+              settings.enabled
+                ? "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                : "bg-primary-600 text-white hover:bg-primary-700",
+            )}
+          >
+            {switching && <Loader2 className="h-4 w-4 animate-spin" />}
+            {settings.enabled ? "Switch off" : "Switch on"}
+          </button>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -460,27 +518,13 @@ export default function ReferralsClient({ canManage }: { canManage: boolean }) {
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Programme settings</h2>
+            <h2 className="text-lg font-bold text-slate-900">New customer reward</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               {settings.updated_at
                 ? `Last updated ${formatDateTime(settings.updated_at)}`
                 : "Default settings loaded"}
             </p>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.enabled}
-              disabled={!canManage}
-              onChange={(event) =>
-                setForm((current) =>
-                  current ? { ...current, enabled: event.target.checked } : current,
-                )
-              }
-              className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-            />
-            Programme enabled
-          </label>
         </div>
 
         <RewardEditor
@@ -748,6 +792,12 @@ function ReferrerTiers({
   };
 
   const remove = async (tier: ReferralTier) => {
+    if (
+      !window.confirm(
+        `Delete the coupon for ${tier.referral_count} referral(s)? Coupons already given stay valid.`,
+      )
+    )
+      return;
     setBusy(true);
     const { error: removeError } = await supabase.from("referral_tiers").delete().eq("id", tier.id);
     setBusy(false);
@@ -777,7 +827,9 @@ function ReferrerTiers({
       {tiers === null ? (
         <p className="text-sm text-slate-500">{error ? "Not loaded." : "Loading..."}</p>
       ) : tiers.length === 0 ? (
-        <p className="text-sm text-slate-500">No referrer coupons yet.</p>
+        <p className="text-sm text-slate-500">
+          No referrer coupons yet, so customers who share earn nothing.
+        </p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {tiers.map((tier) => (
