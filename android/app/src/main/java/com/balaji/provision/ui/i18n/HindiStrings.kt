@@ -797,14 +797,46 @@ internal val HindiStrings: Map<String, String> = mapOf(
 
     // Refer & earn.
     AppPromotion.REFERRAL_TEMPLATE to
-        "बालाजी प्रोविजन स्टोर से किराना मँगाएँ। पहला ऑर्डर पहुँचने से पहले, प्रोफ़ाइल > रेफ़र करें और " +
-            "कमाएँ में मेरा रेफ़रल कोड %s डालें और कूपन पाएँ। ऐप इंस्टॉल करें: %s",
+        "बालाजी प्रोविजन स्टोर से किराना मँगाएँ और पहले ऑर्डर के बाद कूपन पाएँ। " +
+            "मेरा रेफ़रल कोड %s है, और यह लिंक इसे अपने आप जोड़ देता है: %s",
+    "Share your invite link" to "अपना इनवाइट लिंक भेजें",
+    "Your invite link" to "आपका इनवाइट लिंक",
+    "A friend who installs the app from your link gets your code added by itself." to
+        "आपके लिंक से ऐप इंस्टॉल करने वाले दोस्त के खाते में आपका कोड अपने आप जुड़ जाता है।",
+    "Copy your invite link" to "अपना इनवाइट लिंक कॉपी करें",
+    "Copy link" to "लिंक कॉपी करें",
+    "Share link" to "लिंक भेजें",
+    "Invite link copied." to "इनवाइट लिंक कॉपी हो गया।",
+    "Share your link. The coupons come after your friend's first order is delivered." to
+        "अपना लिंक भेजें। दोस्त का पहला ऑर्डर पहुँचने के बाद कूपन मिलते हैं।",
+    "Your friend's invite was added. Your coupon comes after your first order is delivered." to
+        "आपके दोस्त का इनवाइट जुड़ गया। पहला ऑर्डर पहुँचने के बाद आपका कूपन मिलेगा।",
+
+    // Signing in.
+    "Groceries from your local store" to "आपकी अपनी दुकान से किराना",
+    "Enter your mobile number" to "अपना मोबाइल नंबर डालें",
+    "New or returning, the same number works. We will send you a code." to
+        "नए हों या पुराने, एक ही नंबर काफ़ी है। हम आपको एक कोड भेजेंगे।",
+    "Get OTP" to "OTP पाएँ",
+    "That code is not right, or it is too old. Check it, or ask for a new one." to
+        "यह कोड सही नहीं है या पुराना हो गया है। फिर देखें या नया कोड मँगाएँ।",
+    "By continuing you agree to our terms and privacy policy." to
+        "आगे बढ़कर आप हमारी शर्तों और गोपनीयता नीति से सहमत होते हैं।",
+    "Invited by a friend" to "दोस्त ने बुलाया है",
+    "We will add their code when you sign in." to "साइन इन करने पर हम उनका कोड जोड़ देंगे।",
+    "Have a referral code?" to "रेफ़रल कोड है?",
+    "Referral code (optional)" to "रेफ़रल कोड (ज़रूरी नहीं)",
+    "Need help? Call the store" to "मदद चाहिए? दुकान को कॉल करें",
+    "You are signed in" to "आप साइन इन हो गए हैं",
+    "What is your name?" to "आपका नाम क्या है?",
+    "We use it on your orders." to "यह आपके ऑर्डर पर लिखा जाता है।",
+    "Start shopping" to "खरीदारी शुरू करें",
     "Refer & earn" to "रेफ़र करें और कमाएँ",
     "Share your code. The coupons come after your friend's first order is delivered." to
         "अपना कोड साझा करें। दोस्त का पहला ऑर्डर पहुँचने के बाद कूपन मिलेंगे।",
-    "Your friend gets" to "आपके दोस्त को मिलेगा",
-    "You get for 1 friend" to "1 दोस्त पर आपको मिलेगा",
-    "1 more friend for your next coupon" to "अगले कूपन के लिए 1 दोस्त और",
+    "Your friend gets a coupon too." to "आपके दोस्त को भी कूपन मिलेगा।",
+    "Open your basket to see the offer and use the coupon." to "ऑफ़र देखने और कूपन इस्तेमाल करने के लिए बास्केट खोलें।",
+    "Refer 1 friend, get a coupon" to "1 दोस्त को जोड़ें, कूपन पाएँ",
     "Earned" to "मिल गया",
     "Your referral code" to "आपका रेफ़रल कोड",
     "Copy code" to "कोड कॉपी करें",

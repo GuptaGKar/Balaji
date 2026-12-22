@@ -59,7 +59,7 @@ class AppStringsTest {
         assertEquals("मुफ़्त डिलीवरी के लिए ₹40.00 और जोड़ें", hindi.text("Add ₹40.00 more for free delivery"))
         assertEquals("मुफ़्त डिलीवरी के लिए ₹40 और जोड़ें", hindi.text("Add ₹40 more for free delivery"))
         assertEquals("4 कूपन", hindi.text("4 coupons"))
-        assertEquals("3 दोस्तों पर आपको मिलेगा", hindi.text("You get for 3 friends"))
+        assertEquals("3 दोस्तों को जोड़ें, कूपन पाएँ", hindi.text("Refer 3 friends, get a coupon"))
         assertEquals("₹25 छूट", hindi.text("₹25 OFF"))
         assertEquals("आपने ₹1,250.50 बचाए", hindi.text("You saved ₹1,250.50"))
         assertEquals("ऑर्डर #1042", hindi.text("Order #1042"))

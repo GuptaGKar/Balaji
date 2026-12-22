@@ -40,8 +40,11 @@ internal val HindiDynamicStrings: List<Pair<Regex, String>> = listOf(
     Regex("^(\\d+) coupons?$") to "$1 कूपन",
     Regex("^(\\d+) coupons? you can use now$") to "$1 कूपन अभी इस्तेमाल कर सकते हैं",
     Regex("^(\\d+) coupons? available$") to "$1 कूपन उपलब्ध",
-    Regex("^You get for (\\d+) friends$") to "$1 दोस्तों पर आपको मिलेगा",
-    Regex("^(\\d+) more friends for your next coupon$") to "अगले कूपन के लिए $1 दोस्त और",
+    Regex("^Sent to (.+)$") to "$1 पर भेजा गया",
+    Regex("^Your code: (.+)$") to "आपका कोड: $1",
+    Regex("^Not (.+)\\? Sign out$") to "$1 नहीं? साइन आउट करें",
+    Regex("^Refer (\\d+) friends, get a coupon$") to "$1 दोस्तों को जोड़ें, कूपन पाएँ",
+    Regex("^(\\d+) of (\\d+)$") to "$2 में से $1",
     Regex("^Friends joined: (\\d+) · Orders delivered: (\\d+)$") to
         "जुड़े दोस्त: $1 · पहुँचे ऑर्डर: $2",
     Regex("^For baskets of (₹[0-9,.]+) or more$") to "$1 या उससे अधिक की बास्केट पर",

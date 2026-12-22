@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.balaji.provision.domain.model.LowStockProduct
 import com.balaji.provision.domain.model.Product
@@ -16,61 +15,44 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
-class StaffStockScreenTest {
+class StaffProductsScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun normalStockProductCanOpenStockEditor() {
-        var selected: LowStockProduct? = null
+    fun oneRowOffersStockAndPrice() {
+        var stock: LowStockProduct? = null
+        var price: Product? = null
         compose.setContent {
             MaterialTheme {
-                StockTab(
-                    state = ManagerUiState(products = listOf(product())),
-                    onSearchChange = {}, onRetryProducts = {},
-                    onAdjust = { selected = it }, onOpenLabels = {}
+                ProductsTab(
+                    state = ManagerUiState(products = listOf(product())), lowOnly = false, onLowOnly = {},
+                    onSearch = {}, onRetry = {}, onStock = { stock = it }, onPrice = { price = it }
                 )
             }
         }
-        compose.onNodeWithContentDescription("Edit stock for Rice").performScrollTo().performClick()
-        assertEquals("rice", selected?.id)
-        assertEquals(20L, selected?.stockQty)
+        compose.onNodeWithContentDescription("Change stock of Rice").performClick()
+        compose.onNodeWithContentDescription("Change price of Rice").performClick()
+        assertEquals("rice", stock?.id)
+        assertEquals(20L, stock?.stockQty)
+        assertEquals(12000L, price?.pricePaise)
     }
 
     @Test
-    fun searchAppearsBeforeLowStockAndFiltersBothLists() {
-        val rice = product()
-        val oil = rice.copy(id = "oil", sku = "OIL-1", name = "Oil", stockQty = 0)
-        val state = mutableStateOf(ManagerUiState(
-            products = listOf(rice, oil), lowStock = listOf(oil.toStockAdjustmentProduct())
-        ))
+    fun searchNarrowsTheList() {
+        val state = mutableStateOf(
+            ManagerUiState(products = listOf(product(), product().copy(id = "oil", sku = "OIL-1", name = "Oil")))
+        )
         compose.setContent {
             MaterialTheme {
-                StockTab(
-                    state = state.value,
-                    onSearchChange = { state.value = state.value.copy(stockSearchQuery = it) },
-                    onRetryProducts = {}, onAdjust = {}, onOpenLabels = {}
+                ProductsTab(
+                    state = state.value, lowOnly = false, onLowOnly = {},
+                    onSearch = { state.value = state.value.copy(productSearch = it) },
+                    onRetry = {}, onStock = {}, onPrice = {}
                 )
             }
         }
-        compose.onNodeWithText("Search product by name or SKU").assertIsDisplayed().performTextInput("RICE-1")
-        compose.onNodeWithText("Low stock alert").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Edit stock for Rice").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Clear stock search").performClick()
-        compose.onNodeWithText("Low stock alert").assertIsDisplayed()
-    }
-
-    @Test
-    fun stockPageOffersStockEditingOnly() {
-        compose.setContent {
-            MaterialTheme {
-                StockTab(
-                    state = ManagerUiState(products = listOf(product())),
-                    onSearchChange = {}, onRetryProducts = {}, onAdjust = {}, onOpenLabels = {}
-                )
-            }
-        }
-        compose.onNodeWithContentDescription("Edit stock for Rice").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Edit Price").assertDoesNotExist()
+        compose.onNodeWithText("Product name or SKU").performTextInput("ZZZ-99")
+        compose.onNodeWithText("No products found.").assertIsDisplayed()
     }
 
     @Test

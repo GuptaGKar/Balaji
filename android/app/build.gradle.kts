@@ -195,6 +195,10 @@ dependencies {
 
     // Location
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Reading the sign-in code from the one SMS the customer agrees to share: no SMS permission.
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
+    // The invite code a Play Store link carried to this install.
+    implementation("com.android.installreferrer:installreferrer:2.2")
 
     // Map rendering for the delivery pin picker. MapLibre GL + OpenFreeMap tiles need
     // no API key and carry no billing dependency, which is why they were chosen over the

@@ -275,7 +275,7 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `failed otp verification surfaces server message`() = runTest {
+    fun `a wrong or old code is explained in plain words`() = runTest {
         val body = """{"msg":"Token has expired or is invalid"}"""
             .toResponseBody("application/json".toMediaType())
         `when`(api.verifyOtp(anyString(), anyString(), any()))
@@ -283,9 +283,25 @@ class AuthRepositoryTest {
 
         val result = repository.verifyOtp("9876543210", "000000")
 
-        assertEquals("Token has expired or is invalid", (result as AuthResult.Failure).message)
+        assertEquals(
+            "That code is not right, or it is too old. Check it, or ask for a new one.",
+            (result as AuthResult.Failure).message
+        )
         assertNull(repository.session.value)
         assertNull(storage.load())
+    }
+
+    @Test
+    fun `any other sign in problem surfaces server message`() = runTest {
+        val body = """{"msg":"Sign in is paused for maintenance"}"""
+            .toResponseBody("application/json".toMediaType())
+        `when`(api.verifyOtp(anyString(), anyString(), any()))
+            .thenReturn(Response.error(403, body))
+
+        val result = repository.verifyOtp("9876543210", "000000")
+
+        assertEquals("Sign in is paused for maintenance", (result as AuthResult.Failure).message)
+        assertNull(repository.session.value)
     }
 
     @Test

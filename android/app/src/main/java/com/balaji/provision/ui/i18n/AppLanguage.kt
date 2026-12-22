@@ -33,8 +33,8 @@ enum class AppLanguage(val tag: String, val nativeLabel: String) {
 @Immutable
 class AppStrings(
     val language: AppLanguage,
-    private val hindi: Map<String, String> = HindiStrings,
-    private val dynamicHindi: List<Pair<Regex, String>> = HindiDynamicStrings
+    private val hindi: Map<String, String> = AllHindiStrings,
+    private val dynamicHindi: List<Pair<Regex, String>> = AllHindiDynamicStrings
 ) {
     fun text(english: String): String {
         if (language != AppLanguage.HINDI) return english
@@ -58,3 +58,7 @@ val LocalAppStrings = staticCompositionLocalOf { AppStrings(AppLanguage.ENGLISH)
 /** Translates one string in a composable, for labels that are not rendered by [LocalizedText]. */
 @Composable
 fun tr(text: String): String = LocalAppStrings.current.text(text)
+
+// The customer app's words win where both apps use the same English.
+private val AllHindiStrings: Map<String, String> = StaffHindiStrings + HindiStrings
+private val AllHindiDynamicStrings: List<Pair<Regex, String>> = HindiDynamicStrings + StaffHindiDynamicStrings

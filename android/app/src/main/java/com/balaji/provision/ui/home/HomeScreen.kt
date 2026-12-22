@@ -61,9 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 import com.balaji.provision.ui.coachmarks.coachMarkTarget
+import com.balaji.provision.ui.components.brandHeaderBackground
 import com.balaji.provision.ui.components.liquidGlass
 import com.balaji.provision.ui.components.ClosedPanelPlace
 import com.balaji.provision.ui.components.ClosedStorePanel
@@ -1042,37 +1040,7 @@ private fun HomeBrandHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawWithContent {
-                // Order matters for contrast, not for looks. The stops are sampled off the
-                // reference board (#FA3B00 → #FE7100 → #FD9D33): white on the top stop measures
-                // 3.68:1, past WCAG's 3:1 floor for large text, where the old #FF6B00 midpoint
-                // (2.84:1) failed. The wordmark sits at the top-left, the deep end of this
-                // gradient, and the brighter end falls away below and to the right, where the
-                // opaque address card covers it. The status-bar strip above the header paints the
-                // same top stop, so the two meet without a seam.
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.00f to BalajiDesign.HeaderTop,
-                        0.45f to BalajiDesign.HeaderMid,
-                        1.00f to BalajiDesign.HeaderBottom
-                    )
-                )
-                // The reference board's header carries one soft lighter arc low on the right -
-                // a restrained backdrop gradient, which section 3.2 allows in headers. It is one
-                // radial pass, not a blur shader, and it is centred below the card so the arc
-                // grazes the right edge the way the board does.
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            BalajiDesign.Highlight.copy(alpha = 0.55f),
-                            BalajiDesign.Highlight.copy(alpha = 0f)
-                        ),
-                        center = Offset(size.width * 0.92f, size.height * 1.15f),
-                        radius = size.width * 0.72f
-                    )
-                )
-                drawContent()
-            }
+            .brandHeaderBackground()
             .padding(
                 horizontal = BalajiDesign.ScreenPadding,
                 vertical = 14.dp

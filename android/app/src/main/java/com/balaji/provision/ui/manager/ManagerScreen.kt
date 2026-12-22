@@ -9,74 +9,87 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
-import com.balaji.provision.ui.components.TextButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.balaji.provision.domain.model.LowStockProduct
+import com.balaji.provision.domain.model.ManagerOrder
+import com.balaji.provision.domain.model.ManagerOrderAction
 import com.balaji.provision.domain.model.ManagerOrderLine
+import com.balaji.provision.domain.model.OrderGroup
+import com.balaji.provision.domain.model.Product
+import com.balaji.provision.ui.components.FloatingNavBar
+import com.balaji.provision.ui.components.NAV_PILL_BOTTOM_MARGIN_DP
+import com.balaji.provision.ui.components.NAV_PILL_RESERVE_DP
+import com.balaji.provision.ui.components.NavItem
+import com.balaji.provision.ui.i18n.LocalAppStrings
+import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.labels.BarcodeLabelScreen
+import com.balaji.provision.ui.staff.StaffHeader
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import com.balaji.provision.ui.theme.appColors
 
+private val STAFF_TABS = listOf(
+    NavItem("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    NavItem("orders", "Orders", Icons.Outlined.ReceiptLong, Icons.Filled.ReceiptLong),
+    NavItem("products", "Products", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
+    NavItem("more", "More", Icons.Filled.Menu)
+)
+
+/**
+ * The staff app for managers and store staff, in the customer app's look: what to do now, orders,
+ * products, and the rest. An order opens as a page of its own.
+ */
 @Composable
 fun ManagerScreen(
     role: String,
+    look: AppLook,
     onSignOut: () -> Unit,
     viewModel: ManagerViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val strings = LocalAppStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf("home") }
+    var group by rememberSaveable { mutableStateOf(OrderGroup.New) }
+    var lowOnly by rememberSaveable { mutableStateOf(false) }
+    var labelsOpen by rememberSaveable { mutableStateOf(false) }
+    var requestsOpen by rememberSaveable { mutableStateOf(false) }
     var reasonAction by remember { mutableStateOf<ReasonAction?>(null) }
     var showRiderPicker by remember { mutableStateOf(false) }
     var adjustingProduct by remember { mutableStateOf<LowStockProduct?>(null) }
-    var editingPriceProduct by remember { mutableStateOf<com.balaji.provision.domain.model.Product?>(null) }
+    var editingPriceProduct by remember { mutableStateOf<Product?>(null) }
     var removingItem by remember { mutableStateOf<ManagerOrderLine?>(null) }
-    // Inventory → Barcode Labels opens a self-contained full-screen module; the
-    // tab row and store switch underneath are not part of the label workflow.
-    var labelsOpen by rememberSaveable { mutableStateOf(false) }
 
     // Dispatch/delivery proof. The server rejects the transition without it; the UI
     // blocks it first so staff get an explanation instead of an error.
     val proofViewModel: com.balaji.provision.ui.proof.OrderProofViewModel = hiltViewModel()
     val proofState by proofViewModel.state.collectAsState()
     var proofStage by remember { mutableStateOf("dispatch") }
-    val managerScope = rememberCoroutineScope()
     val proofPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -120,13 +133,13 @@ fun ManagerScreen(
     proofMenuStage?.let { stage ->
         AlertDialog(
             onDismissRequest = { proofMenuStage = null },
-            title = { Text("Verification proof") },
+            title = { Text("Add a photo or video") },
             text = {
                 Text(
                     if (stage == "dispatch") {
-                        "Capture a photo or record a video of the packed order. A proof is required before Out for delivery."
+                        "Show the packed order. It is needed before the order can go out."
                     } else {
-                        "Capture a photo or record a video at handover. A proof is required before Delivered."
+                        "Show the handover. It is needed before the order is marked delivered."
                     }
                 )
             },
@@ -149,7 +162,7 @@ fun ManagerScreen(
                     TextButton(onClick = {
                         proofMenuStage = null
                         proofPicker.launch(arrayOf("image/*", "video/*"))
-                    }) { Text("Upload file") }
+                    }) { Text("From gallery") }
                 }
             }
         )
@@ -160,7 +173,7 @@ fun ManagerScreen(
     }
     LaunchedEffect(proofState.message) {
         proofState.message?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(strings.text(it))
             proofViewModel.consumeMessage()
         }
     }
@@ -175,14 +188,14 @@ fun ManagerScreen(
 
     LaunchedEffect(state.message) {
         state.message?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(strings.text(it))
             viewModel.consumeMessage()
         }
     }
     LaunchedEffect(state.actionError, adjustingProduct) {
         if (adjustingProduct == null) {
             state.actionError?.let {
-                snackbarHostState.showSnackbar(it)
+                snackbarHostState.showSnackbar(strings.text(it))
                 viewModel.consumeActionError()
             }
         }
@@ -194,183 +207,131 @@ fun ManagerScreen(
         return
     }
 
+    val order = state.selectedOrder
+    val inPage = order != null || requestsOpen
+    fun back() {
+        when {
+            state.selectedOrderId != null -> viewModel.closeOrder()
+            requestsOpen -> requestsOpen = false
+            else -> tab = "home"
+        }
+    }
+    BackHandler(enabled = inPage || tab != "home") { back() }
+
+    fun step(of: ManagerOrder, action: ManagerOrderAction) {
+        if (action.requiresReason) {
+            reasonAction = ReasonAction(of.id, action.toStatus, action.label)
+        } else {
+            viewModel.transitionOrder(of.id, action.toStatus)
+        }
+    }
+
     Scaffold(
         // MainAppScreen owns the system-bar insets; asking Scaffold for them
         // again would double the gap above the header.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState, Modifier.padding(bottom = NAV_PILL_RESERVE_DP.dp))
+        },
         topBar = {
-            ManagerHeader(
-                role = role,
-                refreshing = state.isRefreshing,
-                onRefresh = viewModel::refresh,
-                onSignOut = onSignOut
-            )
+            when {
+                order != null -> StaffHeader("#${order.orderNumber}", null, onBack = ::back)
+                requestsOpen -> StaffHeader("Customer requests", null, onBack = ::back)
+                else -> StaffHeader(
+                    title = STAFF_TABS.first { it.route == tab }.let { if (it.route == "home") "Balaji Staff" else it.label },
+                    subtitle = if (role == "manager") "Manager" else "Store staff",
+                    refreshing = state.isRefreshing,
+                    onRefresh = viewModel::refresh
+                )
+            }
         }
     ) { padding ->
-        if (state.itemsPageOrderId != null) {
-            // Full-screen "See items" page replaces the tab content.
-            OrderItemsPage(
-                state = state,
-                onBack = viewModel::closeItemsPage,
-                onRetry = { state.itemsPageOrderId?.let(viewModel::openItemsPage) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            )
-        } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (state.storeOpen) "Store is open" else "Store is closed",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (state.storeOpen) {
-                            "Customers can browse and place orders."
-                        } else {
-                            "Customers see the store as closed. Orders already placed still go through."
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                order != null -> OrderPage(
+                    order = order,
+                    state = state,
+                    proofs = proofState.proofs,
+                    uploadingStage = proofState.uploadingStage,
+                    openingStage = proofState.openingStage,
+                    actions = OrderPageActions(
+                        step = { step(order, it) },
+                        stop = { step(order, it) },
+                        removeItem = { removingItem = it },
+                        retryItems = viewModel::reloadOrderItems,
+                        assignRider = {
+                            viewModel.loadRiders()
+                            showRiderPicker = true
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    state.storeHoursLabel?.let { hours ->
-                        Text(
-                            text = hours,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.appColors.accentText
-                        )
-                    }
-                }
-                Switch(
-                    checked = state.storeOpen,
-                    enabled = !state.isStoreToggleInProgress,
-                    onCheckedChange = { viewModel.setStoreOpen(it) }
-                )
-            }
-
-            // Scrollable rather than fixed: four equal-width tabs at a 1.1x font scale broke
-            // "Overview" and "Requests" mid-word ("Overvie w", "Request s").
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                edgePadding = 8.dp
-            ) {
-                listOf("Overview", "Orders", "Stock", "Prices", "Requests").forEachIndexed { index, label ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            Text(
-                                text = label,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                        addProof = {
+                            proofStage = it
+                            proofMenuStage = it
+                        },
+                        viewProof = { stage ->
+                            proofViewModel.openProof(order.id, stage) { url -> openProofPreview(context, url) }
                         }
                     )
-                }
-            }
-
-            when {
-                state.isInitialLoading && selectedTab != 2 && selectedTab != 3 -> Box(Modifier.fillMaxSize()) {
+                )
+                requestsOpen -> StaffRequestsTab()
+                state.isInitialLoading && tab in setOf("home", "orders") ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
-                }
-                state.error != null && state.orders.isEmpty() && selectedTab != 2 && selectedTab != 3 -> ManagerErrorState(
-                    message = state.error!!,
-                    onRetry = viewModel::refresh
-                )
-                selectedTab == 0 -> OverviewTab(
+                state.error != null && state.orders.isEmpty() && tab in setOf("home", "orders") ->
+                    ManagerErrorState(message = state.error!!, onRetry = viewModel::refresh)
+                tab == "home" -> StaffHome(
                     state = state,
-                    isManager = role == "manager",
-                    onOpenOrders = { selectedTab = 1 },
-                    onSeeItems = viewModel::openItemsPage,
-                    onOpenOrder = { order ->
-                        selectedTab = 1
-                        viewModel.openOrder(order.id)
-                    }
-                )
-                selectedTab == 1 -> OrdersTab(
-                    state = state,
+                    onStoreOpen = viewModel::setStoreOpen,
+                    onShowOrders = {
+                        group = it
+                        tab = "orders"
+                    },
+                    onShowLowStock = {
+                        lowOnly = true
+                        viewModel.setProductSearch("")
+                        tab = "products"
+                    },
                     onOpenOrder = viewModel::openOrder,
-                    onSeeItems = viewModel::openItemsPage
+                    onStep = ::step
                 )
-                selectedTab == 2 -> StockTab(
+                tab == "orders" -> OrdersTab(
                     state = state,
-                    onSearchChange = viewModel::setStockSearch,
-                    onRetryProducts = viewModel::loadProducts,
-                    onAdjust = {
+                    group = group,
+                    onGroup = { group = it },
+                    onOpenOrder = viewModel::openOrder,
+                    onStep = ::step
+                )
+                tab == "products" -> ProductsTab(
+                    state = state,
+                    lowOnly = lowOnly,
+                    onLowOnly = { lowOnly = it },
+                    onSearch = viewModel::setProductSearch,
+                    onRetry = viewModel::loadProducts,
+                    onStock = {
                         viewModel.consumeActionError()
                         adjustingProduct = it
                     },
-                    onOpenLabels = { labelsOpen = true }
+                    onPrice = { editingPriceProduct = it }
                 )
-                selectedTab == 3 -> PricesTab(
-                    state = state,
-                    onSearchChange = viewModel::setPriceSearch,
-                    onRetryProducts = viewModel::loadProducts,
-                    onEditPrice = { editingPriceProduct = it }
+                else -> MoreTab(
+                    isManager = role == "manager",
+                    look = look,
+                    onRequests = { requestsOpen = true },
+                    onLabels = { labelsOpen = true },
+                    onSignOut = onSignOut
                 )
-                else -> StaffRequestsTab()
+            }
+            if (!inPage) {
+                FloatingNavBar(
+                    destinations = STAFF_TABS,
+                    selectedIndex = STAFF_TABS.indexOfFirst { it.route == tab },
+                    count = { if (it.route == "orders") state.count("pending_review") else 0 },
+                    onSelect = { tab = it },
+                    allLabels = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = NAV_PILL_BOTTOM_MARGIN_DP.dp)
+                )
             }
         }
-        }
-    }
-
-    if (state.selectedOrderId != null) {
-        ManagerOrderSheet(
-            state = state,
-            onDismiss = viewModel::closeOrder,
-            onRetryItems = viewModel::reloadOrderItems,
-            onRemoveItem = { removingItem = it },
-            onAction = { action ->
-                when {
-                    action.toStatus == "out_for_delivery" && !proofState.proofs.containsKey("dispatch") -> {
-                        managerScope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Upload the dispatch photo or video first."
-                            )
-                        }
-                    }
-                    action.toStatus == "delivered" && !proofState.proofs.containsKey("delivery") -> {
-                        managerScope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Upload the delivery photo or video first."
-                            )
-                        }
-                    }
-                    action.requiresReason -> reasonAction = ReasonAction(action.toStatus, action.label)
-                    else -> viewModel.transitionOrder(action.toStatus)
-                }
-            },
-            proofs = proofState.proofs,
-            uploadingStage = proofState.uploadingStage,
-            openingProofStage = proofState.openingStage,
-            onViewProof = { stage ->
-                state.selectedOrderId?.let { orderId ->
-                    proofViewModel.openProof(orderId, stage) { url -> openProofPreview(context, url) }
-                }
-            },
-            onUploadProof = { stage ->
-                proofStage = stage
-                proofMenuStage = stage
-            },
-            onAssignRider = {
-                viewModel.loadRiders()
-                showRiderPicker = true
-            }
-        )
     }
 
     reasonAction?.let { action ->
@@ -378,7 +339,7 @@ fun ManagerScreen(
             title = action.label,
             onDismiss = { reasonAction = null },
             onConfirm = { reason ->
-                viewModel.transitionOrder(action.toStatus, reason)
+                viewModel.transitionOrder(action.orderId, action.toStatus, reason)
                 reasonAction = null
             }
         )
@@ -433,45 +394,5 @@ fun ManagerScreen(
                 editingPriceProduct = null
             }
         )
-    }
-}
-
-@Composable
-private fun ManagerHeader(
-    role: String,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-    onSignOut: () -> Unit
-) {
-    Surface(tonalElevation = 2.dp) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Store management",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "${role.replaceFirstChar { it.uppercase() }} account",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = !refreshing) {
-                if (refreshing) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-                }
-            }
-            IconButton(onClick = onSignOut) {
-                Icon(Icons.Default.Logout, contentDescription = "Sign out")
-            }
-        }
     }
 }

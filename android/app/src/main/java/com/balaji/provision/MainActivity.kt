@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -106,6 +107,7 @@ import com.balaji.provision.ui.profile.LegalScreen
 import com.balaji.provision.ui.profile.ProfileScreen
 import com.balaji.provision.ui.requests.ProductRequestsScreen
 import com.balaji.provision.ui.splash.SplashScreen
+import com.balaji.provision.ui.manager.AppLook
 import com.balaji.provision.ui.staff.StaffApp
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiTheme
@@ -119,6 +121,7 @@ import com.balaji.provision.ui.coachmarks.CoachMarkRegistry
 import com.balaji.provision.ui.coachmarks.CoachMarksViewModel
 import com.balaji.provision.ui.coachmarks.LocalCoachMarkRegistry
 import com.balaji.provision.ui.coachmarks.coachMarkPageFor
+import com.balaji.provision.ui.invite.WelcomeViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 
@@ -135,28 +138,22 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            if (BuildConfig.IS_STAFF) {
-                BalajiTheme {
-                    MainAppScreen()
-                }
-            } else {
-                val themeViewModel: ThemeViewModel = hiltViewModel()
-                val storedDarkTheme by themeViewModel.storedDarkTheme.collectAsState()
-                // Follow the system until the customer chooses on Profile; from then on the
-                // stored value wins (and only the switch changes it).
-                val darkTheme = effectiveDarkTheme(storedDarkTheme, isSystemInDarkTheme())
-                val languageViewModel: LanguageViewModel = hiltViewModel()
-                val language by languageViewModel.language.collectAsState()
-                val strings = remember(language) { AppStrings(language) }
-                CompositionLocalProvider(LocalAppStrings provides strings) {
-                    BalajiTheme(darkTheme = darkTheme) {
-                        MainAppScreen(
-                            isDarkTheme = darkTheme,
-                            onToggleTheme = themeViewModel::setDarkTheme,
-                            language = language,
-                            onLanguageChange = languageViewModel::setLanguage
-                        )
-                    }
+            val themeViewModel: ThemeViewModel = hiltViewModel()
+            val storedDarkTheme by themeViewModel.storedDarkTheme.collectAsState()
+            // Follow the system until the customer chooses on Profile; from then on the
+            // stored value wins (and only the switch changes it).
+            val darkTheme = effectiveDarkTheme(storedDarkTheme, isSystemInDarkTheme())
+            val languageViewModel: LanguageViewModel = hiltViewModel()
+            val language by languageViewModel.language.collectAsState()
+            val strings = remember(language) { AppStrings(language) }
+            CompositionLocalProvider(LocalAppStrings provides strings) {
+                BalajiTheme(darkTheme = darkTheme) {
+                    MainAppScreen(
+                        isDarkTheme = darkTheme,
+                        onToggleTheme = themeViewModel::setDarkTheme,
+                        language = language,
+                        onLanguageChange = languageViewModel::setLanguage
+                    )
                 }
             }
         }
@@ -224,7 +221,9 @@ fun MainAppScreen(
                 .safeDrawingPadding()
         ) {
             if (BuildConfig.IS_STAFF) {
-                StaffApp()
+                // Every staff page has the orange top, the pages before sign-in included.
+                LaunchedEffect(Unit) { brandStatusBar = true }
+                StaffApp(AppLook(isDarkTheme, onToggleTheme, language, onLanguageChange))
             } else {
                 CustomerApp(
                     isDarkTheme = isDarkTheme,
@@ -307,14 +306,41 @@ private fun CustomerApp(
         accountState.hasLoaded &&
         profile != null &&
         profile.role == "customer" &&
-        !profile.displayName.isNullOrBlank() &&
-        accountState.addresses.isNotEmpty()
-    LaunchedEffect(inShell) {
-        if (!inShell) onBrandStatusBarChange(false)
+        !profile.displayName.isNullOrBlank()
+    // The sign-in pages carry the same orange top as Home.
+    val onSignInPage = authState.session == null ||
+        (accountState.hasLoaded && profile?.role == "customer" && profile.displayName.isNullOrBlank())
+    LaunchedEffect(inShell, onSignInPage) {
+        if (!inShell) onBrandStatusBarChange(onSignInPage)
+    }
+
+    // A friend's code that came with the install, or was typed at sign-in, is used once the
+    // account is there.
+    val welcomeViewModel: WelcomeViewModel = hiltViewModel()
+    val customerId = profile?.takeIf { it.role == "customer" }?.let { authState.session?.userId }
+    LaunchedEffect(customerId) { if (customerId != null) welcomeViewModel.useInvite() }
+    val inviteMessage by welcomeViewModel.message.collectAsState()
+    inviteMessage?.let { message ->
+        val text = tr(message)
+        val context = LocalContext.current
+        LaunchedEffect(message) {
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            welcomeViewModel.messageShown()
+        }
     }
 
     when {
-        authState.session == null -> LoginScreen(viewModel = authViewModel)
+        authState.session == null -> {
+            LaunchedEffect(Unit) { welcomeViewModel.loadStorePhone() }
+            LoginScreen(
+                viewModel = authViewModel,
+                invite = welcomeViewModel.invite.collectAsState().value,
+                storePhone = welcomeViewModel.storePhone.collectAsState().value,
+                language = language,
+                onLanguageChange = onLanguageChange,
+                onInviteCode = welcomeViewModel::setInviteCode
+            )
+        }
 
         !accountState.hasLoaded -> CustomerLoadingScreen()
 
@@ -330,25 +356,17 @@ private fun CustomerApp(
             onSignOut = authViewModel::signOut
         )
 
-        profile.displayName.isNullOrBlank() || accountState.addresses.isEmpty() ->
-            CustomerDetailsScreen(
-                displayName = profile.displayName,
-                phone = profile.phone ?: authState.session?.phone,
-                hasAddress = accountState.addresses.isNotEmpty(),
-                isSaving = accountState.isSaving,
-                accountError = accountState.error,
-                onSaveName = { name, onResult ->
-                    accountViewModel.updateDisplayName(name) { success, message ->
-                        onResult(success, message)
-                    }
-                },
-                onSaveAddress = { draft, onResult ->
-                    accountViewModel.saveAddress(draft, null) { success, _, message ->
-                        onResult(success, message)
-                    }
-                },
-                onSignOut = authViewModel::signOut
-            )
+        profile.displayName.isNullOrBlank() -> CustomerDetailsScreen(
+            phone = profile.phone ?: authState.session?.phone,
+            isSaving = accountState.isSaving,
+            accountError = accountState.error,
+            language = language,
+            onLanguageChange = onLanguageChange,
+            onSaveName = { name, onResult ->
+                accountViewModel.updateDisplayName(name) { success, message -> onResult(success, message) }
+            },
+            onSignOut = authViewModel::signOut
+        )
 
         else -> Box(modifier = Modifier.fillMaxSize()) {
             ThemeTransitionHost {

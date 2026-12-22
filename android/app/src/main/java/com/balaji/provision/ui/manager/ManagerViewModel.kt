@@ -37,8 +37,7 @@ data class ManagerUiState(
     val products: List<Product> = emptyList(),
     val isProductsLoading: Boolean = false,
     val productsError: String? = null,
-    val stockSearchQuery: String = "",
-    val priceSearchQuery: String = "",
+    val productSearch: String = "",
     val storeOpen: Boolean = true,
     /** Set when the server opens and closes the store at the web hours. */
     val storeHoursLabel: String? = null,
@@ -46,34 +45,21 @@ data class ManagerUiState(
     val updatingPriceProductId: String? = null,
     val message: String? = null,
     val actionError: String? = null,
-    val itemsPageOrderId: String? = null,
-    val itemsPageItems: List<ManagerOrderLine> = emptyList(),
-    val isItemsPageLoading: Boolean = false,
-    val itemsPageError: String? = null
+    /** The order whose next step is being saved, for the spinner on its own button. */
+    val busyOrderId: String? = null
 ) {
-    val filteredStockProducts: List<Product>
-        get() = products.filter { matchesStockSearch(it.name, it.sku, stockSearchQuery) }
-
-    val filteredLowStock: List<LowStockProduct>
-        get() = lowStock.filter { matchesStockSearch(it.name, it.sku, stockSearchQuery) }
-
-    val filteredPriceProducts: List<Product>
-        get() = products.filter { matchesStockSearch(it.name, it.sku, priceSearchQuery) }
+    /** Products for the list: all of them, or only those running low, matching the search. */
+    fun products(lowOnly: Boolean): List<Product> {
+        val low = if (lowOnly) lowStock.map { it.id }.toSet() else null
+        return products.filter {
+            (low == null || it.id in low) && matchesStockSearch(it.name, it.sku, productSearch)
+        }
+    }
 
     val selectedOrder: ManagerOrder?
         get() = orders.firstOrNull { it.id == selectedOrderId }
 
-    val itemsPageOrder: ManagerOrder?
-        get() = orders.firstOrNull { it.id == itemsPageOrderId }
-
-    val activeOrderCount: Int
-        get() = orders.count { it.status !in setOf("delivered", "cancelled", "rejected", "delivery_failed") }
-
-    val pendingReviewCount: Int
-        get() = orders.count { it.status == "pending_review" }
-
-    val readyForDispatchCount: Int
-        get() = orders.count { it.status == "ready_for_dispatch" }
+    fun count(vararg statuses: String): Int = orders.count { it.status in statuses }
 }
 
 @HiltViewModel
@@ -174,12 +160,8 @@ class ManagerViewModel @Inject constructor(
         }
     }
 
-    fun setStockSearch(query: String) {
-        _state.update { it.copy(stockSearchQuery = query) }
-    }
-
-    fun setPriceSearch(query: String) {
-        _state.update { it.copy(priceSearchQuery = query) }
+    fun setProductSearch(query: String) {
+        _state.update { it.copy(productSearch = query) }
     }
 
     fun loadProducts() {
@@ -240,45 +222,6 @@ class ManagerViewModel @Inject constructor(
         _state.value.selectedOrderId?.let(::openOrder)
     }
 
-    /** Opens the full-screen "See items" page for an order and loads its lines. */
-    fun openItemsPage(orderId: String) {
-        _state.update {
-            it.copy(
-                itemsPageOrderId = orderId,
-                itemsPageItems = emptyList(),
-                isItemsPageLoading = true,
-                itemsPageError = null
-            )
-        }
-        viewModelScope.launch {
-            when (val result = repository.loadOrderItems(orderId)) {
-                is ManagerResult.Success -> _state.update {
-                    if (it.itemsPageOrderId != orderId) it else it.copy(
-                        itemsPageItems = result.value,
-                        isItemsPageLoading = false
-                    )
-                }
-                is ManagerResult.Failure -> _state.update {
-                    if (it.itemsPageOrderId != orderId) it else it.copy(
-                        isItemsPageLoading = false,
-                        itemsPageError = result.message
-                    )
-                }
-            }
-        }
-    }
-
-    fun closeItemsPage() {
-        _state.update {
-            it.copy(
-                itemsPageOrderId = null,
-                itemsPageItems = emptyList(),
-                isItemsPageLoading = false,
-                itemsPageError = null
-            )
-        }
-    }
-
     fun removeOrderItem(item: ManagerOrderLine, reason: String) {
         val order = _state.value.selectedOrder ?: return
         if (_state.value.isActionInProgress) return
@@ -306,24 +249,30 @@ class ManagerViewModel @Inject constructor(
         }
     }
 
-    fun transitionOrder(toStatus: String, reason: String? = null) {
-        val order = _state.value.selectedOrder ?: return
+    /** Moves [orderId] on. The order cards do this without opening the order first. */
+    fun transitionOrder(orderId: String, toStatus: String, reason: String? = null) {
+        val order = _state.value.orders.firstOrNull { it.id == orderId } ?: return
         if (_state.value.isActionInProgress) return
         viewModelScope.launch {
-            _state.update { it.copy(isActionInProgress = true, actionError = null) }
+            _state.update { it.copy(isActionInProgress = true, busyOrderId = orderId, actionError = null) }
             when (val result = repository.transitionOrder(order.id, toStatus, reason)) {
                 is ManagerResult.Success -> {
                     _state.update {
                         it.copy(
                             isActionInProgress = false,
+                            busyOrderId = null,
+                            // Shown as moved straight away; the reload below confirms it.
+                            orders = it.orders.map { row ->
+                                if (row.id == orderId) row.copy(status = toStatus) else row
+                            },
                             message = statusMessage(toStatus)
                         )
                     }
                     refresh()
-                    openOrder(order.id)
+                    if (_state.value.selectedOrderId == orderId) openOrder(orderId)
                 }
                 is ManagerResult.Failure -> _state.update {
-                    it.copy(isActionInProgress = false, actionError = result.message)
+                    it.copy(isActionInProgress = false, busyOrderId = null, actionError = result.message)
                 }
             }
         }

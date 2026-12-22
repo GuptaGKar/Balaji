@@ -26,6 +26,22 @@ data class ManagerOrder(
     val isCod: Boolean
         get() = paymentMethod == "cod"
 
+    /** Where the order sits in the staff app: waiting for an answer, being worked on, or finished. */
+    val group: OrderGroup
+        get() = when (status) {
+            "pending_review" -> OrderGroup.New
+            "delivered", "cancelled", "rejected", "delivery_failed" -> OrderGroup.Done
+            else -> OrderGroup.InProgress
+        }
+
+    /** The one thing to do next, or null for a finished order. */
+    val nextStep: ManagerOrderAction?
+        get() = actions.firstOrNull { !it.destructive }
+
+    /** Rejecting, cancelling or a failed delivery: kept apart from [nextStep] on screen. */
+    val stopAction: ManagerOrderAction?
+        get() = actions.firstOrNull { it.destructive }
+
     val canAssignRider: Boolean
         get() = status == "ready_for_dispatch" || status == "out_for_delivery"
 
@@ -55,12 +71,22 @@ data class ManagerOrder(
         }
 }
 
+enum class OrderGroup { New, InProgress, Done }
+
 data class ManagerOrderAction(
     val toStatus: String,
     val label: String,
     val requiresReason: Boolean = false,
     val destructive: Boolean = false
-)
+) {
+    /** The photo the server insists on before this step, as its proof stage. */
+    val proofStage: String?
+        get() = when (toStatus) {
+            "out_for_delivery" -> "dispatch"
+            "delivered" -> "delivery"
+            else -> null
+        }
+}
 
 data class ManagerOrderLine(
     val id: String,

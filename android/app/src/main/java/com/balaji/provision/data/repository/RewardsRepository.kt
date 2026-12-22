@@ -24,7 +24,8 @@ import javax.inject.Singleton
 
 sealed interface RewardsResult<out T> {
     data class Success<T>(val value: T) : RewardsResult<T>
-    data class Failure(val message: String) : RewardsResult<Nothing>
+    /** [refused]: the server said no, so asking again gives the same answer. */
+    data class Failure(val message: String, val refused: Boolean = false) : RewardsResult<Nothing>
 }
 
 /** Codes are letters and digits; copying one out of a message brings spaces or dashes along. */
@@ -138,7 +139,8 @@ class RewardsRepositoryImpl @Inject constructor(
                 )
                 body == null -> RewardsResult.Failure("Could not apply this referral code.")
                 body.error != null -> RewardsResult.Failure(
-                    body.message ?: "Could not apply this referral code."
+                    body.message ?: "Could not apply this referral code.",
+                    refused = true
                 )
                 body.success == true -> RewardsResult.Success(
                     body.message?.takeIf(String::isNotBlank)

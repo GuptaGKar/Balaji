@@ -23,10 +23,13 @@ object AppPromotion {
         "I order groceries from my local Balaji Provision Store in this app — " +
             "live prices, real stock and cash on delivery. Install it here: %s"
 
-    /** Referral share copy: the code, then the Play link. Localised like [SHARE_TEMPLATE]. */
+    /**
+     * Referral share copy: the code, then the invite link. The link adds the code by itself; the
+     * code is there for a friend who already has the app. Localised like [SHARE_TEMPLATE].
+     */
     const val REFERRAL_TEMPLATE: String =
-        "Order groceries from Balaji Provision Store. Before your first order arrives, enter my " +
-            "referral code %s under Profile > Refer & earn to get a coupon. Install the app: %s"
+        "Order groceries from Balaji Provision Store and get a coupon after your first order. " +
+            "My referral code is %s, and this link adds it for you: %s"
 
     /** Opens the Play Store app when one is installed. */
     fun marketUri(applicationId: String): String = "market://details?id=$applicationId"

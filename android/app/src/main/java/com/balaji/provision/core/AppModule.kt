@@ -33,6 +33,12 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideInstallSource(
+        source: com.balaji.provision.data.invite.PlayInstallSource
+    ): com.balaji.provision.data.invite.InstallSource = source
+
+    @Provides
+    @Singleton
     @Named("cartItemsKey")
     fun provideCartItemsKey(): Preferences.Key<String> = stringPreferencesKey("cart_items")
 

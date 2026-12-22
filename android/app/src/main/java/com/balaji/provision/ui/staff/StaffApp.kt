@@ -7,19 +7,20 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.balaji.provision.ui.auth.AuthViewModel
 import com.balaji.provision.ui.auth.ChangePasswordScreen
 import com.balaji.provision.ui.driver.DriverScreen
+import com.balaji.provision.ui.manager.AppLook
 import com.balaji.provision.ui.manager.ManagerScreen
 import com.balaji.provision.ui.session.SessionGateScreen
 import com.balaji.provision.ui.session.SessionLoadingScreen
 import com.balaji.provision.ui.session.SessionRoleViewModel
 
 @Composable
-fun StaffApp() {
+fun StaffApp(look: AppLook) {
     val roleViewModel: SessionRoleViewModel = hiltViewModel()
     val authViewModel: AuthViewModel = hiltViewModel()
     val role by roleViewModel.state.collectAsState()
 
     when {
-        !role.signedIn -> StaffLoginScreen(viewModel = authViewModel)
+        !role.signedIn -> StaffLoginScreen(viewModel = authViewModel, look = look)
         role.checking -> SessionLoadingScreen()
         role.error != null -> SessionGateScreen(
             title = "Could not load your account",
@@ -38,10 +39,12 @@ fun StaffApp() {
             onSignOut = authViewModel::signOut
         )
         role.role == "delivery" -> DriverScreen(
+            look = look,
             onSignOut = authViewModel::signOut
         )
         role.role == "manager" || role.role == "staff" -> ManagerScreen(
             role = role.role!!,
+            look = look,
             onSignOut = authViewModel::signOut
         )
         role.role == "customer" -> SessionGateScreen(

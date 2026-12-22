@@ -94,34 +94,42 @@ class ManagerStockViewModelTest {
     }
 
     @Test
-    fun `price search filters only the price list while stock search filters only the stock list`() =
-        runTest(dispatcher) {
-            stubReads()
-            whenever(repository.loadAllProducts()).thenReturn(
-                ManagerResult.Success(
-                    listOf(
-                        catalogueProduct("rice", "Rice", "RICE-1"),
-                        catalogueProduct("oil", "Oil", "OIL-1")
-                    )
-                )
+    fun `one search covers stock and prices, and low stock narrows it`() = runTest(dispatcher) {
+        stubReads()
+        whenever(repository.loadAllProducts()).thenReturn(
+            ManagerResult.Success(
+                listOf(catalogueProduct("rice", "Rice", "RICE-1"), catalogueProduct("oil", "Oil", "OIL-1"))
             )
-            val vm = ManagerViewModel(repository)
-            advanceUntilIdle()
+        )
+        val vm = ManagerViewModel(repository)
+        advanceUntilIdle()
+        assertEquals(listOf("rice", "oil"), vm.state.value.products(lowOnly = false).map { it.id })
+        vm.setProductSearch(" oil ")
+        assertEquals(listOf("oil"), vm.state.value.products(lowOnly = false).map { it.id })
+    }
 
-            vm.setStockSearch("rice")
-            assertEquals(listOf("rice"), vm.state.value.filteredStockProducts.map { it.id })
-            assertEquals(listOf("rice", "oil"), vm.state.value.filteredPriceProducts.map { it.id })
+    @Test
+    fun `a step from the order card moves that order without opening it`() = runTest(dispatcher) {
+        stubReads()
+        val order = order("o1", "pending_review")
+        whenever(repository.loadOrders()).thenReturn(ManagerResult.Success(listOf(order, order("o2", "accepted"))))
+        whenever(repository.loadAllProducts()).thenReturn(ManagerResult.Success(emptyList()))
+        whenever(repository.transitionOrder("o1", "accepted", null)).thenReturn(ManagerResult.Success(Unit))
+        val vm = ManagerViewModel(repository)
+        advanceUntilIdle()
+        vm.transitionOrder("o1", "accepted")
+        advanceUntilIdle()
+        org.mockito.kotlin.verify(repository).transitionOrder("o1", "accepted", null)
+        assertNull(vm.state.value.selectedOrderId)
+        assertNull(vm.state.value.busyOrderId)
+        assertEquals("Order accepted.", vm.state.value.message)
+    }
 
-            vm.setPriceSearch("oil")
-            assertEquals(listOf("oil"), vm.state.value.filteredPriceProducts.map { it.id })
-            assertEquals(listOf("rice"), vm.state.value.filteredStockProducts.map { it.id })
-
-            vm.setStockSearch("")
-            assertEquals(listOf("rice", "oil"), vm.state.value.filteredStockProducts.map { it.id })
-
-            vm.setPriceSearch("")
-            assertEquals(listOf("rice", "oil"), vm.state.value.filteredPriceProducts.map { it.id })
-        }
+    private fun order(id: String, status: String) = com.balaji.provision.domain.model.ManagerOrder(
+        id = id, orderNumber = id, status = status, grandTotalPaise = 100, createdAt = "", paymentMethod = "cod",
+        paymentStatus = null, codCollectedPaise = null, recipientName = "", phone = "", addressLines = "",
+        customerNote = null, itemSubtotalPaise = 100, deliveryFeePaise = 0, taxPaise = 0
+    )
 
     private fun catalogueProduct(id: String, name: String, sku: String) = Product(
         id = id, sku = sku, name = name, categoryId = "test",

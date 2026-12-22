@@ -190,18 +190,18 @@ private fun TabIcon(
     item: NavItem,
     selected: Boolean,
     tint: Color,
-    cartCount: Int,
+    count: Int,
     modifier: Modifier = Modifier
 ) {
     val glyph = if (selected) item.selectedIcon else item.icon
-    if (item.route == "cart" && cartCount > 0) {
+    if (count > 0) {
         BadgedBox(
             badge = {
                 // The basket's own red, not amber: an amber count disappeared against the amber
                 // capsule, and its near-white digit failed contrast in the dark theme.
                 Badge(containerColor = MaterialTheme.colorScheme.error) {
                     Text(
-                        text = if (cartCount > 99) "99+" else cartCount.toString(),
+                        text = if (count > 99) "99+" else count.toString(),
                         color = MaterialTheme.colorScheme.onError,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -292,8 +292,28 @@ fun NavPill(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route.orEmpty()
-    val selectedIndex = selectedNavIndex(currentRoute, destinations)
+    FloatingNavBar(
+        destinations = destinations,
+        selectedIndex = selectedNavIndex(currentRoute, destinations),
+        count = { if (it.route == "cart") cartCount else 0 },
+        onSelect = onSelect,
+        modifier = modifier
+    )
+}
 
+/**
+ * The bar itself, shared with the staff app. [count] is the number on a tab's icon. With
+ * [allLabels] every tab keeps its name, for people who should not have to learn the icons.
+ */
+@Composable
+fun FloatingNavBar(
+    destinations: List<NavItem>,
+    selectedIndex: Int,
+    count: (NavItem) -> Int,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    allLabels: Boolean = false
+) {
     val reduceMotion = rememberReduceMotion()
     val activeColor = MaterialTheme.colorScheme.primary
     val onActiveColor = MaterialTheme.colorScheme.onPrimary
@@ -420,7 +440,7 @@ fun NavPill(
                         // room for its name. The state read happens inside the graphicsLayer
                         // lambda, so animation frames never recompose this item.
                         val iconDrop by animateFloatAsState(
-                            targetValue = if (selected) 0f else 1f,
+                            targetValue = if (selected || allLabels) 0f else 1f,
                             animationSpec = if (reduceMotion) tween(0) else spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMediumLow
@@ -431,7 +451,7 @@ fun NavPill(
                             item = item,
                             selected = selected,
                             tint = tint,
-                            cartCount = cartCount,
+                            count = count(item),
                             modifier = Modifier.graphicsLayer {
                                 translationY = iconDrop * iconDropPx
                             }
@@ -443,7 +463,7 @@ fun NavPill(
                         // The label also rises a few dp into place. Under reduce-motion the alpha
                         // jumps with the capsule instead.
                         val labelAlpha by animateFloatAsState(
-                            targetValue = if (selected) 1f else 0f,
+                            targetValue = if (selected || allLabels) 1f else 0f,
                             animationSpec = if (reduceMotion) tween(0) else tween(
                                 durationMillis = BalajiDesign.Motion.NavSlide
                             ),

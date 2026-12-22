@@ -3830,3 +3830,49 @@ live.** The dashboard and the app both work without it and show prices per kg.
   pages keep what was charged. Sorting by price still compares prices per kg.
 - **Rounding** is half up to the paisa. If the small weight would show ₹0, the usual price shows.
 - The smallest weight a customer can buy is a separate setting and does not change with it.
+
+## Referrals on Profile say how many, not what — 2026-12-22 (owner request)
+
+Profile, and the short reminder on the orders pages, show only how many friends earn a coupon (the
+numbers set on the web), the customer's progress, and that the friend gets one too. What a coupon
+gives, including free items, shows only in the basket. Earned coupons keep their code and expiry.
+The owner switched referrals on the same day.
+
+## Invite by Play Store link — 2026-12-22 (owner request)
+
+- Profile shares a Play Store link that carries the customer's code (`referrer=invite=CODE`). The app
+  asks Play for it after an install and applies it once the friend has signed in.
+- The code is also written in the shared message, because the link carries nothing when the app was
+  sent as a file or was already installed.
+- The server's rules are unchanged: one code per customer, before the first delivered order. A code
+  the server refuses is forgotten; one that failed for lack of internet is tried again.
+- **Not run:** a real install from the Play Store. It can only be tested once a version with this
+  code is on Play.
+
+## One sign-in page, name only — 2026-12-22 (owner request, suggestions 1 to 9)
+
+- One box for new and returning customers: fixed +91, exactly 10 digits. The page is remembered if
+  Android closes the app while the customer reads the SMS.
+- The code can be read from the SMS after the customer agrees to share that one message (SMS User
+  Consent). The app asks for no SMS permission. **Not run:** a real SMS on a real phone.
+- First-time customers give only their name. The address is asked for at the first order, which still
+  cannot be placed without one.
+- A wrong code is explained above the code boxes, and the logo hides while the keyboard is open, so the
+  keyboard covers neither the message nor the button.
+- Suggestion 10, browsing without signing in, was not chosen.
+
+## The staff app follows the customer app — 2026-12-22 (owner request)
+
+- Same colours, header, floating bar, dark mode and Hindi/English switch as the customer app.
+- Managers get Home, Orders, Products and More. Stock and prices are one Products page, and an order
+  opens as one page with a single main button for its next step.
+- Riders see the address, the cash to collect, Call, Map, Take photo and one main button.
+- Only the screens changed: roles, order steps, stock and prices are still decided by the server.
+
+## Sign-in codes arriving as a call — 2026-12-22 (open)
+
+The live `send-sms-hook` already asks 2Factor for an SMS with the template in `TWOFACTOR_TEMPLATE_NAME`.
+The owner gave the approved name on 2026-12-22 and it matches the saved setting exactly, so the name is
+not the cause. That leaves the 2Factor account: the template not approved for SMS OTP, its sender ID or
+DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents do not cover it.
+**Waiting for** the owner to check the account's OTP report. Nothing on the live server was changed.

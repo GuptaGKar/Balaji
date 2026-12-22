@@ -1,6 +1,5 @@
 package com.balaji.provision.ui.manager
 
-import com.balaji.provision.ui.theme.BalajiDesign
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -11,13 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.balaji.provision.ui.components.OutlinedButton
-import androidx.compose.material3.Text
+import com.balaji.provision.ui.i18n.LocalizedText as Text
 import com.balaji.provision.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,37 +31,29 @@ import com.balaji.provision.ui.theme.appColors
 @Composable
 internal fun ProofSection(
     proofs: Map<String, String>,
+    neededStage: String?,
     uploadingStage: String?,
     openingStage: String?,
     onView: (String) -> Unit,
     onUpload: (String) -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        ),
-        shape = RoundedCornerShape(BalajiDesign.RadiusControl)
-    ) {
+    // Only the photo that is needed now or already there; the other one is not this step's business.
+    val stages = listOf("dispatch", "delivery").filter { it in proofs || it == neededStage }
+    if (stages.isEmpty()) return
+    StaffCard {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Dispatch & delivery proof", fontWeight = FontWeight.SemiBold)
-            ProofRow(
-                label = "Dispatch",
-                detail = proofs["dispatch"]?.let { "Uploaded - tap View to open" }
-                    ?: "Required before Out for delivery",
-                present = proofs.containsKey("dispatch"),
-                busy = uploadingStage == "dispatch" || openingStage == "dispatch",
-                onUpload = { onUpload("dispatch") },
-                onView = { onView("dispatch") }
-            )
-            ProofRow(
-                label = "Delivery",
-                detail = proofs["delivery"]?.let { "Uploaded - tap View to open" }
-                    ?: "Required before Delivered",
-                present = proofs.containsKey("delivery"),
-                busy = uploadingStage == "delivery" || openingStage == "delivery",
-                onUpload = { onUpload("delivery") },
-                onView = { onView("delivery") }
-            )
+            Text("Order photos", fontWeight = FontWeight.Bold)
+            stages.forEach { stage ->
+                val present = stage in proofs
+                ProofRow(
+                    label = if (stage == "dispatch") "Packed order" else "At delivery",
+                    detail = if (present) "Added" else "Needed for the next step",
+                    present = present,
+                    busy = uploadingStage == stage || openingStage == stage,
+                    onUpload = { onUpload(stage) },
+                    onView = { onView(stage) }
+                )
+            }
         }
     }
 }
@@ -101,7 +89,7 @@ private fun ProofRow(
                     TextButton(onClick = onView) { Text("View") }
                 }
                 OutlinedButton(onClick = onUpload) {
-                    Text(if (present) "Replace" else "Upload")
+                    Text(if (present) "Replace" else "Add")
                 }
             }
         }

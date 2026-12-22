@@ -270,6 +270,11 @@ class AuthRepository @Inject constructor(
         ) {
             return "Phone sign-in isn't enabled yet. Please contact the store."
         }
+        if (parsed?.error_code == "otp_expired" ||
+            serverMessage?.contains("token has expired", ignoreCase = true) == true
+        ) {
+            return "That code is not right, or it is too old. Check it, or ask for a new one."
+        }
         val noAccount = parsed?.error_code?.let {
             it in setOf("otp_disabled", "signup_disabled", "user_not_found")
         } == true ||

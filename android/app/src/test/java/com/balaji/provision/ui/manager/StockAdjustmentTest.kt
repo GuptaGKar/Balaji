@@ -1,6 +1,5 @@
 package com.balaji.provision.ui.manager
 
-import com.balaji.provision.domain.model.LowStockProduct
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.domain.model.QuantityType
 import org.junit.Assert.assertEquals
@@ -9,19 +8,20 @@ import org.junit.Test
 
 class StockAdjustmentTest {
     @Test
-    fun `search filters both lists by trimmed name or SKU ignoring case`() {
+    fun `search and low stock narrow the product list, ignoring case and spaces`() {
         val rice = product("rice", "Basmati Rice", "RICE-1")
         val oil = product("oil", "Cooking Oil", "OIL-1")
         val state = ManagerUiState(
             products = listOf(rice, oil),
-            lowStock = listOf(rice.toStockAdjustmentProduct(), oil.toStockAdjustmentProduct()),
-            stockSearchQuery = "  rIcE-1  "
+            lowStock = listOf(oil.toStockAdjustmentProduct()),
+            productSearch = "  rIcE-1  "
         )
-        assertEquals(listOf("rice"), state.filteredStockProducts.map { it.id })
-        assertEquals(listOf("rice"), state.filteredLowStock.map { it.id })
-        assertEquals(listOf("oil"), state.copy(stockSearchQuery = "cooking").filteredStockProducts.map { it.id })
-        assertEquals(2, state.copy(stockSearchQuery = " ").filteredLowStock.size)
-        assertEquals(emptyList<LowStockProduct>(), state.copy(stockSearchQuery = "absent").filteredLowStock)
+        fun ids(of: ManagerUiState, low: Boolean) = of.products(low).map { it.id }
+        assertEquals(listOf("rice"), ids(state, low = false))
+        assertEquals(emptyList<String>(), ids(state, low = true))
+        assertEquals(listOf("oil"), ids(state.copy(productSearch = "cooking"), low = true))
+        assertEquals(listOf("rice", "oil"), ids(state.copy(productSearch = " "), low = false))
+        assertEquals(emptyList<String>(), ids(state.copy(productSearch = "absent"), low = false))
     }
 
     @Test
