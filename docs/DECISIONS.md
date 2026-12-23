@@ -3910,3 +3910,27 @@ DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents
   old total. Not changed, as it alters billing.
 - Applied to the live database on 2026-12-23 with the owner's approval. **Not run:** a real order
   reduced on the live shop, and a real notification to customers.
+
+## Account deletion and access rules before 2.0 — 2026-12-23 (owner request)
+
+- **Account deletion** (`20261226000001_account_deletion_complete.sql`, test 040): deleting an account now
+  also removes item requests, reviews, favourites, stock alerts, phone tokens, queued messages and the
+  referral code, switches off personal coupons, and queues the customer's order photos and delivery
+  photos. The `cleanup-media` Edge Function erases queued files within minutes, because files can only be
+  deleted through the Storage API. Orders and bills keep their amounts and items for accounting, as before.
+- **Access rules** (`20261226000002_restore_order_hardening.sql`, test 072): puts the tested rules for order
+  photos, delivery proof, order changes and staff functions in place on every database, whatever state it
+  was in. On a database that already has them, nothing changes.
+- **Checked on the local test shop:** the full database suite (72 files, 1,122 checks) passes, and an attack
+  test with synthetic accounts covered prices, stock, coupons, other people's orders and photos, riders,
+  staff functions and sign-in. Points that need an owner decision are tracked outside this file.
+- **PentAGI not run:** it needs a paid AI key. A Claude subscription cannot power it.
+- **Not tested:** the dashboard over HTTP (it is connected to the live shop), realtime updates, and password
+  guessing limits.
+- The privacy policy, the account deletion page and the Play data safety sheet now say this, and that the
+  app can read the one sign-in SMS when the customer agrees.
+- **Applied to the live server on 2026-12-23** with the owner's approval: both migrations and the
+  `cleanup-media` function. Checked there afterwards: the two photo folders are private, the old public
+  links are refused, signed-in users cannot write orders directly, and the clean-up job is scheduled.
+  Nothing was erased. **Not run:** a real account deletion on the live shop, and opening a delivery photo
+  on a real phone after the change.

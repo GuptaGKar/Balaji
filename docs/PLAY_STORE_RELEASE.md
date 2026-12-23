@@ -15,7 +15,25 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
-## Current upload copy — customer 1.20 (22), 2026-12-22
+## Current upload copy — customer 2.0 (24), 2026-12-23
+
+| Item | Value |
+|---|---|
+| Play upload copy | `play asset/balaji-customer-play-2.0-v24.aab` |
+| SHA-256 | `991dfa61f54ac4026c40da604c93fbbfe11b0a973e1742e851d6fb00c2b20da9` |
+| Package / version | `com.balaji.provision`, 2.0 (24), target SDK 36, not debuggable |
+| Release notes | `docs/RELEASE_NOTES_2.0.md` |
+| R8 mapping | `releases/mapping-customer-2.0.txt.gz` (Play) |
+| Signatures | upload cert SHA-256 `8a6bc82d…f7d64d` on the Play APK; `jarsigner -verify` → `jar verified` |
+| Updater isolation | Play APK has no `REQUEST_INSTALL_PACKAGES`, and `AppUpdateManager` is absent from its mapping |
+| Tests | 680 per app, 0 failed; lint 0 errors in both apps; database 72 files, 1,122 checks pass |
+
+The live server already has the updates this version's privacy text describes. Not run: Play upload/review,
+and 2.0 on a real phone. Still to do in Play Console: data safety answers
+(`store-assets/play/data-safety.md`), the public privacy and account deletion pages
+(`play asset/privacy-site/dist`), a sign-in for Google's reviewer, and new phone screenshots.
+
+## Previous upload copy — customer 1.20 (22), 2026-12-22
 
 | Item | Value |
 |---|---|

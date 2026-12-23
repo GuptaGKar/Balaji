@@ -82,6 +82,9 @@ secrets = "env(SEND_SMS_HOOK_SECRET)"
 [functions.send-sms-hook]
 verify_jwt = false
 
+[functions.cleanup-media]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 policy = "per_worker"

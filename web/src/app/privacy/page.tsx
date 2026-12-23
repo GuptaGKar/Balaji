@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "How Balaji Provision Store collects, uses and deletes customer and staff data.",
 };
 
-const updated = "22 December 2026";
+const updated = "23 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -46,6 +46,11 @@ export default function PrivacyPage() {
               phone&apos;s speech service (usually Google&apos;s) turns it into text. We do not
               record, keep or receive the sound. You can type the list instead.
             </li>
+            <li>
+              Your sign-in code, only if you agree when your phone asks. The app then reads that one
+              SMS to fill in the code for you. It cannot see your other messages, and we do not keep
+              the message. You can type the code instead.
+            </li>
             <li>Photos and videos uploaded with orders or for dispatch and delivery proof.</li>
             <li>
               Payment method and status for cash-on-delivery orders. We do not receive card numbers.
@@ -57,8 +62,8 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p className="mt-2">
-            We do not use advertising SDKs, sell personal data, or collect contacts or SMS for this
-            version of the app.
+            We do not use advertising SDKs, sell personal data, or collect your contacts or SMS
+            messages.
           </p>
         </section>
 
@@ -87,17 +92,15 @@ export default function PrivacyPage() {
           <p className="mt-2">
             You can delete your account in the customer app under Profile &gt; Privacy &amp; account
             &gt; Delete my account. Active orders must be completed or cancelled first. Deletion
-            removes your name, phone number, saved addresses and credentials, and disables sign-in.
+            removes your name, phone number, saved addresses and credentials, your item requests,
+            reviews, favourites, stock alerts, referral code and notification settings, and disables
+            sign-in. Your order photos and delivery photos or videos are erased shortly afterwards.
             Completed order and bill amounts are kept in an anonymised form for accounting, tax and
             legal records. See the{" "}
             <Link className="font-semibold text-primary-700" href="/account-deletion">
               account deletion page
             </Link>{" "}
             for the web request route.
-          </p>
-          <p className="mt-2">
-            Product requests, review comments, order photos and delivery proof may remain after
-            in-app deletion. Contact the store about any remaining data.
           </p>
         </section>
 

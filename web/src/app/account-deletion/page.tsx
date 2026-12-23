@@ -28,8 +28,8 @@ export default function AccountDeletionPage() {
             <li>Type DELETE and confirm.</li>
           </ol>
           <p className="mt-2">
-            The app signs you out and removes your name, phone number, saved addresses and sign-in
-            credentials. Active orders must be completed or cancelled first.
+            The app signs you out and removes your personal data straight away. Your photos are
+            erased shortly afterwards. Active orders must be completed or cancelled first.
           </p>
         </section>
 
@@ -49,14 +49,12 @@ export default function AccountDeletionPage() {
           <h2 className="text-lg font-semibold">What is deleted and what is retained</h2>
           <p className="mt-2">
             We delete your profile name, phone, login identifiers, saved addresses, location
-            coordinates and active sign-in sessions. Completed order and bill amounts are retained
-            in an anonymised form for accounting, tax and legal records; item names, quantities and
-            totals remain without your personal details. We do not keep your phone number or address
-            for marketing after deletion.
-          </p>
-          <p className="mt-2">
-            Product requests, review comments, order photos and delivery proof may remain after
-            in-app deletion. Contact the store about any remaining data.
+            coordinates and active sign-in sessions. We also delete your item requests, reviews,
+            favourites, stock alerts, referral code, notification settings, order photos, and
+            delivery photos or videos. Completed order and bill amounts are retained in an
+            anonymised form for accounting, tax and legal records; item names, quantities and totals
+            remain without your personal details. We do not keep your phone number or address for
+            marketing after deletion.
           </p>
         </section>
 

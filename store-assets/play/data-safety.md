@@ -16,9 +16,10 @@ submitting. This worksheet does not replace Play Console's questionnaire.
 | Order history | Yes | No | No | Fulfilment, bills, support |
 | Payment info | No card data | No | — | Cash on delivery only |
 | App interactions | Yes (orders, bills) | No | No | App functionality |
-| Photos and videos | Yes | No | Yes | One optional photo attached to an order at checkout (for example a handwritten list) |
+| Photos and videos | Yes | No | Yes | Optional photos: one with an order at checkout, or one with an item request |
 | Device or other IDs | Yes | No | No | Firebase Cloud Messaging registration token and Firebase Installation ID, uploaded to `device_tokens` after sign-in for order-status push notifications. Not an advertising ID; no advertising SDK |
-| Contacts, SMS | No | No | — | Not collected |
+| Voice or sound recordings | No | No | — | The microphone is open only while the customer speaks a shopping list. The phone's own speech service turns it into text; the app and the store never receive the sound |
+| Contacts, SMS | No | No | — | Not collected. With the customer's agreement, Google's SMS User Consent box gives the app the one sign-in SMS, used on the phone to fill in the code. No SMS permission |
 | Crash logs | No crash/analytics SDK in current build | No | — | Only hosting/provider logs if enabled |
 
 Evidence for the two rows added on 2026-11-13: `firebase-messaging` is in the
@@ -44,7 +45,9 @@ present in the dependency list.
 - Web: `https://<deployed-domain>/account-deletion`.
 - Phone: 9837803293.
 - Deletes: name, phone, addresses, location coordinates, credentials, active
-  sessions. Retains anonymised completed order/bill amounts for accounting, tax
+  sessions, item requests, reviews, favourites, stock alerts, referral code and
+  notification tokens. Order photos and delivery photos or videos are queued and
+  erased within minutes. Retains anonymised completed order/bill amounts for accounting, tax
   and legal records. Active orders must be completed or cancelled first.
 
 ## Staff app (`com.balaji.provision.staff`)
