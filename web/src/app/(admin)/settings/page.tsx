@@ -148,6 +148,9 @@ export default function SettingsPage() {
   const [closeTime, setCloseTime] = useState("10:00 PM");
   const [autoHours, setAutoHours] = useState(false);
   const [autoHoursSaving, setAutoHoursSaving] = useState(false);
+  const [maxOpenOrders, setMaxOpenOrders] = useState("");
+  const [verifiedPhone, setVerifiedPhone] = useState(false);
+  const [orderRulesSaving, setOrderRulesSaving] = useState(false);
   const [deliveryFeeRupees, setDeliveryFeeRupees] = useState("");
   const [chargeThresholdRupees, setChargeThresholdRupees] = useState("");
   const [freeThresholdRupees, setFreeThresholdRupees] = useState("");
@@ -188,6 +191,9 @@ export default function SettingsPage() {
     setOpenTime(settings.weekly_hours?.operating_hours?.[0] || "08:00 AM");
     setCloseTime(settings.weekly_hours?.operating_hours?.[1] || "10:00 PM");
     setAutoHours(Boolean((data as { auto_open_close?: boolean }).auto_open_close));
+    const rules = data as { max_open_orders?: number | null; require_verified_phone?: boolean };
+    setMaxOpenOrders(rules.max_open_orders ? String(rules.max_open_orders) : "");
+    setVerifiedPhone(Boolean(rules.require_verified_phone));
     setDeliveryFeeRupees(paiseToInput(settings.delivery_fee_paise));
     setChargeThresholdRupees(paiseToInput(settings.delivery_charge_threshold_paise));
     setFreeThresholdRupees(paiseToInput(settings.free_delivery_threshold_paise));
@@ -473,6 +479,28 @@ export default function SettingsPage() {
       setSaveError(err instanceof Error ? err.message : "Failed to save store settings");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveOrderRules = async () => {
+    const limit = maxOpenOrders.trim() === "" ? null : Number(maxOpenOrders);
+    if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+      toast.error("Open orders per customer must be a whole number from 1 to 100, or empty.");
+      return;
+    }
+    setOrderRulesSaving(true);
+    try {
+      const { data: result, error } = await createClient().rpc("save_order_rules", {
+        p_max_open_orders: limit,
+        p_require_verified_phone: verifiedPhone,
+      });
+      if (error) throw new Error(error.message);
+      if (result?.error) throw new Error(result.message);
+      toast.success("Order rules saved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Order rules could not be saved");
+    } finally {
+      setOrderRulesSaving(false);
     }
   };
 
@@ -836,6 +864,61 @@ export default function SettingsPage() {
               Online payments are disabled until the payment gate is approved. Saving settings
               cannot enable them.
             </div>
+          </div>
+        </Section>
+
+        <Section
+          title="Order rules"
+          description="Protect your stock from fake orders. These have their own save button."
+        >
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="max-open-orders"
+                className="block text-sm font-semibold text-slate-700 mb-1"
+              >
+                Open orders per customer
+              </label>
+              <input
+                id="max-open-orders"
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                value={maxOpenOrders}
+                onChange={(e) => setMaxOpenOrders(e.target.value)}
+                aria-describedby="max-open-orders-help"
+                className="w-full md:w-64 px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-primary-500"
+                placeholder="Leave empty for no limit"
+              />
+              <span id="max-open-orders-help" className="text-xs text-slate-500 mt-1 block">
+                An order is open until it is delivered, cancelled or rejected. Close old waiting
+                orders first, because they count too.
+              </span>
+            </div>
+            <div className="flex items-start gap-3">
+              <input
+                id="verified-phone"
+                type="checkbox"
+                checked={verifiedPhone}
+                onChange={(e) => setVerifiedPhone(e.target.checked)}
+                className="mt-1 h-5 w-5 accent-primary-600"
+              />
+              <label htmlFor="verified-phone" className="text-sm text-slate-700">
+                <span className="block font-semibold text-slate-900">
+                  Only customers with a verified phone number can order
+                </span>
+                Everyone who signs in with a code already has one.
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={saveOrderRules}
+              disabled={orderRulesSaving || !online}
+              className="px-4 py-2 rounded-xl text-sm font-bold text-primary-700 border border-primary-300 hover:bg-primary-50 focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
+            >
+              {orderRulesSaving ? "Saving..." : "Save order rules"}
+            </button>
           </div>
         </Section>
 

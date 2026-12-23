@@ -3934,3 +3934,16 @@ DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents
   links are refused, signed-in users cannot write orders directly, and the clean-up job is scheduled.
   Nothing was erased. **Not run:** a real account deletion on the live shop, and opening a delivery photo
   on a real phone after the change.
+
+## Order rules and text limits — 2026-12-23 (owner decision)
+
+- **Owner's choice:** at most 3 open orders per customer, and only customers with a verified phone number
+  can order. Built as settings (`max_open_orders`, `require_verified_phone`), **off by default**, on the
+  dashboard under Settings > Order rules (`20261226000003_order_misuse_limits.sql`, test 073).
+- **Off until old orders are closed:** open means not yet delivered, cancelled or rejected, so old waiting
+  orders count. The owner turns the rules on after closing them.
+- **Always on:** a product may appear only once in an order, as when changing one, because the per-order
+  limit is checked per line; and notes, names, reviews, reasons and addresses have a length limit above
+  anything the apps send.
+- The apps show the server's own message, so no app update is needed.
+- **Open:** item requests still have no limit on how many a customer can send.
