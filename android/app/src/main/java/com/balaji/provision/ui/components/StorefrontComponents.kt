@@ -102,7 +102,7 @@ import com.balaji.provision.domain.model.formatPaise
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.BalajiText
 import com.balaji.provision.ui.theme.appColors
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
 /**
@@ -704,12 +704,14 @@ private fun CategoryArtwork(
         contentAlignment = Alignment.Center
     ) {
         if (category.imagePath != null) {
-            SubcomposeAsyncImage(
+            var loaded by remember(category.imagePath) { mutableStateOf(false) }
+            if (!loaded) CategoryFallbackIcon(category.name, iconSize, contentColor)
+            AsyncImage(
                 model = category.imagePath,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                loading = { CategoryFallbackIcon(category.name, iconSize, contentColor) },
-                error = { CategoryFallbackIcon(category.name, iconSize, contentColor) },
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)

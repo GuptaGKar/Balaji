@@ -33,9 +33,12 @@ class BalajiApplication : Application() {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(64L * 1024 * 1024)
+                    .maxSizeBytes(200L * 1024 * 1024)
                     .build()
             }
+            // Most picture hosts ask for a check every hour, which left the shelves blank until each
+            // one had answered. A new picture always has a new address, so the copy here is right.
+            .respectCacheHeaders(false)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()

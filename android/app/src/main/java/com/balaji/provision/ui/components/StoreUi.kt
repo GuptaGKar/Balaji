@@ -4,7 +4,6 @@ import com.balaji.provision.ui.theme.BalajiDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -38,11 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -51,13 +53,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Scale
 import com.balaji.provision.BuildConfig
@@ -462,18 +466,22 @@ fun ProductThumb(
                     .transformations(SquarePhoto(whole = wholePhoto))
                     .build()
             }
-            SubcomposeAsyncImage(
+            var loaded by remember(usableImage) { mutableStateOf(false) }
+            ThumbInitials(initials, visible = { !loaded })
+            AsyncImage(
                 model = request,
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
                 colorFilter = ColorFilter.tint(plate, BlendMode.Modulate),
-                loading = { ThumbInitials(initials) },
-                error = { ThumbInitials(initials) },
-                onError = { failures += 1 },
+                onSuccess = { loaded = true },
+                onError = {
+                    loaded = false
+                    failures += 1
+                },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            ThumbInitials(initials)
+            ThumbInitials(initials, visible = { true })
         }
     }
 }
@@ -482,36 +490,50 @@ fun ProductThumb(
 internal fun photoRetryDelayMs(failures: Int): Long =
     (3_000L shl (2 * (failures - 1)).coerceIn(0, 8)).coerceAtMost(300_000L)
 
+/**
+ * The letter shown where a product has no photo, or not yet.
+ *
+ * It is drawn, not composed: it sits under every photo in a scrolling grid, and [visible] is read
+ * only while drawing, so a photo that arrives does not compose anything again.
+ */
 @Composable
-private fun ThumbInitials(initials: String) {
+private fun ThumbInitials(initials: String, visible: () -> Boolean) {
     // A single small letter floating in an empty tile read as a missing image, especially
     // in the large product-details hero. A soft brand medallion scales with the available
     // box (40 dp search row → 100 dp rail card → full-width hero) so every no-image product
     // still looks deliberate.
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        val side = minOf(maxWidth, maxHeight)
-        val medallion = (side * 0.50f).coerceIn(24.dp, 112.dp)
-        val letterSize = (medallion.value * 0.42f).coerceIn(12f, 42f).sp
-        Box(
-            modifier = Modifier
-                .size(medallion)
-                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = initials,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = letterSize,
-                    lineHeight = letterSize * 1.05f,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
-    }
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val style = MaterialTheme.typography.titleLarge
+    val medallionColor = MaterialTheme.colorScheme.primaryContainer
+    val letterColor = MaterialTheme.colorScheme.onPrimaryContainer
+    Spacer(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                if (!visible()) return@drawWithCache onDrawBehind { }
+                val medallion = (size.minDimension.toDp() * 0.50f).coerceIn(24.dp, 112.dp)
+                val letterSize = (medallion.value * 0.42f).coerceIn(12f, 42f).sp
+                val letter = measurer.measure(
+                    text = initials,
+                    style = style.copy(
+                        color = letterColor,
+                        fontSize = letterSize,
+                        lineHeight = letterSize * 1.05f,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                onDrawBehind {
+                    drawCircle(color = medallionColor, radius = medallion.toPx() / 2f)
+                    drawText(
+                        letter,
+                        topLeft = Offset(
+                            (size.width - letter.size.width) / 2f,
+                            (size.height - letter.size.height) / 2f
+                        )
+                    )
+                }
+            }
+    )
 }
 
 /** Centered loading state with a short explanation. */

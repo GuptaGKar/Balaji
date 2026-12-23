@@ -85,7 +85,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import com.balaji.provision.domain.model.Category
 import com.balaji.provision.domain.model.Product
 import com.balaji.provision.ui.catalog.ProductViewModel
@@ -644,12 +644,14 @@ private fun CatalogueCategoryTile(
             contentAlignment = Alignment.Center
         ) {
             if (imageUrl != null) {
-                SubcomposeAsyncImage(
+                var loaded by remember(imageUrl) { mutableStateOf(false) }
+                if (!loaded) CatalogueCategoryFallback(category.slug, contentColor)
+                AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    loading = { CatalogueCategoryFallback(category.slug, contentColor) },
-                    error = { CatalogueCategoryFallback(category.slug, contentColor) },
+                    onSuccess = { loaded = true },
+                    onError = { loaded = false },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(7.dp)

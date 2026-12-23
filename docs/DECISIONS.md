@@ -3947,3 +3947,45 @@ DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents
   anything the apps send.
 - The apps show the server's own message, so no app update is needed.
 - **Open:** item requests still have no limit on how many a customer can send.
+
+## Speed of the customer app — 2026-12-23 (owner report: 2.0 lags)
+
+- **Speed profile:** the app shipped Android's compile rules only for its libraries, so its own screens ran
+  uncompiled until the phone had been idle and charging for a while. `src/main/baseline-prof.txt` now covers
+  them. Google Play applies it when the app is installed. On other installs the profileinstaller library does;
+  it was updated because the old one refuses newer Android versions.
+- **Basket and keyboard:** the shell read both, and it holds the navigation graph, so every tap on Add and
+  every frame of the keyboard sliding built the graph again. Only the navigation pill reads them now.
+- **Only what changed is drawn again:** `compose_stability.conf` tells the compiler that view models and the
+  navigation controller are compared by identity. A new view model that a composable takes belongs in it.
+  Home and the product list keep one instance of each action and work out shelves only from the catalogue.
+- **Pictures:** one plain image per photo over a drawn letter, instead of a second composition per picture,
+  and photos stay on the phone (200 MB) without an hourly check. Safe because a new upload has a new address.
+- **Search** cuts the catalogue into words once per catalogue. **Hindi** labels are matched once.
+- **Measured** on this computer's emulator against the test shop with 437 products, fast scrolling of the
+  full list; work on the drawing thread, and frames over 16.6 ms:
+
+  | | Work | Slow frames |
+  |---|---|---|
+  | 2.0 (24), uncompiled, as installed by hand | 1,585 ms | 32 of 100 |
+  | 2.0 (24), fully compiled, two runs | 623 and 664 ms | 8 of 100, 9 of 115 |
+  | 2.0 (25), fully compiled, two runs | 514 and 490 ms | 6 of 110, 5 of 97 |
+  | 2.0 (25), installed with its profile, as Google Play does | 429 ms | 2 of 104 |
+
+  Uncompiled, (25) was no faster than (24) at scrolling (1,825 ms, 31 of 92): the profile matters most. Adding
+  to the basket, uncompiled: 747 and 772 ms before; 429, 668 and 396 ms after. Emulator numbers show the
+  difference, not a phone's real speed.
+- **On a Galaxy A34 (Android 16)**, 2.0 (24) had been installed by hand, so Android ran it uncompiled. The same
+  scrolling of Home, frames that came late:
+
+  | | Late frames |
+  |---|---|
+  | (24) uncompiled, power saving on | 33 of 333 |
+  | (24) fully compiled, power saving on, two runs | 26 of 480, 27 of 443 |
+  | (24) fully compiled, power saving off | 63 of 1,023 on Home; 0 of 1,316 in the product list |
+
+  With power saving off nearly all late frames fell at one part of Home and were spent sending pictures and
+  shapes to the screen, not in the app's own code. **Not run:** (25) on a real phone, and an older (24) as Google
+  Play would have installed it.
+- **Open:** category pictures are up to 1.4 MB each for a small circle, and about 300 product pictures come
+  from other websites, so they load at those sites' speed.

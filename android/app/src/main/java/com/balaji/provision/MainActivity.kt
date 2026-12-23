@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -472,7 +473,6 @@ private fun CustomerShell(
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { productViewModel.reloadIfNeeded() }
     }
-    val cart by cartViewModel.cart.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route.orEmpty()
 
@@ -579,12 +579,10 @@ private fun CustomerShell(
                 // which parks the pill across the middle of whatever the customer is typing into -
                 // measured on the empty catalogue, where it covered the "Clear search" button. Back
                 // dismisses the keyboard first, so the pill comes straight back.
-                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                if (showBottomBar && !imeVisible) {
-                    NavPill(
+                if (showBottomBar) {
+                    CustomerNavPill(
                         navController = navController,
-                        cartCount = cart.items.size,
-                        onSelect = { route -> navigateToTab(navController, route) },
+                        cartViewModel = cartViewModel,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -593,6 +591,30 @@ private fun CustomerShell(
                 }
             }
         }
+    }
+}
+
+/**
+ * The pill with what it needs from the basket and the keyboard. The shell must not read either: it
+ * holds the navigation graph, and every change of theirs would build the whole graph again.
+ */
+@Composable
+private fun CustomerNavPill(
+    navController: NavHostController,
+    cartViewModel: CartViewModel,
+    modifier: Modifier = Modifier
+) {
+    val cart by cartViewModel.cart.collectAsState()
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    if (!imeVisible) {
+        NavPill(
+            navController = navController,
+            cartCount = cart.items.size,
+            onSelect = { route -> navigateToTab(navController, route) },
+            modifier = modifier
+        )
     }
 }
 
@@ -624,7 +646,6 @@ fun AppNavHost(
     language: AppLanguage = AppLanguage.ENGLISH,
     onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
-    val favouriteState by favouritesViewModel.state.collectAsState()
     // Going back to Home after a theme toggle plays the ink reveal there. The default cross-fade
     // would show Profile and Home on top of each other inside the opening circle, so that one
     // return swaps screens instantly. Every other navigation keeps the default fade.
@@ -740,6 +761,7 @@ fun AppNavHost(
             val isLoading by productViewModel.isLoading.collectAsState()
             val catalogueError by productViewModel.error.collectAsState()
             val cart by cartViewModel.cart.collectAsState()
+            val favouriteState by favouritesViewModel.state.collectAsState()
 
             // Resolve the pack group from the live catalogue. The id passed in is
             // either a standalone product or any member of a variant group.

@@ -19,7 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
@@ -69,60 +69,56 @@ fun Modifier.liquidGlass(
     val rimStops = if (darkTheme) glass.DarkRimStops else glass.RimStops
     val specularAlpha = if (darkTheme) 0.14f else glass.SpecularAlpha
     val shadeAlpha = if (darkTheme) 0.28f else glass.ShadeAlpha
-    drawWithContent {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val path = Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> addRect(outline.rect)
-            is Outline.Rounded -> addRoundRect(outline.roundRect)
-            is Outline.Generic -> addPath(outline.path)
-            else -> addRect(size.toRect())
+    drawWithCache {
+        // Made once per size and kept: this is on every card of a scrolling grid.
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val path = Path().apply {
+            when (outline) {
+                is Outline.Rectangle -> addRect(outline.rect)
+                is Outline.Rounded -> addRoundRect(outline.roundRect)
+                is Outline.Generic -> addPath(outline.path)
+                else -> addRect(size.toRect())
+            }
         }
-    }
-
-    if (fill != null) {
-        val (topAlpha, bottomAlpha) = glass.fillAlphas(fill.alpha)
-        drawPath(
-            path = path,
-            brush = Brush.verticalGradient(
-                colors = listOf(fill.copy(alpha = topAlpha), fill.copy(alpha = bottomAlpha)),
+        val fillBrush = fill?.let {
+            val (topAlpha, bottomAlpha) = glass.fillAlphas(it.alpha)
+            Brush.verticalGradient(
+                colors = listOf(it.copy(alpha = topAlpha), it.copy(alpha = bottomAlpha)),
                 startY = 0f,
                 endY = size.height
             )
+        }
+        val rimBrush = Brush.linearGradient(
+            colorStops = rimStops.toTypedArray(),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
         )
-    }
+        val rimStroke = Stroke(width = glass.RimWidth.toPx())
+        val specularBrush = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = specularAlpha), Color.Transparent),
+            startY = 0f,
+            endY = glass.SpecularHeight.toPx()
+        )
+        val shadeBrush = Brush.verticalGradient(
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = shadeAlpha)),
+            startY = (size.height - glass.ShadeHeight.toPx()).coerceAtLeast(0f),
+            endY = size.height
+        )
 
-    drawContent()
+        onDrawWithContent {
+            if (fillBrush != null) drawPath(path = path, brush = fillBrush)
 
-    // The rim, the specular band and the shade are painted over the content, so everything
-    // happens inside a clip of the shape: a gradient rect would otherwise square off the
-    // rounded corners it is meant to be following.
-    clipPath(path) {
-        drawPath(
-            path = path,
-            brush = Brush.linearGradient(
-                colorStops = rimStops.toTypedArray(),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            ),
-            style = Stroke(width = glass.RimWidth.toPx())
-        )
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = specularAlpha), Color.Transparent),
-                startY = 0f,
-                endY = glass.SpecularHeight.toPx()
-            )
-        )
-        val shadeTop = (size.height - glass.ShadeHeight.toPx()).coerceAtLeast(0f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = shadeAlpha)),
-                startY = shadeTop,
-                endY = size.height
-            )
-        )
-    }
+            drawContent()
+
+            // The rim, the specular band and the shade are painted over the content, so everything
+            // happens inside a clip of the shape: a gradient rect would otherwise square off the
+            // rounded corners it is meant to be following.
+            clipPath(path) {
+                drawPath(path = path, brush = rimBrush, style = rimStroke)
+                drawRect(brush = specularBrush)
+                drawRect(brush = shadeBrush)
+            }
+        }
     }
 }
 

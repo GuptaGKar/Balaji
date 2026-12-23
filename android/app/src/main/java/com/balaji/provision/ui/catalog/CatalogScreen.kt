@@ -51,6 +51,8 @@ import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -237,7 +239,46 @@ fun CatalogScreen(
 
     // Read once, above the content switch: the empty state shrinks itself when the keyboard
     // steals half the screen, and it cannot see this value from inside the `when` arms.
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Derived, so the screen is composed twice while the keyboard slides and not on every frame.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+
+    val cartItems = remember(cart.items) { cart.items.associateBy { it.productId } }
+    // One instance each, so adding one item draws one card again and not the whole grid.
+    val latestKeepSearch by rememberUpdatedState { keepSearch() }
+    val latestOpenProduct by rememberUpdatedState(onNavigateToProduct)
+    val openProduct = remember {
+        { product: Product ->
+            latestKeepSearch()
+            latestOpenProduct(product.id)
+        }
+    }
+    val addProduct = remember(cartViewModel) {
+        { product: Product ->
+            latestKeepSearch()
+            cartViewModel.addItem(product.id, product.minQty)
+        }
+    }
+    val increaseProduct = remember(cartViewModel) {
+        { product: Product, qty: Long ->
+            cartViewModel.updateQuantity(
+                product.id,
+                (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
+            )
+        }
+    }
+    val decreaseProduct = remember(cartViewModel) {
+        { product: Product, qty: Long ->
+            cartViewModel.updateQuantity(product.id, qty - product.stepQty)
+        }
+    }
+    val weighProduct = remember {
+        { product: Product ->
+            latestKeepSearch()
+            weightDialogProduct = product
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header: back, title, search.
@@ -561,42 +602,20 @@ fun CatalogScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(visibleProducts, key = { it.id }) { product ->
-                        val cartItem = cart.items.firstOrNull { line ->
-                            line.productId == product.id
-                        }
+                    items(
+                        visibleProducts,
+                        key = { it.id },
+                        contentType = { "product" }
+                    ) { product ->
+                        val cartItem = cartItems[product.id]
                         ProductGridCard(
                             product = product,
                             cartItem = cartItem,
-                            onOpenDetails = {
-                                keepSearch()
-                                onNavigateToProduct(product.id)
-                            },
-                            onAdd = {
-                                keepSearch()
-                                cartViewModel.addItem(product.id, product.minQty)
-                            },
-                            onIncrease = {
-                                cartItem?.let { line ->
-                                    cartViewModel.updateQuantity(
-                                        product.id,
-                                        (line.qtyBase + product.stepQty)
-                                            .coerceAtMost(product.maxOrderQty)
-                                    )
-                                }
-                            },
-                            onDecrease = {
-                                cartItem?.let { line ->
-                                    cartViewModel.updateQuantity(
-                                        product.id,
-                                        line.qtyBase - product.stepQty
-                                    )
-                                }
-                            },
-                            onWeight = {
-                                keepSearch()
-                                weightDialogProduct = product
-                            }
+                            onOpenDetails = { openProduct(product) },
+                            onAdd = { addProduct(product) },
+                            onIncrease = { cartItem?.let { increaseProduct(product, it.qtyBase) } },
+                            onDecrease = { cartItem?.let { decreaseProduct(product, it.qtyBase) } },
+                            onWeight = { weighProduct(product) }
                         )
                     }
                     } // end real grid branch

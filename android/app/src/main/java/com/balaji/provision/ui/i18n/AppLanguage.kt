@@ -3,6 +3,7 @@ package com.balaji.provision.ui.i18n
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Languages the customer app can display its own interface in.
@@ -36,9 +37,21 @@ class AppStrings(
     private val hindi: Map<String, String> = AllHindiStrings,
     private val dynamicHindi: List<Pair<Regex, String>> = AllHindiDynamicStrings
 ) {
+    /**
+     * Labels already looked up. Without it every price and product name on a screen ran through
+     * some hundred patterns each time it was drawn again. Emptied when it grows past any screen.
+     */
+    private val seen = ConcurrentHashMap<String, String>()
+
     fun text(english: String): String {
         if (language != AppLanguage.HINDI) return english
         hindi[english]?.let { return it }
+        seen[english]?.let { return it }
+        if (seen.size >= SEEN_MAX) seen.clear()
+        return translated(english).also { seen[english] = it }
+    }
+
+    private fun translated(english: String): String {
         // Composed labels ("Your Cart (3)") keep the store's own words for names and
         // amounts; only the sentence around them is translated.
         return dynamicHindi.firstOrNull { (pattern, _) -> pattern.matches(english) }
@@ -50,6 +63,10 @@ class AppStrings(
     fun format(template: String, vararg args: Any): String {
         val translated = text(template)
         return if (args.isEmpty()) translated else String.format(translated, *args)
+    }
+
+    private companion object {
+        const val SEEN_MAX = 3_000
     }
 }
 

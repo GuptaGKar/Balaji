@@ -263,4 +263,26 @@ class ProductSearchTest {
 
         assertTrue(ProductSearch.search(products, listOf(dairy), "1000g").isEmpty())
     }
+
+    @Test
+    fun `a changed catalogue or word list is searched afresh`() {
+        // The last catalogue's names are kept cut up between searches. New prices, new stock and
+        // new other names must never be answered from the old ones.
+        val before = listOf(product("milk", "Amul Milk", pricePaise = 3000))
+        assertEquals(before, ProductSearch.search(before, listOf(dairy), "milk"))
+
+        val after = listOf(
+            product("milk", "Amul Milk", pricePaise = 3200),
+            product("milk2", "Mother Dairy Milk")
+        )
+        assertEquals(after, ProductSearch.search(after, listOf(dairy), "milk"))
+        assertEquals(before, ProductSearch.search(before, listOf(dairy), "milk"))
+
+        assertTrue(ProductSearch.search(after, listOf(dairy), "zzpaste").isEmpty())
+        val words = SearchWords(byProduct = mapOf("milk2" to listOf("Zzpaste")))
+        assertEquals(
+            listOf("milk2"),
+            ProductSearch.search(after, listOf(dairy), "zzpaste", words).map { it.id }
+        )
+    }
 }

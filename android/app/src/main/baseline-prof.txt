@@ -1,0 +1,19 @@
+# What Android compiles when the app is installed, instead of after days of use. Without it our own
+# screens run uncompiled at first and scroll badly; the libraries bring rules only for themselves.
+HSPLcom/balaji/provision/**->**(**)**
+Lcom/balaji/provision/**;
+HSPLcoil/**->**(**)**
+Lcoil/**;
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
+HSPLokio/**->**(**)**
+Lokio/**;
+HSPLretrofit2/**->**(**)**
+Lretrofit2/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/serialization/json/**->**(**)**
+Lkotlinx/serialization/json/**;
+HSPLkotlin/collections/**->**(**)**
+HSPLkotlin/text/**->**(**)**
+HSPLkotlin/sequences/**->**(**)**

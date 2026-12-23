@@ -75,7 +75,7 @@ object ProductSearch {
         if (tokens.isEmpty()) return products
 
         val phrase = normalize(query)
-        val entries = products.map { Entry(it, words.byProduct[it.id].orEmpty()) }
+        val entries = entriesOf(products, words)
         val segments = segments(tokens, words, entries)
         val scored = entries.mapNotNull { entry ->
             val product = entry.product
@@ -115,7 +115,7 @@ object ProductSearch {
      * names and near spellings included; a description, pack size or category does not.
      */
     fun nameTest(products: List<Product>, words: SearchWords = SearchWords.None): (String) -> Boolean {
-        val entries = products.map { Entry(it, words.byProduct[it.id].orEmpty()) }
+        val entries = entriesOf(products, words)
         return test@{ query ->
             val tokens = meaningfulTokens(query)
             // One or two letters start or sit inside far too many names to say anything.
@@ -134,7 +134,7 @@ object ProductSearch {
         // NFC: the same Hindi letter can be typed as one character or as two. Combining marks
         // are part of a word; without \p{M} "चीनी" was cut into single consonants.
         Normalizer.normalize(query.trim().lowercase(), Normalizer.Form.NFC)
-            .split(Regex("[^\\p{L}\\p{M}\\p{N}.]+"))
+            .split(NOT_A_WORD_OR_DOT)
             .map { it.trim('.') }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -145,7 +145,22 @@ object ProductSearch {
         return all.filterNot { it in FILLERS }.ifEmpty { all }
     }
 
+    private val NOT_A_WORD_OR_DOT = Regex("[^\\p{L}\\p{M}\\p{N}.]+")
+    private val NOT_A_WORD = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+
     private val FILLERS = setOf("ka", "ki", "ke", "का", "की", "के")
+
+    private class Prepared(val products: List<Product>, val words: SearchWords, val entries: List<Entry>)
+
+    @Volatile
+    private var prepared: Prepared? = null
+
+    /** The last catalogue's entries, kept for as long as the same list is searched. */
+    private fun entriesOf(products: List<Product>, words: SearchWords): List<Entry> {
+        prepared?.let { if (it.products === products && it.words === words) return it.entries }
+        return products.map { Entry(it, words.byProduct[it.id].orEmpty()) }
+            .also { prepared = Prepared(products, words, it) }
+    }
 
     /** A product with its name already cut up, so one search does that work once per product. */
     private class Entry(val product: Product, otherNames: List<String>) {
@@ -411,7 +426,7 @@ object ProductSearch {
     }
 
     private fun normalize(value: String): String =
-        composed(value).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
+        composed(value).replace(NOT_A_WORD, " ").trim()
 
     private fun compact(value: String): String =
         // Vowel signs are marks, not letters; dropping them would make चना and चीनी look alike.

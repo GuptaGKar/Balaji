@@ -139,7 +139,7 @@ fun HomeScreen(
     val catalogueError by productViewModel.error.collectAsState()
     val cart by cartViewModel.cart.collectAsState()
 
-    val cartItems = cart.items.associateBy { it.productId }
+    val cartItems = remember(cart.items) { cart.items.associateBy { it.productId } }
     val cartQuote by cartViewModel.quote.collectAsState()
     val address = accountState.addresses.firstOrNull { it.isDefault }
         ?: accountState.addresses.firstOrNull()
@@ -157,14 +157,23 @@ fun HomeScreen(
     // the storefront: init() ran once per ViewModel and the ViewModel survives tab changes.
     LaunchedEffect(Unit) { viewModel.refreshStorefront() }
 
-    val categoryIds = groups.map { it.categoryId }.toSet()
-    val visibleCategories = categories.filter { it.id in categoryIds }
-    val inStockGroups = groups.filter { group -> group.variants.any { it.isInStock } }
+    // Everything below comes from the catalogue alone, so it is worked out when that changes and
+    // not each time the basket or its quote does.
+    val visibleCategories = remember(groups, categories) {
+        val categoryIds = groups.mapTo(HashSet()) { it.categoryId }
+        categories.filter { it.id in categoryIds }
+    }
     // Catalogue order is alphabetical, so the first ten groups were four sauces and
     // two atta packs. Taking one group per category in turn shows the whole store.
-    val variedGroups = remember(inStockGroups) { roundRobinBy(inStockGroups) { it.categoryId } }
-    val freshPicks = variedGroups.take(10)
-    val moreToExplore = variedGroups.drop(10).take(10)
+    val variedGroups = remember(groups) {
+        roundRobinBy(groups.filter { group -> group.variants.any { it.isInStock } }) { it.categoryId }
+            .take(20)
+    }
+    val freshPicks = remember(variedGroups) { variedGroups.take(10) }
+    val moreToExplore = remember(variedGroups) { variedGroups.drop(10) }
+    val productsById = remember(groups) {
+        groups.flatMap { it.variants }.associateBy { it.id }
+    }
 
     // The board's "Buy Again" shelf: the customer's own order history, matched back to products
     // that are still in the catalogue. Ids come from HomeViewModel (RLS-scoped to this account)
@@ -172,9 +181,11 @@ fun HomeScreen(
     // discontinued item or somebody else's basket. Empty while signed out or with no orders -
     // the shelf then does not render at all, instead of showing a heading with nothing under it.
     val buyAgainGroups = remember(state.orderedProductIds, groups) {
-        state.orderedProductIds
-            .mapNotNull { id -> groups.firstOrNull { group -> group.variants.any { it.id == id } } }
-            .take(10)
+        val groupOf = HashMap<String, ProductVariantGroup>()
+        groups.forEach { group ->
+            group.variants.forEach { if (it.id !in groupOf) groupOf[it.id] = group }
+        }
+        state.orderedProductIds.mapNotNull(groupOf::get).take(10)
     }
 
     // Composed content replaces the default shelves once a manager has made any, except Buy
@@ -208,6 +219,26 @@ fun HomeScreen(
         )
     }
 
+    // One instance for the life of the screen. A new one each time made every card on Home draw
+    // again whenever one item was added to the basket.
+    val onAdd = remember(cartViewModel) {
+        { product: Product -> cartViewModel.addItem(product.id, product.minQty) }
+    }
+    val onIncrease = remember(cartViewModel) {
+        { product: Product, qty: Long ->
+            cartViewModel.updateQuantity(
+                product.id,
+                (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
+            )
+        }
+    }
+    val onDecrease = remember(cartViewModel) {
+        { product: Product, qty: Long ->
+            cartViewModel.updateQuantity(product.id, qty - product.stepQty)
+        }
+    }
+    val onWeight = remember { { product: Product -> weightProduct = product } }
+
     // Only describe delivery when the server quote matches what is in the basket.
     val basketHint = cartQuote
         ?.takeIf { q -> q.lines.count { !it.isFreeItem } == cart.items.size }
@@ -224,7 +255,7 @@ fun HomeScreen(
     // built-in shelves when there are none. Only one of them is ever drawn.
     val buyAgainShelf: LazyListScope.() -> Unit = {
         if (buyAgainGroups.isNotEmpty()) {
-            item(key = "buy_again_header") {
+            item(key = "buy_again_header", contentType = "shelf_header") {
                 SectionHeader(
                     title = "Buy Again",
                     subtitle = null,
@@ -238,24 +269,15 @@ fun HomeScreen(
                     )
                 )
             }
-            item(key = "buy_again_row") {
+            item(key = "buy_again_row", contentType = "shelf") {
                 ProductRail(
                     groups = buyAgainGroups,
                     cartItems = cartItems,
                     onOpenProduct = onNavigateToProduct,
-                    onAdd = { product ->
-                        cartViewModel.addItem(product.id, product.minQty)
-                    },
-                    onIncrease = { product, qty ->
-                        cartViewModel.updateQuantity(
-                            product.id,
-                            (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
-                        )
-                    },
-                    onDecrease = { product, qty ->
-                        cartViewModel.updateQuantity(product.id, qty - product.stepQty)
-                    },
-                    onWeight = { product -> weightProduct = product }
+                    onAdd = onAdd,
+                    onIncrease = onIncrease,
+                    onDecrease = onDecrease,
+                    onWeight = onWeight
                 )
             }
         }
@@ -353,24 +375,20 @@ fun HomeScreen(
             if (composedSections.isNotEmpty()) {
                 buyAgainShelf()
                 composedSections.forEach { section ->
-                    item(key = "composed_${section.id}") {
+                    item(
+                        key = "composed_${section.id}",
+                        contentType = section::class
+                    ) {
                         ComposedSectionBlock(
                             section = section,
                             cartItems = cartItems,
                             allCategories = visibleCategories,
                             onOpenCategory = onNavigateToCategory,
                             onOpenProduct = onNavigateToProduct,
-                            onAdd = { product -> cartViewModel.addItem(product.id, product.minQty) },
-                            onIncrease = { product, qty ->
-                                cartViewModel.updateQuantity(
-                                    product.id,
-                                    (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
-                                )
-                            },
-                            onDecrease = { product, qty ->
-                                cartViewModel.updateQuantity(product.id, qty - product.stepQty)
-                            },
-                            onWeight = { product -> weightProduct = product }
+                            onAdd = onAdd,
+                            onIncrease = onIncrease,
+                            onDecrease = onDecrease,
+                            onWeight = onWeight
                         )
                     }
                 }
@@ -440,7 +458,7 @@ fun HomeScreen(
                     if (composedSections.isEmpty()) buyAgainShelf()
 
                     if (composedSections.isEmpty() && freshPicks.isNotEmpty()) {
-                        item(key = "fresh_header") {
+                        item(key = "fresh_header", contentType = "shelf_header") {
                             SectionHeader(
                                 title = "From every aisle",
                                 subtitle = "A pick from each category, in stock today",
@@ -449,30 +467,21 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                         }
-                        item(key = "fresh_row") {
+                        item(key = "fresh_row", contentType = "shelf") {
                             ProductRail(
                                 groups = freshPicks,
                                 cartItems = cartItems,
                                 onOpenProduct = onNavigateToProduct,
-                                onAdd = { product ->
-                                    cartViewModel.addItem(product.id, product.minQty)
-                                },
-                                onIncrease = { product, qty ->
-                                    cartViewModel.updateQuantity(
-                                        product.id,
-                                        (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
-                                    )
-                                },
-                                onDecrease = { product, qty ->
-                                    cartViewModel.updateQuantity(product.id, qty - product.stepQty)
-                                },
-                                onWeight = { product -> weightProduct = product }
+                                onAdd = onAdd,
+                                onIncrease = onIncrease,
+                                onDecrease = onDecrease,
+                                onWeight = onWeight
                             )
                         }
                     }
 
                     if (composedSections.isEmpty() && moreToExplore.isNotEmpty()) {
-                        item(key = "more_header") {
+                        item(key = "more_header", contentType = "shelf_header") {
                             SectionHeader(
                                 title = "More to explore",
                                 subtitle = "More from the store",
@@ -486,24 +495,15 @@ fun HomeScreen(
                                 )
                             )
                         }
-                        item(key = "more_row") {
+                        item(key = "more_row", contentType = "shelf") {
                             ProductRail(
                                 groups = moreToExplore,
                                 cartItems = cartItems,
                                 onOpenProduct = onNavigateToProduct,
-                                onAdd = { product ->
-                                    cartViewModel.addItem(product.id, product.minQty)
-                                },
-                                onIncrease = { product, qty ->
-                                    cartViewModel.updateQuantity(
-                                        product.id,
-                                        (qty + product.stepQty).coerceAtMost(product.maxOrderQty)
-                                    )
-                                },
-                                onDecrease = { product, qty ->
-                                    cartViewModel.updateQuantity(product.id, qty - product.stepQty)
-                                },
-                                onWeight = { product -> weightProduct = product }
+                                onAdd = onAdd,
+                                onIncrease = onIncrease,
+                                onDecrease = onDecrease,
+                                onWeight = onWeight
                             )
                         }
                     }
@@ -525,9 +525,8 @@ fun HomeScreen(
         MiniCartBar(
             itemCount = cart.items.size,
             // Keyed on the catalogue too: a restored basket is drawn before the photos load.
-            preview = remember(cart.items, groups) {
-                val products = groups.flatMap { it.variants }.associateBy { it.id }
-                basketPreview(cart.items, products::get)
+            preview = remember(cart.items, productsById) {
+                basketPreview(cart.items, productsById::get)
             },
             detail = basketHint,
             onClick = onNavigateToCart,
@@ -571,7 +570,7 @@ private fun ComposedSectionBlock(
         )
         when (section) {
             is ResolvedProductRail -> ProductRail(
-                groups = section.products.toVariantGroups(),
+                groups = remember(section) { section.products.toVariantGroups() },
                 cartItems = cartItems,
                 onOpenProduct = onOpenProduct,
                 onAdd = onAdd,
@@ -718,7 +717,7 @@ internal fun ProductRail(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(groups, key = { it.groupId }) { group ->
+        items(groups, key = { it.groupId }, contentType = { "product" }) { group ->
             val product = group.defaultVariant
             val cartItem = cartItems[product.id]
             HorizontalProductCard(

@@ -40,6 +40,17 @@ class AppStringsTest {
     }
 
     @Test
+    fun `a label looked up again gives the same words, however many came between`() {
+        val keys = listOf("3 items", "Amul Milk 500 ml", "Your Cart (2)", "Home")
+        val first = keys.map(hindi::text)
+        assertEquals(first, keys.map(hindi::text))
+        assertNotEquals("3 items", first[0])
+        assertEquals("Amul Milk 500 ml", first[1])
+        repeat(5_000) { hindi.text("Product $it") }
+        assertEquals(first, keys.map(hindi::text))
+    }
+
+    @Test
     fun `store data is never translated`() {
         listOf(
             "Amul Milk 500 ml",
