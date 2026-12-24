@@ -73,6 +73,10 @@ export default function PrivacyPage() {
             <li>To create and secure your account and verify your mobile number.</li>
             <li>To price, pack, deliver and support your orders.</li>
             <li>To show order history, bills and delivery updates.</li>
+            <li>
+              To suggest items in the app, based on your own past orders and what is popular in the
+              shop.
+            </li>
             <li>To prevent fraud, keep financial records and meet legal obligations.</li>
           </ul>
         </section>

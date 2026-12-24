@@ -570,7 +570,7 @@ private fun ComposedSectionBlock(
         )
         when (section) {
             is ResolvedProductRail -> ProductRail(
-                groups = remember(section) { section.products.toVariantGroups() },
+                groups = remember(section) { section.products.toVariantGroups(keepOrder = true) },
                 cartItems = cartItems,
                 onOpenProduct = onOpenProduct,
                 onAdd = onAdd,

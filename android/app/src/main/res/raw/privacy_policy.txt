@@ -22,6 +22,7 @@ HOW WE USE IT
 - To create and secure your account and verify your mobile number.
 - To price, pack, deliver and support your orders.
 - To show order history, bills and delivery updates.
+- To suggest items in the app, based on your own past orders and what is popular in the shop.
 - To prevent fraud, keep financial records and meet legal obligations.
 
 WHO CAN SEE IT

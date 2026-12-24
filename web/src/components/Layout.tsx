@@ -27,6 +27,7 @@ import {
   Gift,
   UserPlus,
   Bell,
+  Sparkles,
 } from "lucide-react";
 
 const navigation = [
@@ -38,6 +39,7 @@ const navigation = [
   { name: "Referrals", href: "/referrals", icon: UserPlus },
   { name: "Scratch Cards", href: "/scratch-cards", icon: Gift },
   { name: "Notifications", href: "/notifications", icon: Bell },
+  { name: "Recommendations", href: "/recommendations", icon: Sparkles },
   { name: "Product Requests", href: "/requests", icon: PackageSearch },
   { name: "Inventory", href: "/inventory", icon: ShoppingCart },
   { name: "Reports & Sales", href: "/reports", icon: BarChart2 },
