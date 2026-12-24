@@ -298,6 +298,7 @@ fun ManagerScreen(
                         tab = "products"
                     },
                     onOpenOrder = viewModel::openOrder,
+                    onAnnounce = { page = StaffPage.Announce },
                     onStep = ::step
                 )
                 tab == "orders" -> OrdersTab(

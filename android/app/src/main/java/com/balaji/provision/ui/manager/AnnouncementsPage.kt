@@ -43,7 +43,7 @@ import com.balaji.provision.ui.i18n.tr
 import com.balaji.provision.ui.theme.BalajiDesign
 import com.balaji.provision.ui.theme.appColors
 
-/** Type a message, check it, send it to every customer. The server allows managers only. */
+/** Type a message, check it, send it to every customer. The server allows managers and store staff. */
 @Composable
 internal fun AnnouncementsPage(viewModel: AnnouncementsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()

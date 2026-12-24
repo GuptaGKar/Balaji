@@ -47,6 +47,7 @@ internal fun StaffHome(
     onShowOrders: (OrderGroup) -> Unit,
     onShowLowStock: () -> Unit,
     onOpenOrder: (String) -> Unit,
+    onAnnounce: () -> Unit,
     onStep: (ManagerOrder, ManagerOrderAction) -> Unit
 ) {
     val waiting = state.count("pending_review")
@@ -61,6 +62,7 @@ internal fun StaffHome(
     ) {
         item(key = "store") { StoreSwitch(state, onStoreOpen) }
         state.error?.let { item(key = "error") { ErrorBanner(it) } }
+        item(key = "announce") { AnnounceRow(onAnnounce) }
         item(key = "todo") {
             Text(
                 "To do now",

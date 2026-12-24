@@ -65,10 +65,7 @@ internal fun MoreTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = navPillReserve() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // The server lets only managers write to customers.
-        if (isManager) item {
-            MoreRow(Icons.Default.Campaign, "Send a notification", "Write a message to all customers", onAnnounce)
-        }
+        item { AnnounceRow(onAnnounce) }
         item { MoreRow(Icons.Default.AddComment, "Customer requests", "Items customers asked you to stock", onRequests) }
         item { MoreRow(Icons.Default.QrCode2, "Barcode labels", "Print labels on a Bluetooth printer", onLabels) }
         if (dashboard.isNotBlank()) {
@@ -125,6 +122,11 @@ internal fun LookCard(look: AppLook) {
         }
     }
 }
+
+/** Managers and store staff may write to customers; the server checks it again. */
+@Composable
+internal fun AnnounceRow(onClick: () -> Unit) =
+    MoreRow(Icons.Default.Campaign, "Send a notification", "Write a message to all customers", onClick)
 
 @Composable
 private fun MoreRow(icon: ImageVector, title: String, detail: String?, onClick: () -> Unit) {
