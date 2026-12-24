@@ -1,0 +1,7 @@
+A new look: new app icon and opening animation.
+Easier sign-in on one page, in English or Hindi. The code can fill itself in.
+Shorter basket: address, payment and coupon above the slide-to-order button.
+Shopping list: paste, type or speak your whole list, and use it again next month.
+Deleting your account now also removes your requests, reviews and photos.
+Faster, and lists keep their place when you go back.
+Fixed: basket pictures disappearing from Home, and photos not loading on weak internet.

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -91,5 +92,53 @@ class CatalogSortScrollTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Row 0").assertIsNotDisplayed()
+    }
+
+    /** The navigation graph keeps a page's saved state the same way while a product is open. */
+    @Test
+    fun openingAProductAndComingBackKeepsTheScrollPosition() {
+        var sortOption by mutableStateOf(SortOption.DEFAULT)
+        var productOpen by mutableStateOf(false)
+
+        compose.setContent {
+            val pages = rememberSaveableStateHolder()
+            if (productOpen) {
+                Text(text = "Product page")
+            } else {
+                pages.SaveableStateProvider("listing") {
+                    LazyVerticalGrid(
+                        state = rememberCatalogueGridState(sortOption = sortOption),
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.testTag("catalogue-grid")
+                    ) {
+                        items(rows) { row ->
+                            Text(text = row, modifier = Modifier.height(160.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun openAndComeBack() {
+            productOpen = true
+            compose.waitForIdle()
+            compose.onNodeWithText("Product page").assertIsDisplayed()
+            productOpen = false
+            compose.waitForIdle()
+        }
+
+        compose.onNodeWithTag("catalogue-grid").performScrollToIndex(80)
+        compose.waitForIdle()
+        openAndComeBack()
+        compose.onNodeWithText("Row 80").assertIsDisplayed()
+
+        // The same after a sort: it goes to the top once, and never again on the way back.
+        sortOption = SortOption.NAME
+        compose.waitForIdle()
+        compose.onNodeWithText("Row 0").assertIsDisplayed()
+        compose.onNodeWithTag("catalogue-grid").performScrollToIndex(60)
+        compose.waitForIdle()
+        openAndComeBack()
+        compose.onNodeWithText("Row 60").assertIsDisplayed()
     }
 }

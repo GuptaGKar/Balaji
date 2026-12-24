@@ -1,4 +1,4 @@
-<!-- The store logo, traced from "play asset/app-icon-512.png" in that picture's own 512-unit grid. For Android 7, which has no layered icons. -->
+<!-- The store logo, traced from "play assets/2-pictures/app-icon-512.png" in that picture's own 512-unit grid. For Android 7, which has no layered icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"

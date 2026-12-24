@@ -74,6 +74,7 @@ import com.balaji.provision.ui.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,8 +129,11 @@ fun StoreSearchBar(
     val editable = query != null && onQueryChange != null
     val focusRequester = remember { FocusRequester() }
 
+    // Once per visit: coming back from a product must not open the keyboard over the list again.
+    var focusTaken by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(autoFocus) {
-        if (autoFocus && editable) {
+        if (autoFocus && editable && !focusTaken) {
+            focusTaken = true
             runCatching { focusRequester.requestFocus() }
         }
     }

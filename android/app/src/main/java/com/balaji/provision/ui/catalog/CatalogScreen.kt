@@ -106,12 +106,19 @@ enum class SortOption(val label: String, val shortLabel: String) {
  * the sort looks like it did nothing. The list therefore returns to the top
  * whenever the sort changes. Re-keyed on the sort alone: scrolling, cart
  * changes and the in-stock filter must not yank the list back up.
+ *
+ * Coming back from a product starts the effect again with the same sort. The sort already
+ * applied is therefore saved beside the scroll position, and only a different one scrolls.
  */
 @Composable
 fun rememberCatalogueGridState(sortOption: SortOption): LazyGridState {
     val state = rememberLazyGridState()
+    var appliedSort by rememberSaveable { mutableStateOf(sortOption) }
     LaunchedEffect(sortOption) {
-        state.scrollToItem(0)
+        if (sortOption != appliedSort) {
+            appliedSort = sortOption
+            state.scrollToItem(0)
+        }
     }
     return state
 }

@@ -15,28 +15,28 @@ cd android
 bash gradlew -Pbalaji.play=true :app:assembleCustomerRelease :app:bundleCustomerRelease
 ```
 
-## Current upload copy — customer 2.0 (25), 2026-12-23
+## Current upload copy — customer 2.0 (26), 2026-12-24
 
 | Item | Value |
 |---|---|
-| Play upload copy | `play asset/balaji-customer-play-2.0-v25.aab` |
-| SHA-256 | `6fa9f51c736ec7501a1c0ffec7fef8fdecb3e7a26b42d082fa6d610e44ba1a36` |
+| Play upload copy | `play assets/1-app-file/balaji-customer-play-2.0-v26.aab` |
+| SHA-256 | `5b68bad0cb90adab5af189efe3575cbdb0326ee7fd514cf04aacdeb7bba09655` |
 | Direct-install APK | `releases/balaji-provision-2.0-release.apk` (kept out of git) |
-| SHA-256 | `a13ed2e5c9c1e2881009dd7dc51786dcf3020cdec18098a31ae32096f4129374` |
-| Package / version | `com.balaji.provision`, 2.0 (25), target SDK 36, not debuggable |
+| SHA-256 | `ed08b307a3810fe9b04e3972a6cdd2f6e52e6da154cf895f43f6a5ecd2a8a9e1` |
+| Package / version | `com.balaji.provision`, 2.0 (26), target SDK 36, not debuggable |
 | Release notes | `docs/RELEASE_NOTES_2.0.md` |
 | R8 mappings | `releases/mapping-customer-2.0.txt.gz` (Play), `releases/mapping-customer-2.0-direct.txt.gz` |
 | Signatures | upload cert SHA-256 `8a6bc82d…f7d64d` on both APKs; `jarsigner -verify` → `jar verified` |
 | Updater isolation | Play APK has no `REQUEST_INSTALL_PACKAGES` |
-| Speed profile | inside the bundle (`baseline.prof`), 22,746 lines for the app's own screens |
+| Speed profile | inside the bundle (`baseline.prof`), 22,763 lines for the app's own screens |
 | Checks | lint 0 errors in both apps; database 73 files, 1,146 checks pass; app tests 682 per app, 0 failed |
 
-`balaji-customer-play-2.0-v24.aab` is the slower build of the same day. Do not upload it.
+Everything for the store page is in `play assets/`; begin with its `START-HERE.md`. Older bundles (1.14 to
+2.0 (24)) were removed from that folder on 2026-12-23 and remain in git at `e6586e1` under `play asset/`.
 
-The live server already has the updates this version's privacy text describes. Not run: Play upload/review,
-and 2.0 (25) on a real phone. Still to do in Play Console: data safety answers
-(`store-assets/play/data-safety.md`), the public privacy and account deletion pages
-(`play asset/privacy-site/dist`), a sign-in for Google's reviewer, and new phone screenshots.
+The live server already has the updates this version's privacy text describes. 2.0 (26) was installed over
+(24) on a Galaxy A34 on 2026-12-24 without a crash. Not run: Play upload/review. Still to do: put the privacy and account deletion pages
+(`play assets/5-privacy-pages/dist`) on a public address, and add a sign-in for Google's reviewer.
 
 ## Previous upload copy — customer 1.20 (22), 2026-12-22
 

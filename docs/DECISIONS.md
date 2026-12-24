@@ -3983,9 +3983,43 @@ DLT details, or a fallback to voice. Not confirmed; 2Factor's readable documents
   | (24) uncompiled, power saving on | 33 of 333 |
   | (24) fully compiled, power saving on, two runs | 26 of 480, 27 of 443 |
   | (24) fully compiled, power saving off | 63 of 1,023 on Home; 0 of 1,316 in the product list |
+  | (26) installed with its profile, power saving off, 2026-12-24 | 18 of 984 on Home; 0 of 1,147 in the product list |
 
   With power saving off nearly all late frames fell at one part of Home and were spent sending pictures and
-  shapes to the screen, not in the app's own code. **Not run:** (25) on a real phone, and an older (24) as Google
-  Play would have installed it.
+  shapes to the screen, not in the app's own code. (26) opened in 350 ms (one run). **Not run:** an older (24)
+  as Google Play would have installed it.
 - **Open:** category pictures are up to 1.4 MB each for a small circle, and about 300 product pictures come
   from other websites, so they load at those sites' speed.
+
+## The product list keeps its place — 2026-12-23 (owner report)
+
+- **Cause:** the rule that returns the list to the top after a sort (`rememberCatalogueGridState`) ran every
+  time the page came back on screen, so going back from a product always landed at the top.
+- **Fix:** the sort already applied is saved beside the scroll position; only a different sort scrolls.
+- **Keyboard:** a list opened from the search button also opened the keyboard again on the way back.
+  `StoreSearchBar` now takes the focus once per visit.
+- **Tests:** `CatalogSortScrollTest` has a third case, opening a product and coming back, before and after a
+  sort. Espresso went to 3.7.0 in debug and test builds, because 3.5.0 cannot start on Android 16 and newer.
+- **Checked** by opening an item and going back: before the fix the list moved; with 2.0 (26) it stayed on
+  Home, All products, a category and the search list (emulator), and in the full list on a Galaxy A34.
+
+## 2026-12-24: Catalogue pictures, descriptions and missing prices (live data, owner's request)
+- Every active item (445) has a description and at least one picture; 429 have two or more. The extra picture is a generated "details" card (photo, name, pack, use; no price, because prices change).
+- 16 items have no photo yet and show a card with a drawing marked "Drawing, not a photo".
+- Prices for draft items were read from the owner's stock videos. Two prices first taken from the web were wrong (Everest Shahi Paneer, Keya Schezwan are Rs 10 sachets) and were corrected from the videos. Rule from now on: the pack or the owner's video decides an MRP, not a web page.
+- Not verified on the pack: Kesh Kanti Shikakai 180 ml (Rs 110) and Top's SOS Chilli Sauce 650 g (Rs 90). Both stay hidden.
+- Still without a price: CNC Biscuits, Regal (Americana Royal) Coconut, Thakral mehndi, Sona Mohesh mustard oil.
+
+## 2026-12-24: Store staff may send notifications to customers (owner's decision)
+- Migration 20261227000001: `send_broadcast_notification` and `list_broadcast_notifications` accept the roles manager and staff. Riders and customers are still refused (tests 066, 13 checks). Applied to the live server on 2026-12-24.
+- Staff app: "Send a notification" is shown to managers and store staff, on Home and in More. Before, only managers saw it, in More.
+- Unchanged: title up to 65 and message up to 240 characters, 2 minutes between messages, the sender's id is kept. The web dashboard page still opens for managers only.
+
+## 2026-12-24: Recommendations on Home (owner's request)
+- Live since 2026-12-24, **switched off**: 43 orders studied, 18 customers with a full list. The owner switches it on from the dashboard after the Play Data safety form names personalisation. In 2.0 the row is sorted by name; best match first needs the next app update (`toVariantGroups(keepOrder = true)`, in the code, not released).
+- **No app update needed.** The released 2.0 app calls `get_storefront('home')` with the customer's own sign-in and draws any product row it gets back. Migration 20261228000001 puts a "Recommended for you" row first in that answer, different for each customer. Visitors and customers without orders get "Popular in our shop".
+- How it chooses: items bought in the same order as the customer's items, the categories the customer buys from, and what is popular. Recent orders count more. Cancelled, rejected and failed orders, removed lines and free gifts do not count. Items already bought are left out, because "Buy Again" shows them. At most four items from one category. Recalculated every hour.
+- **Starts off** (`recommendation_settings.enabled = false`). A manager switches it on from the web page Recommendations, which also shows every customer's list with the reason, items bought together, popular items and how many suggested items were ordered later.
+- "Ordered afterwards" counts suggested items a customer ordered later. It does not prove that the row caused the order: the app does not report what was seen or tapped.
+- Privacy: only managers can read the report; a customer can only receive their own row; deleting an account deletes its suggestions. Nothing new is collected on the phone. The privacy page and the Play Data safety form must name personalisation before it is switched on.
+- Needs an app update later, not built: suggestions on the item page and in the basket, counting taps, and clearing the row at once when another person signs in on the same phone (2.0 can keep it for up to 5 minutes).

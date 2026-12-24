@@ -27,7 +27,7 @@ android {
         applicationId = "com.balaji.provision"
         minSdk = 24
         targetSdk = 36
-        versionCode = 25
+        versionCode = 26
         versionName = "2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -231,6 +231,8 @@ dependencies {
     // UI Testing
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.5.4")
     debugImplementation("androidx.compose.ui:ui-test-junit4:1.5.4")
+    // Tests only: 3.5.0, which Compose 1.5.4 brings, cannot run on Android 16 and newer.
+    debugImplementation("androidx.test.espresso:espresso-core:3.7.0")
     
     // Unit Testing
     testImplementation("junit:junit:4.13.2")
@@ -240,7 +242,7 @@ dependencies {
     
     // Android UI Testing
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.5.4")
 }
 

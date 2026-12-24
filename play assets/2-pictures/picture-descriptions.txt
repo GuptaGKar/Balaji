@@ -1,0 +1,11 @@
+Alt text for Play Console (each under 140 characters).
+
+feature-graphic: Balaji Provision Store logo beside spices, flour, oil, milk and fruit on an orange background
+1-home: Home page with delivery address, shopping list button and grocery categories
+2-categories: Grid of grocery categories such as pulses, spices, flour, dairy and snacks
+3-items: List of pulses with photos, prices and add buttons
+4-shopping-list: Shopping list with toor dal, jeera, badam, atta and gud ready to add to the basket
+5-basket: Basket with six items, address, cash on delivery and a slide to place order bar
+6-coupons: Coupon page in the basket with three sample coupons ready to apply
+7-orders: Order tracking page showing an order that is out for delivery
+8-profile: Account page with dark mode, Hindi or English, and saved addresses
